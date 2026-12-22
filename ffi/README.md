@@ -530,7 +530,8 @@ in the [generation benchmark](../bench/generation/README.md).
   it on every path, its errors included. C keeps what it passed, but for an owned buffer,
   which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
   value. C++ takes a reference and Swift an `inout` for this legacy form, each
-  assigned what Rust wrote. Go uses checked `RefMut` for non-container values. Kotlin and Python take a `Mut` holding the value, whose
+  assigned what Rust wrote. Go and Python use checked `RefMut` for non-container values. Kotlin, and Python for a
+  list, string or buffer, take a `Mut` holding the value, whose
   `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
   receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
   owned buffers and lists it held and writes what the call left in their place, so C keeps
@@ -586,8 +587,8 @@ in the [generation benchmark](../bench/generation/README.md).
   A returned `&mut [u8]` or `&mut str` is a `std_bytes_mut` or a `std_str_mut`, whose `shared`
   field is the `std_bytes_ref` or `std_str_ref`. In C++, Swift, Go, Kotlin, and TypeScript it is
   the mutable loan of the same referent (`std.BytesRefMut` and `std.StrRefMut` in TypeScript), read
-  and passed on as a shared one. No binding writes through it, so text stays UTF-8.
-  Python copies it out, as it does every returned borrow.
+  and passed on as a shared one, and in Python the export's `SliceU8RefMut` or `StrRefMut`.
+  No binding writes through it, so text stays UTF-8.
   For a record, scalar or list without handles, `<T>_as_ref(value)` copies it into Rust storage
   once. The caller keeps the original C value and its buffers and can free them
   immediately. For a non-container value,
@@ -1469,15 +1470,38 @@ pass it only on that thread, as Rust requires for that value.
 
 ## Python
 
-Use `with ledger.edit() as draft:` for a method returning a guard that holds an
-exclusive borrow. The returned `Loan[Draft]` exposes the guard only on entry.
-Leaving the block closes the guard even on exceptions. A retained `draft` then
-raises `ValueError` on use. A call already using it finishes before Rust drops it.
+A borrow Rust returns is a `Ref[T]`, or a `RefMut[T]` for a `&mut`: `shelf.book(0)` is a
+`BookRef`, the `Ref[Book]` with `Book`'s `&self` methods, and `shelf.book_mut(0)` a
+`BookRefMut` with its `&mut self` ones too. `.clone()` copies the value out where it is
+`Clone`; nothing is cloned otherwise. A borrow keeps its lender alive, but moving the lender
+out, or borrowing it exclusively, ends the borrow, whose next use raises `ValueError`. A
+`&mut [u8]` is a `SliceU8RefMut` and a `&mut str` a `StrRefMut`, which only read. A sized
+`Copy + 'static` value, such as an `int`, crosses by copy.
+As in every binding, a borrow lacks the methods with no checked form, an `async` one of a type
+that is not `Sync`, and an `Option<&T>` parameter takes an owned handle alone.
 
-Non-optional borrowed object parameters accept the owned handle directly or a checked
-`Ref[T]`/`RefMut[T]` wrapper. Shared parameters accept either wrapper, while
-mutable parameters accept only `RefMut[T]` wrappers. Each call checks the
-wrapped value under the same borrow rules as a direct argument.
+A `&T` object parameter takes a `Book`, `Ref[Book]` or `RefMut[Book]`, and a `&mut T` one a
+`Book` or `RefMut[Book]`. Each call checks the borrow the same way whichever it is passed.
+A value Python holds itself passes directly where the call can view it: text, bytes, records
+and slices, to a function that keeps and returns no borrow of it. Any other borrow, and a
+`&mut` of a value that is not a container, is lent by a conversion:
+
+```python
+with label.as_ref() as lent:
+    print(api.label_name(lent))
+with label.as_mut() as edited:
+    api.rename_label(edited, api.Str("b"))
+    label = edited.clone()
+```
+
+A record or enum converts by `as_ref()` and `as_mut()`, or, holding handles, which move, by
+`into_ref()` and `into_mut()`. A type with no class of its own converts by a function, such
+as `str_as_ref(text)`, or `slice_u8_as_ref(data)` for a `&[u8]`. Each copies into Rust's storage and leaves the original unchanged.
+
+A `Loan[T]` has none of `T`'s methods: only entering it gives the `T`, and leaving it,
+even by an exception, ends it, after which a kept `T` raises `ValueError`. It is entered
+once. Those conversions return one, and so does a method returning a guard, as in
+`with ledger.edit() as draft:`. A call already using the value finishes before Rust drops it.
 
 `<prefix>.py` is Python over a CPython extension that `--features python` builds into a
 library of its own, with no C function exported, on the stable ABI, so one build loads in CPython 3.11 and later with a GIL.
@@ -1489,7 +1513,7 @@ loads the library from beside itself: `lib<prefix>.so`, `lib<prefix>.dylib`, or
 the C value and calls the C ABI function in-process, so a call is one crossing, which
 releases the GIL while Rust runs,
 so Rust may call Python back from any thread meanwhile. A leaf keeps it: a `&self` or
-`&mut self` method, or a read or write of a `pub` field, of a `Send` object, taking and
+`&mut self` method, or a read or write of a `pub` field, of a `Send` object Python owns, taking and
 returning only scalars, whose body and each `Deref`'s on the way the export proves, from
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
 `PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
@@ -1553,7 +1577,7 @@ caller imports it with no ignores.
 - [Interned inputs](#interned-inputs) take `StaticStr` and `StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** passed in are any buffer, `bytes | bytearray | memoryview`: `bytes` is read in
   place, and others, which Python may change while Rust reads, are copied. Bytes Rust
-  returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
+  returns owned, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
   and its views are released. Those Rust lends a closure or trait method are copied into
   `bytes`. Text is the runtime's `Str`, a `str` whose constructor raises `ValueError` for a
   lone surrogate, which UTF-8 cannot hold, so a call takes it unchecked, and raises
@@ -1622,8 +1646,8 @@ caller imports it with no ignores.
   `close()` is called if it has one.
 - **Closures** are any callable, which Rust calls from any thread, one call at a time,
   taking the GIL: one lent for a call only during the call, and one Rust keeps until it
-  drops it, when it lets go of its reference. An object it lends is closed once that call
-  of it returns. What it returns Rust owns: a `Str` is copied, and an opaque value's
+  drops it, when it lets go of its reference. An object it lends is a `FooRef` or
+  `FooRefMut`, closed once that call of it returns. What it returns Rust owns: a `Str` is copied, and an opaque value's
   bytes, so the caller's stays its own. One returning a `Result`
   fails by raising the exception of its error, such as `StringException(message)`, whose
   `error` Rust takes. Any other exception a closure or trait method raises prints its

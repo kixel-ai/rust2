@@ -6,11 +6,13 @@
 //! is `moq.TrackProducer`, and its method `moq_track_producer_append_group` is
 //! `TrackProducer.append_group`. A keyword, or a member Python gives every such class,
 //! takes a trailing `_`. An object is a class owning its handle, freed once its last
-//! reference goes; a record a class written as a dataclass would make it; an enum an
+//! reference goes, and a borrow of one a `FooRef` ([`refs`]); a record a class written as a
+//! dataclass would make it; an enum an
 //! `Enum`, or for one with data a class with such a record per variant; a trait an abstract
 //! class; a closure any callable; a reader a `ForeignReader`; a future an awaitable; an
 //! error an exception, with a subclass per variant of an enum. What every export shares,
-//! `Duration`, `Waker`, `Mut`, `ForeignReader`, a record's base, and the `Option`, `Result`,
+//! `Duration`, `Waker`, `Mut`, `Loan`, `Ref`, `RefMut`, `ForeignReader`, a record's base, and
+//! the `Option`, `Result`,
 //! and unit error a value nests or a call raises, is the `rust2_std`
 //! package's, [`runtime/std.py`](../runtime/std.py), which the module imports; the runtime
 //! it writes, [`runtime/rt.py`](../runtime/rt.py), holds what binds its own extension: the
@@ -37,12 +39,14 @@ enum Mode {
 }
 
 const KOTLIN: bool = false;
+mod refs;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rust2_c::abi::{self, Abi, Ty, pascal};
+use refs::{Lender, Refs, mutability};
+use rust2_c::abi::{self, Abi, Lent, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::glue::rust_c;
 use rust2_c::header::{deprecation, indent_by, strip_refs};
@@ -124,6 +128,7 @@ const TAKEN: &[&str] = &[
 	"_property",
 	"_staticmethod",
 	"_isinstance",
+	"_repr",
 	"_str",
 	"_bytes",
 	"_len",
@@ -195,6 +200,7 @@ const IMPORTS: &str = "\
 	from builtins import range as _range\n\
 	from builtins import set as _set\n\
 	from builtins import staticmethod as _staticmethod\n\
+	from builtins import repr as _repr\n\
 	from builtins import str as _str\n\
 	from builtins import tuple as _tuple\n\
 	from builtins import type as _type\n\
@@ -258,6 +264,8 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		errors: Vec::new(),
 		on: On::ALL,
 		holders: BTreeMap::new(),
+		refs: BTreeMap::new(),
+		lent: Default::default(),
 	};
 	for name in TAKEN {
 		g.names.insert(name.to_string(), "the runtime".to_string());
@@ -267,6 +275,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	}
 	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.prepare_keys()?;
+	g.name_refs();
 	g.write();
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
@@ -545,8 +554,9 @@ struct Direct<'s> {
 	place: Place,
 	/// Whether it is a read-only property.
 	property: bool,
-	/// The C name of the class it is a member of, which `_register` sets it on.
-	owner: Option<&'s str>,
+	/// The classes it is a member of, which `_register` sets it on: each one's index
+	/// constant and name, the first naming the member.
+	owners: &'s [(String, String)],
 	/// Its parameters' Python names, after its `self`.
 	params: &'s [String],
 	docs: &'s str,
@@ -629,8 +639,8 @@ struct Gen<'a> {
 	index: BTreeMap<String, usize>,
 	/// The attribute names the glue reads and sets.
 	keys: BTreeSet<String>,
-	/// The exception class of each error type, by name.
-	exceptions: BTreeMap<String, Type>,
+	/// The error type of each exception class, by name, and its Python annotation.
+	exceptions: BTreeMap<String, (Type, String)>,
 	/// Each exception class's name, by the name it would take but for a clash.
 	thrown: HashMap<String, String>,
 	/// Each module-level Python name, with what claimed it.
@@ -644,6 +654,10 @@ struct Gen<'a> {
 	errors: Vec<String>,
 	/// The targets of the item being written, whose native functions check theirs.
 	on: On,
+	/// The classes of each type's borrows, by its C stem.
+	refs: BTreeMap<String, Refs>,
+	/// The members of the shared and the exclusive borrow of the type being written.
+	lent: [Body; 2],
 }
 
 impl<'a> Gen<'a> {
@@ -776,11 +790,6 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// Only handles and foreign readers can borrow through an argument wrapper.
-	fn accepts_ref(inner: &Type) -> bool {
-		matches!(inner.base(), Type::Object(_) | Type::Reader)
-	}
-
 	/// The Python annotation of `Some` of an `Option<ty>`, each as `py` annotates it: an
 	/// `Option` inside is the runtime's `Option`, which tells its `None` from the outer one's.
 	fn py_some(&self, ty: &Type, py: &dyn Fn(&Type) -> String) -> String {
@@ -837,13 +846,6 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("{list}[{}]", self.py_in(inner, list)),
 			Type::Option(inner) => format!("{} | None", self.py_some(inner, &|ty| self.py_in(ty, list))),
 			Type::Result(ok, err) => format!("_std.Result[{}, {}]", self.py_in(ok, list), self.py_in(err, list)),
-			Type::Ref(m, inner) if Self::accepts_ref(inner) => {
-				let name = self.py_ty(inner);
-				match m {
-					crate::ir::Mutability::Not => format!("{name} | Ref[{name}] | RefMut[{name}]"),
-					crate::ir::Mutability::Mut => format!("{name} | RefMut[{name}]"),
-				}
-			}
 			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.py_in(inner, list),
 			Type::Tuple(elements) => {
 				let elements: Vec<String> = elements.iter().map(|e| self.py_in(e, list)).collect();
@@ -944,17 +946,7 @@ impl<'a> Gen<'a> {
 				_ => format!("r_{}({o}, s, {t})", self.converter(ty, mode)),
 			},
 			// An `Arc` is its object's handle, whose owned value Rust moves into a new one.
-			Type::Box(inner) | Type::Arc(inner) => self.lift_mode(inner, o, t, mode),
-			Type::Ref(_, inner) if !Self::accepts_ref(inner) => self.lift_mode(inner, o, t, mode),
-			Type::Ref(m, inner) => {
-				let shared = self.register("REF", "Ref".into());
-				let exclusive = match m {
-					crate::ir::Mutability::Not => "None".to_string(),
-					crate::ir::Mutability::Mut => format!("Some({})", self.register("REF_MUT", "RefMut".into())),
-				};
-				let read = self.lift_mode(inner, "referent", t, mode);
-				format!("rt::referent({o}, {shared}, {exclusive}, s).and_then(|referent| {read})")
-			}
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift_mode(inner, o, t, mode),
 			Type::Record(_) => format!("r_{}({o}, s, {t})", self.c_struct(ty)),
 			Type::Enum(i) if abi.api.enums[*i].variants.iter().any(|v| !abi.api.everywhere(v.on)) => {
 				// Checks the member a value is against the library's target.
@@ -1256,16 +1248,26 @@ impl<'a> Gen<'a> {
 			abi::underscored,
 		);
 		for (function, member) in api.functions.iter().zip(&named) {
-			match self.function(function, None, Place::Top, member) {
-				Some(Form::Native(code, binding)) => {
+			match self.function(function, None, Place::Top, member, false) {
+				Some((Form::Native(code, binding), _)) => {
 					bound.push(indent_by(&binding.expect("a module's function is bound"), 1));
 					declared.push(indent_by(&code, 1));
 				}
-				Some(Form::Python(code)) => {
+				Some((Form::Python(code), _)) => {
 					self.top.push_str(&code);
 					self.top.push_str("\n\n");
 				}
 				None => {}
+			}
+		}
+		// A type of no class of its own has its borrows', and the functions that make them.
+		let values = (self.refs.values().map(|refs| refs.lent.clone()))
+			.filter(|lent| !matches!(lent, Lent::Object(_) | Lent::Value(Type::Record(_) | Type::Enum(_))));
+		for lent in values.collect::<Vec<_>>() {
+			self.ref_classes(&lent);
+			for (code, binding) in self.conversions(&lent) {
+				declared.push(indent_by(&code, 1));
+				bound.push(indent_by(&binding.expect("a module's function is bound"), 1));
 			}
 		}
 		if !declared.is_empty() {
@@ -1276,19 +1278,19 @@ impl<'a> Gen<'a> {
 				bound.concat()
 			);
 		}
-		for (name, ty) in &self.exceptions.clone() {
-			self.exception_class(name, ty);
+		for (name, (ty, py)) in &self.exceptions.clone() {
+			self.exception_class(name, ty, py);
 		}
 	}
 
 	/// The exception class `name` of an error of type `ty`: for an enum's, or an object's
 	/// that is one, a subclass per variant, such as `ErrorException.Timeout`, which the
 	/// class makes of a value of that variant.
-	fn exception_class(&mut self, name: &str, ty: &Type) {
-		let py = self.py_ty(ty);
+	/// A borrowed one's is one class, as only an owned value tells its variant.
+	fn exception_class(&mut self, name: &str, ty: &Type, py: &str) {
 		let abi = self.abi;
 		let key = rust2_c::keys::error_key(abi, ty);
-		let ty = strip_box(&strip_refs(ty));
+		let ty = strip_box(ty);
 		// The Rust type, its variants' names, how `__new__` picks the subclass of `error`, and
 		// what the class declares for type checkers besides each subclass.
 		let (rust, variants, pick, declared) = match ty {
@@ -1306,7 +1308,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Object(i) if !abi.api.objects[i].variants.is_empty() => {
 				let object = &abi.api.objects[i];
-				let declared = self.variant(i, name, &py);
+				let declared = self.variant(i, name, py);
 				let names: Vec<&str> = object.variants.iter().map(|v| v.name.as_str()).collect();
 				let pick = format!("_{name}_variants[{name}._variant(error)]");
 				(abi.api.rust(&object.path, &object.args), names, pick, declared)
@@ -1363,7 +1365,7 @@ impl<'a> Gen<'a> {
 					})
 					.collect();
 				let by = match e.plain() {
-					true => py.clone(),
+					true => py.to_string(),
 					false => format!("_type[{py}]"),
 				};
 				write!(
@@ -1384,11 +1386,7 @@ impl<'a> Gen<'a> {
 		let c = self.abi.object(i);
 		let bare = format!("{}_variant", self.bare(&c));
 		let on = std::mem::replace(&mut self.on, self.abi.api.objects[i].on);
-		let this = self.lift(
-			&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone())),
-			"a[0]",
-			"false",
-		);
+		let this = self.lift(&ty, "a[0]", "false");
 		let (status, arg, check) = match self.abi.value_status(&ty) {
 			true => (
 				"let mut status = 0;\n\t\t",
@@ -1600,20 +1598,40 @@ impl<'a> Gen<'a> {
 		let object = matches!(ty, Type::Object(_));
 		let opaque = matches!(ty, Type::Record(i) if self.abi.api.records[*i].opaque.is_some());
 		// The receiver as the glue reads it: a handle, held for the call, or a value.
-		let this = match object {
-			true => self.lift(
-				&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone())),
-				"a[0]",
-				"false",
-			),
-			false => self.lift(ty, "a[0]", "false"),
+		let not = crate::ir::Mutability::Not;
+		let lent = match ty {
+			Type::Object(i) if self.abi.refable(*i) => Some(Lent::Object(*i)),
+			_ => None,
 		};
-		let pass = match object {
-			true => "this",
-			false => "&this",
+		let [this, other] = ["a[0]", "a[1]"].map(|o| match &lent {
+			Some(lent) => self.borrow(lent, not, o),
+			None => format!("{}?", self.lift(ty, o, "false")),
+		});
+		let (pass, against) = match object {
+			true => ("this", "other"),
+			false => ("&this", "&other"),
+		};
+		// An object's borrow has each of these too, through the same C functions.
+		let borrow = lent.as_ref().and_then(|lent| self.ref_class(lent, not)).cloned();
+		let owners: Vec<(String, String)> = std::iter::once((self.t(c), class.clone()))
+			.chain((borrow.clone()).map(|name| (self.t(&format!("ref_{c}")), name)))
+			.collect();
+		let any = match &borrow {
+			Some(name) => format!("({class}, {name})"),
+			None => class.clone(),
+		};
+		let any_ty = match &lent {
+			Some(lent) => self.borrow_ty(lent, not),
+			None => class.clone(),
+		};
+		// How a C function of these is named, and whether one borrow is a handle's own.
+		let (via, owned, both) = match &borrow {
+			_ if lent.is_none() => ("", "true", "true"),
+			None => ("_ref", "true", "true"),
+			Some(_) => ("_ref", "this.is_owned()", "this.is_owned() && other.is_owned()"),
 		};
 		// An object whose run-time checks may fail passes each its status, which raises.
-		let checked = self.abi.value_status(ty);
+		let checked = lent.is_some() || self.abi.value_status(ty);
 		let (status, arg) = match checked {
 			true => ("let mut status = 0;\n\t\t", ", &mut status"),
 			false => ("", ""),
@@ -1624,20 +1642,21 @@ impl<'a> Gen<'a> {
 			false => String::new(),
 		};
 		// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
-		let called = |leaf: bool, call: String| match leaf {
-			true => format!("rt::leaf(|| {call})"),
+		let called = |leaf: bool, owned: &str, call: String| match leaf {
+			true => format!("rt::leaf({owned}, || {call})"),
 			false => format!("rt::call(|| {call})"),
 		};
 		let unary = |g: &mut Self, suffix: &str, member: &str, docs: &str, lower: String| {
 			let call = called(
 				suffix == "hash" && g.abi.leaf_trait(ty, true),
-				format!("crate::{c_}_{suffix}({pass}{arg})"),
+				owned,
+				format!("crate::{c_}_{suffix}{via}({pass}{arg})"),
 			);
 			let d = Direct {
 				member,
 				place: Place::Member,
 				property: false,
-				owner: Some(c),
+				owners: &owners,
 				params: &[],
 				docs,
 			};
@@ -1645,12 +1664,13 @@ impl<'a> Gen<'a> {
 				&format!("{bare}_{suffix}"),
 				d,
 				&format!(
-					"let this = {this}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\t{lower}",
+					"let this = {this};\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\t{lower}",
 					check(member)
 				),
 			);
 		};
 		let shown = self.abi.api.shown(ty);
+		let python = body.python.len();
 		if t.display {
 			rust2_c::keys::trait_member(&mut self.locked, shown, "Display", "__str__");
 			unary(self, "to_string", "__str__", "", "rt::text_out(ret)".to_string());
@@ -1679,30 +1699,22 @@ impl<'a> Gen<'a> {
 			&& !(t.derived_eq && t.derived_hash)
 			&& self.key_kind(ty) != keys::Kind::Refused;
 		if custom {
-			self.native(&format!("{bare}_hash"),1,&format!("let this = {this}?;\n\t\t{status}let ret = rt::call(|| crate::{c_}_hash(&this{arg}));{}\n\t\ts.done();\n\t\trt::uint_out(ret)",check("hash")));
+			self.native(&format!("{bare}_hash"),1,&format!("let this = {this};\n\t\t{status}let ret = rt::call(|| crate::{c_}_hash(&this{arg}));{}\n\t\ts.done();\n\t\trt::uint_out(ret)",check("hash")));
 			self.natives.push(format!(
 				"@_staticmethod\ndef {bare}_hash(this: {class}, /) -> _int: ...\n"
 			));
 		}
 		if (object || opaque || custom) && t.eq {
-			let other = match object {
-				true => self.lift(
-					&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone())),
-					"a[1]",
-					"false",
-				),
-				false => self.lift(ty, "a[1]", "false"),
-			};
-			let (a, b) = match object {
-				true => ("this", "other"),
-				false => ("&this", "&other"),
-			};
-			let call = called(self.abi.leaf_trait(ty, false), format!("crate::{c_}_eq({a}, {b}{arg})"));
+			let call = called(
+				self.abi.leaf_trait(ty, false),
+				both,
+				format!("crate::{c_}_eq{via}({pass}, {against}{arg})"),
+			);
 			self.native(
 				&format!("{bare}_eq"),
 				2,
 				&format!(
-					"let this = {this}?;\n\t\tlet other = {other}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::bool_out(ret)",
+					"let this = {this};\n\t\tlet other = {other};\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::bool_out(ret)",
 					check("__eq__")
 				),
 			);
@@ -1710,34 +1722,26 @@ impl<'a> Gen<'a> {
 				rust2_c::keys::trait_member(&mut self.locked, shown, "PartialEq", "__eq__");
 				// Python makes a class that defines `__eq__` alone unhashable, as `Eq` without `Hash` is.
 				body.python.push(format!(
-				"\tdef __eq__(self, other: _object) -> _bool:\n\t\treturn _isinstance(other, {class}) and _n.{bare}_eq(self, other)\n"
+				"\tdef __eq__(self, other: _object) -> _bool:\n\t\treturn _isinstance(other, {any}) and _n.{bare}_eq(self, other)\n"
 			));
 			}
 			self.natives.push(format!(
-				"@_staticmethod\ndef {bare}_eq(this: {class}, other: {class}, /) -> _bool: ...\n"
+				"@_staticmethod\ndef {bare}_eq(this: {any_ty}, other: {any_ty}, /) -> _bool: ...\n"
 			));
 		}
 		// Every type orders through Rust's `partial_cmp`, as Rust's own `<` and its kin do:
 		// -1, 0, 1, or 2 when unordered, which none of them is.
 		if t.ord != Order::None {
-			let other = match object {
-				true => self.lift(
-					&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone())),
-					"a[1]",
-					"false",
-				),
-				false => self.lift(ty, "a[1]", "false"),
-			};
-			let (a, b) = match object {
-				true => ("this", "other"),
-				false => ("&this", "&other"),
-			};
-			let call = called(false, format!("crate::{c_}_partial_cmp({a}, {b}{arg})"));
+			let call = called(
+				false,
+				both,
+				format!("crate::{c_}_partial_cmp{via}({pass}, {against}{arg})"),
+			);
 			self.native(
 				&format!("{bare}_partial_cmp"),
 				2,
 				&format!(
-					"let this = {this}?;\n\t\tlet other = {other}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::int_out(ret.into())",
+					"let this = {this};\n\t\tlet other = {other};\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::int_out(ret.into())",
 					check("partial_cmp")
 				),
 			);
@@ -1748,11 +1752,11 @@ impl<'a> Gen<'a> {
 				("__ge__", "in (0, 1)"),
 			] {
 				body.python.push(format!(
-					"\tdef {dunder}(self, other: _object) -> _bool:\n\t\tif not _isinstance(other, {class}):\n\t\t\treturn _NotImplemented\n\t\treturn _n.{bare}_partial_cmp(self, other) {test}\n"
+					"\tdef {dunder}(self, other: _object) -> _bool:\n\t\tif not _isinstance(other, {any}):\n\t\t\treturn _NotImplemented\n\t\treturn _n.{bare}_partial_cmp(self, other) {test}\n"
 				));
 			}
 			self.natives.push(format!(
-				"@_staticmethod\ndef {bare}_partial_cmp(this: {class}, other: {class}, /) -> _int: ...\n"
+				"@_staticmethod\ndef {bare}_partial_cmp(this: {any_ty}, other: {any_ty}, /) -> _int: ...\n"
 			));
 		}
 		// Rust's `Hash` makes it hashable again, agreeing with its `__eq__`.
@@ -1760,6 +1764,10 @@ impl<'a> Gen<'a> {
 			rust2_c::keys::trait_member(&mut self.locked, shown, "Hash", "__hash__");
 			unary(self, "hash", "__hash__", "", "rt::uint_out(ret)".to_string());
 			body.native.push("\tdef __hash__(self) -> _int: ...\n".to_string());
+		}
+		if borrow.is_some() {
+			self.lent[0].python.extend(body.python[python..].iter().cloned());
+			self.lent[0].native.extend(body.native.iter().cloned());
 		}
 		if t.default {
 			rust2_c::keys::trait_member(&mut self.locked, shown, "Default", "default");
@@ -1769,7 +1777,7 @@ impl<'a> Gen<'a> {
 				member: "default",
 				place: Place::Static,
 				property: false,
-				owner: Some(c),
+				owners: &owners[..1],
 				params: &[],
 				docs,
 			};
@@ -1827,40 +1835,44 @@ impl<'a> Gen<'a> {
 		);
 		for (method, member) in methods.iter().zip(&named) {
 			let place = place(method);
-			let code = match self.function(method, Some((owner, ty)), place, member) {
-				Some(Form::Native(code, binding)) => {
-					body.native.push(indent_by(&code, 1));
-					body.runtime.extend(binding.map(|b| indent_by(&b, 1)));
-					code
+			// A value's method borrows the value for its call, or one its borrow's class has too
+			// names what lends it.
+			for loan in [false, true] {
+				let Some((form, borrowed)) = self.function(method, Some((owner, ty)), place, member, loan) else {
+					continue;
+				};
+				let item = (method.stream().filter(|_| matches!(ty, Type::Object(_)))).map(|item| self.py_ty(item));
+				let mut bodies: Vec<&mut Body> = Vec::new();
+				if !loan {
+					bodies.push(body);
 				}
-				Some(Form::Python(code)) => {
-					body.python.push(indent_by(&code, 1));
-					code
+				if let Some(m) = borrowed {
+					bodies.push(&mut self.lent[usize::from(m == crate::ir::Mutability::Mut)]);
 				}
-				None => continue,
-			};
-			if let (Type::Object(_), Some(item)) = (ty, method.stream()) {
-				let next = member_name(&code).expect("a method has a name");
-				let stream = self.stream(&next, item, method.deprecated.as_deref());
-				body.python.extend(stream.iter().map(|code| indent_by(code, 1)));
+				for body in bodies {
+					let code = match &form {
+						Form::Native(code, binding) => {
+							body.native.push(indent_by(code, 1));
+							body.runtime.extend(binding.iter().map(|b| indent_by(b, 1)));
+							code
+						}
+						Form::Python(code) => {
+							body.python.push(indent_by(code, 1));
+							code
+						}
+					};
+					if let Some(item) = &item {
+						let stream = stream(
+							&member_name(code).expect("a method has a name"),
+							item,
+							method.deprecated.as_deref(),
+						);
+						body.python.extend(stream.iter().map(|code| indent_by(code, 1)));
+					}
+				}
 			}
 		}
 		self.distinct(rust, data, body.codes());
-	}
-
-	/// An object's async iteration over its stream's method `next`, yielding `item`s.
-	/// Deprecated as `next` is, by `deprecated`'s note.
-	fn stream(&self, next: &str, item: &Type, deprecated: Option<&str>) -> [String; 2] {
-		let item = self.py_ty(item);
-		let aiter = "def __aiter__(self) -> _typing.Self:\n\t\"\"\"This stream, which `async for` iterates through `__anext__`.\"\"\"\n\treturn self";
-		let anext = format!(
-			"async def __anext__(self) -> {item}:\n\t\"\"\"The next item, awaiting `{next}` once: `StopAsyncIteration` at `None`, and its error raised.\n\n\t\
-			It reads nothing ahead, so a loop left early leaves the next item to the next call, and\n\t\
-			cancelling the awaiting task drops `{next}`'s future, as dropping it in Rust would: it loses\n\t\
-			an item only where that future does when dropped, as one that is not cancel-safe does.\"\"\"\n\t\
-			item = await self.{next}()\n\tif item is None:\n\t\traise _StopAsyncIteration\n\treturn item"
-		);
-		[aiter.to_string(), format!("{}{anext}", deprecator(deprecated))]
 	}
 
 	/// Asserts that the members `codes` of the type `rust` and its data's names `data`
@@ -1891,9 +1903,12 @@ impl<'a> Gen<'a> {
 		self.traits(&ty, &c, record.traits, &mut body);
 		let owner = Ty::Struct(c.clone());
 		// A field yields to a member its traits made, as a method does.
+		let lent = Lent::Value(ty.clone());
+		let reserved = self.converts(&lent, &mut body);
 		let made: Vec<String> = body.codes().filter_map(|code| member_name(code)).collect();
 		let data = field_names(&record.fields, |name| made.iter().any(|m| m == name));
-		self.methods(&record.methods, (&ty, &owner, &rust), &data, &[], &mut body);
+		self.methods(&record.methods, (&ty, &owner, &rust), &data, &reserved, &mut body);
+		self.ref_classes(&lent);
 		if record.opaque.is_some() {
 			let text = format!(
 				"{rust}\n\n{}\n\nIts bytes, which only Rust makes or reads: copy it, but never make one.",
@@ -1969,6 +1984,8 @@ impl<'a> Gen<'a> {
 		let ty = Type::Enum(i);
 		let mut body = Body::default();
 		self.traits(&ty, &c, e.traits, &mut body);
+		let lent = Lent::Value(ty.clone());
+		let mut reserved = self.converts(&lent, &mut body);
 		let owner = abi.ty(&ty);
 		if e.plain() {
 			let missing: String = (e.variants.iter())
@@ -1989,7 +2006,9 @@ impl<'a> Gen<'a> {
 			}
 			let data = values(e);
 			// An `Enum`'s members have these.
-			self.methods(&e.methods, (&ty, &owner, &rust), &data, &["name", "value"], &mut body);
+			reserved.extend(["name", "value"]);
+			self.methods(&e.methods, (&ty, &owner, &rust), &data, &reserved, &mut body);
+			self.ref_classes(&lent);
 			for (v, member) in e.variants.iter().zip(&data) {
 				rust2_c::keys::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{member}"));
 			}
@@ -2022,7 +2041,8 @@ impl<'a> Gen<'a> {
 			.collect();
 		let mut data = vnames.clone();
 		data.extend(named.iter().flatten().cloned().collect::<BTreeSet<String>>());
-		self.methods(&e.methods, (&ty, &owner, &rust), &data, &[], &mut body);
+		self.methods(&e.methods, (&ty, &owner, &rust), &data, &reserved, &mut body);
+		self.ref_classes(&lent);
 		// Each variant's class is bound on the enum's once made, after the enum's own.
 		for vname in &vnames {
 			body.native
@@ -2131,6 +2151,7 @@ impl<'a> Gen<'a> {
 			constant: false,
 		};
 		self.methods(&object.methods, (&ty, &owner, &rust), &[], &[], &mut body);
+		self.ref_classes(&Lent::Object(i));
 		let text = format!(
 			"{rust}\n\n{}\n\nIts handle is freed once its last reference goes. A call after one that moved its value out raises.",
 			object.docs
@@ -2181,13 +2202,14 @@ impl<'a> Gen<'a> {
 				d if d.is_empty() => d,
 				d => format!("\t{d}"),
 			};
+			let thrown = method.err.as_ref().map(|err| self.thrown(err));
 			body.push(format!(
 				"{deprecated}\t@_abc.abstractmethod\n\tdef {member}({}) -> {}:\n{}\t\t...\n",
 				params.join(", "),
 				self.py_param(&method.ok),
 				docstring(
 					&deprecation(
-						&self.function_docs(method, doc::sections(&method.docs).body),
+						&self.function_docs(method, doc::sections(&method.docs).body, thrown.as_deref()),
 						method.deprecated.as_deref(),
 					),
 					"\t\t"
@@ -2227,8 +2249,12 @@ impl<'a> Gen<'a> {
 		);
 	}
 
-	/// The Python annotation of a value Rust lends a callback or closure: its bytes copied.
+	/// The Python annotation of a value Rust lends a callback or closure: its bytes copied, and
+	/// a borrowed object its borrow.
 	fn py_lent(&self, ty: &Type) -> String {
+		if let Some((lent, m)) = self.lent_object(ty) {
+			return self.ref_class(&lent, m).expect("each lent borrow has a class").clone();
+		}
 		match ty.base() {
 			Type::Slice | Type::Vec | Type::Bytes => "_bytes".to_string(),
 			Type::Option(inner) if matches!(inner.base(), Type::Slice | Type::Vec | Type::Bytes) => {
@@ -2258,6 +2284,7 @@ impl<'a> Gen<'a> {
 			rust_params.push(format!("p{k}: {}", rust_c(c)));
 			let p = format!("p{k}");
 			args.push(match (c, strip_refs(&strip_box(ty))) {
+				_ if let Some((lent, m)) = self.lent_object(ty) => self.lent_ref(&lent, m, &p),
 				(Ty::Handle { .. }, Type::Object(i)) => format!("rt::lent({p}, {}, s)", self.t(&self.abi.object(i))),
 				(Ty::Buf, _) => self.lent_buf(ty, &p),
 				_ => self.lower(ty, &p),
@@ -2390,9 +2417,9 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// `text`, a function's docs without its sections, then its `# Errors` as what it
+	/// `text`, a function's docs without its sections, then its `# Errors` as `thrown`, what it
 	/// raises, and its `# Panics` as when it aborts.
-	fn function_docs(&mut self, function: &Function, text: String) -> String {
+	fn function_docs(&mut self, function: &Function, text: String, thrown: Option<&str>) -> String {
 		let sections = doc::sections(&function.docs);
 		let mut text = text.trim().to_string();
 		let section = |title: &str, body: &str| {
@@ -2403,8 +2430,8 @@ impl<'a> Gen<'a> {
 			format!("\n\n{title}:{body}")
 		};
 		match (&sections.errors, &function.err) {
-			(Some(errors), Some(err)) => {
-				let thrown = self.thrown(err);
+			(Some(errors), Some(_)) => {
+				let thrown = thrown.expect("an error has its exception");
 				text.push_str(&section("Raises", &format!("{thrown}: {errors}")));
 			}
 			(Some(errors), None) => text.push_str(&section("Errors", errors)),
@@ -2485,10 +2512,14 @@ impl<'a> Gen<'a> {
 	/// The name of the exception class an error of type `e` raises, made once per type: a
 	/// `()`'s is the runtime's, which every export shares.
 	fn thrown(&mut self, e: &Type) -> String {
+		self.thrown_as(e, self.py_ty(e))
+	}
+
+	/// [`Gen::thrown`] of an error Python holds as a `py`.
+	fn thrown_as(&mut self, e: &Type, py: String) -> String {
 		if *e == Type::Unit {
 			return "rust2_std.UnitException".to_string();
 		}
-		let py = self.py_ty(e);
 		// Named for Rust's type, as Python's `str` reads as no type of its own.
 		let name = match e {
 			Type::Str | Type::String => "StringException".to_string(),
@@ -2499,7 +2530,7 @@ impl<'a> Gen<'a> {
 			None => {
 				let thrown = self.claim(&name, format!("the exception of `{py}`"));
 				self.thrown.insert(name, thrown.clone());
-				self.exceptions.insert(thrown.clone(), e.clone());
+				self.exceptions.insert(thrown.clone(), (e.clone(), py.clone()));
 				self.register(&format!("exc_{thrown}"), thrown.clone());
 				thrown
 			}
@@ -2549,9 +2580,7 @@ impl<'a> Gen<'a> {
 	fn direct(&mut self, bare: &str, d: Direct<'_>, body: &str) {
 		let body = &self.checked(bare, body);
 		let member = d.member;
-		let class = d.owner.map(|c| (self.t(c), self.class(c)));
 		if d.property {
-			let (t, _) = class.expect("a property has its class");
 			let _ = write!(
 				self.glue,
 				"unsafe extern \"C\" fn f_{bare}(this: *mut PyObject, _: *mut std::ffi::c_void) -> *mut PyObject {{\n\trt::wrap(|| unsafe {{\n\t\tlet a = [this];\n\t\tlet s = &mut rt::Scope::default();\n\t\t{body}\n\t}})\n}}\n\n"
@@ -2560,13 +2589,14 @@ impl<'a> Gen<'a> {
 				"" => "None".to_string(),
 				docs => format!("Some({})", c_str(docs)),
 			};
-			self.members.push(format!(
-				"rt::Member::Get({t}, rt::property(c\"{member}\", {doc}, f_{bare}))"
-			));
+			self.members.extend(
+				(d.owners.iter())
+					.map(|(t, _)| format!("rt::Member::Get({t}, rt::property(c\"{member}\", {doc}, f_{bare}))")),
+			);
 			return;
 		}
 		let method = d.place == Place::Member;
-		let qual = match &class {
+		let qual = match d.owners.first() {
 			Some((_, name)) => format!("{name}.{member}"),
 			None => member.to_string(),
 		};
@@ -2586,11 +2616,12 @@ impl<'a> Gen<'a> {
 			.collect();
 		let doc = c_str(&format!("{member}({})\n--\n\n{}", params.join(", "), d.docs.trim()));
 		let def = format!("rt::function(c\"{member}\", {doc}, f_{bare})");
-		match (class, d.place) {
-			(Some((t, _)), Place::Member) => self.members.push(format!("rt::Member::Method({t}, {def})")),
-			(Some((t, _)), Place::Static) => self.members.push(format!("rt::Member::Static({t}, {def})")),
-			_ => self.table.push(def),
-		}
+		let kind = match d.place {
+			Place::Member => "Method",
+			Place::Static => "Static",
+			Place::Top => return self.table.push(def),
+		};
+		(self.members).extend((d.owners.iter()).map(|(t, _)| format!("rt::Member::{kind}({t}, {def})")));
 	}
 
 	/// The Python name `function` spells in `place` of `owner` (with its IR type) if it has
@@ -2605,11 +2636,7 @@ impl<'a> Gen<'a> {
 		reserved: &[&str],
 	) -> (String, String) {
 		let abi = self.abi;
-		let (back, export) = match owner.and_then(|(owner, ty)| abi.handed_back(function, owner, ty)) {
-			Some((back, export, _)) => (Some(back), export),
-			None => (None, abi.export(function, owner.map(|(owner, _)| owner))),
-		};
-		let function = back.as_ref().unwrap_or(function);
+		let export = abi.export(function, owner.map(|(owner, _)| owner));
 		let own = match owner {
 			Some((Ty::Struct(o) | Ty::Enum(o) | Ty::Handle { name: o, .. }, _)) => {
 				export.named.strip_prefix(o.as_str()).and_then(|r| r.strip_prefix('_'))
@@ -2629,16 +2656,19 @@ impl<'a> Gen<'a> {
 	}
 
 	/// `function`'s Python form `member`, of `owner` (with its IR type) if it has one, with
-	/// its native function and glue.
+	/// its native function and glue, and the class of its type's borrows that has it too, if
+	/// any: `&T`'s or `&mut T`'s. With `loan`, the form of a record's or enum's method on a
+	/// borrow of it alone, if it has one.
 	fn function(
 		&mut self,
 		function: &Function,
 		owner: Option<(&Ty, &Type)>,
 		place: Place,
 		member: &str,
-	) -> Option<Form> {
+		loan: bool,
+	) -> Option<(Form, Option<crate::ir::Mutability>)> {
 		let on = std::mem::replace(&mut self.on, function.on);
-		let form = self.function_on(function, owner, place, member);
+		let form = self.function_on(function, owner, place, member, loan);
 		self.on = on;
 		form
 	}
@@ -2649,23 +2679,60 @@ impl<'a> Gen<'a> {
 		owned: Option<(&Ty, &Type)>,
 		place: Place,
 		member: &str,
-	) -> Option<Form> {
+		loan: bool,
+	) -> Option<(Form, Option<crate::ir::Mutability>)> {
 		let abi = self.abi;
 		let (owner, owner_ty) = (owned.map(|(owner, _)| owner), owned.map(|(_, ty)| ty));
-		// A value is immutable in Python, so its `&mut self` method returns it as the call
-		// left it, calling the C function in place on a copy it hands back.
-		let handed = owned.and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
-		let (back, export, handed) = match handed {
-			Some((back, export, handed)) => (Some(back), export, Some(handed)),
-			None => (None, abi.export(function, owner), None),
+		let value = owner_ty.filter(|ty| !matches!(ty, Type::Object(_)));
+		let twin = abi.twin(function, owner);
+		// The checked call: with a value's method, on a borrow of it for `loan`, and else on the
+		// value, which can lend nothing.
+		let twin = match (value, twin) {
+			(_, None) if loan => return None,
+			(_, None) => None,
+			(None, Some(_)) if loan => return None,
+			(Some(_), Some(twin)) if loan => match &twin.receiver {
+				Some(lent) if self.ref_class(lent, mutability(function.receiver)).is_some() => Some(twin),
+				_ => return None,
+			},
+			(Some(_), Some(twin)) if twin.receiver.is_some() => {
+				if Self::lends_receiver(function, &twin) {
+					return None;
+				}
+				abi.native_receiver(function, owner.expect("a value's method"), &twin)
+			}
+			(_, twin) => twin,
 		};
-		let function = back.as_ref().unwrap_or(function);
+		let borrowed = twin.as_ref().and_then(|twin| {
+			let m = mutability(function.receiver);
+			self.ref_class(twin.receiver.as_ref()?, m).map(|_| m)
+		});
+		let lenders: Vec<Lender> = (twin.as_ref()).map_or_else(Vec::new, |twin| Self::lenders(function, twin));
+		let (export, lent_self, lent_params) = match twin {
+			Some(twin) => (twin.export, twin.receiver, twin.params),
+			None => (abi.export(function, owner), None, Vec::new()),
+		};
 		let c_name = export.call.name.clone();
 		let bare = self.bare(&c_name).to_string();
 		let owner_c = match owner {
 			Some(Ty::Struct(n) | Ty::Enum(n) | Ty::Handle { name: n, .. }) => Some(n.clone()),
 			_ => None,
 		};
+		// The classes it is a member of: its type's, and that of its type's borrows.
+		let mut owners: Vec<(String, String)> = Vec::new();
+		if let Some(c) = &owner_c {
+			if !loan {
+				owners.push((self.t(c), self.class(c)));
+			}
+			if let (Some(m), Some(lent)) = (borrowed, &lent_self) {
+				let class = self.ref_class(lent, m).expect("just found").clone();
+				let prefix = match m {
+					crate::ir::Mutability::Not => "ref",
+					crate::ir::Mutability::Mut => "ref_mut",
+				};
+				owners.push((self.t(&format!("{prefix}_{}", self.ref_stem(lent))), class));
+			}
+		}
 		let constant = function.access == Access::Const && function.params.is_empty() && place != Place::Member;
 		let member = match (place, constant) {
 			(Place::Top, true) => self.claim(member, format!("const `{}`", function.path.join("::"))),
@@ -2675,8 +2742,8 @@ impl<'a> Gen<'a> {
 
 		rust2_c::keys::function(&mut self.locked, function, &member);
 		// Its Python name, which a failed check's error names the call by.
-		let host = match &owner_c {
-			Some(c) => format!("{}.{member}", self.class(c)),
+		let host = match owners.first() {
+			Some((_, class)) => format!("{class}.{member}"),
 			None => member.clone(),
 		};
 		if export.call.status().is_some() && abi::holds(function) {
@@ -2694,30 +2761,40 @@ impl<'a> Gen<'a> {
 		let mut n = 0;
 		let mut c_params = export.call.params.iter();
 		let receiver = function.receiver.filter(|_| owner.is_some());
+		let mut changed: Option<(String, String)> = None;
 		if let Some(receiver) = receiver {
 			let (_, c) = c_params.next().expect("a method has its receiver");
 			let ty = owner_ty.expect("a method has its type").clone();
 			py_params.push("self".to_string());
 			py_args.push("self".to_string());
-			let receiver_ty = match receiver {
-				Receiver::Owned => self.py_ty(&ty),
-				Receiver::Ref => self.py_param(&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone()))),
-				Receiver::Mut => self.py_param(&Type::Ref(crate::ir::Mutability::Mut, Box::new(ty.clone()))),
-			};
-			native_params.push(format!("p0: {receiver_ty}"));
-			match c {
-				Ty::Handle { .. } => {
-					let ty = match receiver {
-						Receiver::Owned => ty,
-						Receiver::Ref => Type::Ref(crate::ir::Mutability::Not, Box::new(ty)),
-						Receiver::Mut => Type::Ref(crate::ir::Mutability::Mut, Box::new(ty)),
-					};
-					stmts.push(format!("let p{n} = {}?;", self.lift(&ty, &format!("a[{n}]"), "true")));
+			let arg = format!("a[{n}]");
+			native_params.push(format!(
+				"p0: {}",
+				match &lent_self {
+					Some(lent) => self.borrow_ty(lent, mutability(function.receiver)),
+					None => self.py_ty(&ty),
+				}
+			));
+			match (&lent_self, c) {
+				(Some(lent), _) => {
+					let borrow = self.borrow(lent, mutability(function.receiver), &arg);
+					stmts.push(format!("let p{n} = {borrow};"));
 					c_args.push(format!("p{n}"));
 				}
-				_ => {
-					// Read through a pointer, so Rust takes nothing of it.
-					stmts.push(format!("let p{n} = {}?;", self.lift(&ty, &format!("a[{n}]"), "false")));
+				(None, Ty::Handle { .. }) => {
+					stmts.push(format!("let p{n} = {}?;", self.lift(&ty, &arg, "true")));
+					c_args.push(format!("p{n}"));
+				}
+				// Read through a pointer, so Rust takes nothing of it.
+				(None, _) if receiver == Receiver::Mut => {
+					stmts.push(format!("let mut p{n} = {}?;", self.lift(&ty, &arg, "false")));
+					c_args.push(format!("&mut p{n}"));
+					// A value is immutable in Python, so its `&mut self` method returns it as the call
+					// left it, first.
+					changed = Some((self.py_ty(&ty), self.lower(&ty, &format!("p{n}"))));
+				}
+				(None, _) => {
+					stmts.push(format!("let p{n} = {}?;", self.lift(&ty, &arg, "false")));
 					c_args.push(format!("&p{n}"));
 				}
 			}
@@ -2726,8 +2803,22 @@ impl<'a> Gen<'a> {
 		let mut closures = Vec::new();
 		// Each parameter Rust writes back, by its argument's index, and what it holds.
 		let mut written: Vec<(usize, Type)> = Vec::new();
-		for (param, name) in function.params.iter().zip(param_names(&function.params)) {
+		for (k, (param, name)) in function.params.iter().zip(param_names(&function.params)).enumerate() {
 			let (_, c) = c_params.next().expect("each parameter has its C one");
+			if let (Type::Ref(m, inner), Some(Some(lent))) = (&param.ty, lent_params.get(k)) {
+				let o = format!("a[{n}]");
+				let (annotation, read) = match c {
+					Ty::View(view) => self.view(view, lent, inner, &o),
+					_ => (self.borrow_ty(lent, *m), self.borrow(lent, *m, &o)),
+				};
+				stmts.push(format!("let p{n} = {read};"));
+				c_args.push(format!("p{n}"));
+				py_params.push(format!("{name}: {annotation}"));
+				native_params.push(format!("p{}: {annotation}", native_params.len()));
+				py_args.push(name);
+				n += 1;
+				continue;
+			}
 			let annotation = match &param.ty {
 				_ if *c == Ty::StaticStr => "StaticStr".to_string(),
 				_ if *c == Ty::StaticBytes => "StaticBytes".to_string(),
@@ -2811,7 +2902,16 @@ impl<'a> Gen<'a> {
 		// The outs follow the unstripped return: a borrowed tuple is one struct, not its elements.
 		let ok = strip_refs(&function.ok);
 		let err = function.err.as_ref().map(strip_refs);
-		let exception = err.as_ref().map(|e| self.exception(e));
+		// An error that is a borrow is held as one, by an exception of its own.
+		let lent_err = err.as_ref().and_then(|_| lenders.last().and_then(Option::as_ref));
+		let thrown = match (lent_err, &function.err) {
+			(Some((back, _)), Some(ty)) => Some(self.thrown_as(ty, self.back_ty(back))),
+			_ => err.as_ref().map(|err| self.thrown(err)),
+		};
+		let exception = match &err {
+			Some(Type::Unit) => err.as_ref().map(|e| self.exception(e)),
+			_ => thrown.as_ref().map(|name| self.t(&format!("exc_{name}"))),
+		};
 		if let Some(abi::Future { poll, free, .. }) = &export.future {
 			let poll_outs: Vec<(String, Ty)> = poll.params[2..]
 				.iter()
@@ -2830,6 +2930,8 @@ impl<'a> Gen<'a> {
 				err.as_ref(),
 				exception.as_deref(),
 				"r == 1",
+				None,
+				&[],
 			);
 			let _ = write!(
 				self.glue,
@@ -2847,12 +2949,28 @@ impl<'a> Gen<'a> {
 			));
 		} else {
 			// A `Result<(), ()>` has no out, but its return says whether it failed.
+			let first = changed.as_ref().map(|(_, value)| value.as_str());
 			let (decl, ptrs, value) = match outs.is_empty() && exception.is_none() {
 				true => {
-					let value = self.lower(&ok, "ret");
+					let value = match (first, &ok) {
+						(Some(first), Type::Unit) => first.to_string(),
+						(first, _) => {
+							let value = self.returned(&function.ok, "ret", lenders.first());
+							first.map_or_else(|| value.clone(), |first| format!("rt::tuple(vec![{first}, {value}])"))
+						}
+					};
 					(String::new(), Vec::new(), value)
 				}
-				false => self.outs(&outs, &written, &function.ok, err.as_ref(), exception.as_deref(), "ret"),
+				false => self.outs(
+					&outs,
+					&written,
+					&function.ok,
+					err.as_ref(),
+					exception.as_deref(),
+					"ret",
+					first,
+					&lenders,
+				),
 			};
 			let value = if function.lends_mut {
 				let maker = self.register("LOAN", "_loan".into());
@@ -2861,15 +2979,25 @@ impl<'a> Gen<'a> {
 				value
 			};
 			let args: Vec<String> = c_args.iter().cloned().chain(ptrs).chain(status_arg).collect();
-			let call = match &handed {
-				Some(h) => h.call(&args),
-				None => format!("crate::{c_name}({})", args.join(", ")),
+			let call = format!("crate::{c_name}({})", args.join(", "));
+			// The proofs cover the check of a handle's own borrow, not that of one lent from it.
+			let borrows: Vec<String> = (lent_self.iter().map(|lent| (0, lent)))
+				.chain(
+					(lent_params.iter().enumerate())
+						.filter_map(|(k, lent)| Some((k + usize::from(receiver.is_some()), lent.as_ref()?))),
+				)
+				.filter(|(_, lent)| matches!(lent, Lent::Object(_)) && self.refs(lent).is_some())
+				.map(|(n, _)| format!("p{n}.is_owned()"))
+				.collect();
+			let owned = match borrows.is_empty() {
+				true => "true".to_string(),
+				false => borrows.join(" && "),
 			};
 			// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
 			let call = match abi.leaf(function, owner_ty) {
-				true => format!("rt::leaf(|| {call})"),
+				true => format!("rt::leaf({owned}, || {call})"),
 				false if function.no_foreign_callback && !abi.effectful_glue(function, owner_ty) => {
-					format!("rt::detached(true, || {call})")
+					format!("rt::detached({owned}, || {call})")
 				}
 				false => format!("rt::call(|| {call})"),
 			};
@@ -2879,7 +3007,7 @@ impl<'a> Gen<'a> {
 		}
 		// The Python.
 		let mut text = doc::sections(&function.docs).body;
-		if handed.is_some() {
+		if changed.is_some() {
 			text.push_str(
 				"\n\nRust changes a copy of this value, which it returns first, as the call left it: this one never changes.",
 			);
@@ -2921,15 +3049,15 @@ impl<'a> Gen<'a> {
 				));
 			}
 		}
-		let text = deprecation(&self.function_docs(function, text), function.deprecated.as_deref());
+		let text = deprecation(
+			&self.function_docs(function, text, thrown.as_deref()),
+			function.deprecated.as_deref(),
+		);
 		// An `async def` stays Python's, as callers may need a coroutine.
 		let direct = !constant && (export.future.is_none() || function.eager);
 		// A call of a deprecated function warns, as Python's own deprecations do.
 		if let Some(note) = &function.deprecated {
-			let what = match &owner_c {
-				Some(c) => format!("{}.{member}() is deprecated", self.class(c)),
-				None => format!("{member}() is deprecated"),
-			};
+			let what = format!("{host}() is deprecated");
 			let warning = match note.is_empty() {
 				true => what,
 				false => format!("{what}: {note}"),
@@ -2951,7 +3079,7 @@ impl<'a> Gen<'a> {
 					member: &member,
 					place,
 					property,
-					owner: owner_c.as_deref(),
+					owners: &owners,
 					params: &names,
 					docs: &text,
 				};
@@ -2960,7 +3088,25 @@ impl<'a> Gen<'a> {
 			false => self.native(&bare, n, &body),
 		}
 		let native = format!("_n.{bare}({})", py_args.join(", "));
-		let mut ret = self.py_ty(&ok);
+		let mut slots: Vec<String> = match &function.ok {
+			Type::Tuple(elements) => elements.iter().collect(),
+			ok => vec![ok],
+		}
+		.into_iter()
+		.enumerate()
+		.map(|(k, ty)| match lenders.get(k) {
+			Some(Some((back, _))) => self.back_ty(back),
+			_ => self.py_ty(ty),
+		})
+		.collect();
+		let mut ret = match (&changed, &function.ok) {
+			(Some((this, _)), Type::Unit) => this.clone(),
+			(this, ok) if this.is_some() || matches!(ok, Type::Tuple(_)) => {
+				slots.splice(..0, this.iter().map(|(this, _)| this.clone()));
+				format!("_tuple[{}]", slots.join(", "))
+			}
+			_ => slots.swap_remove(0),
+		};
 		if function.lends_mut {
 			ret = format!("Loan[{ret}]");
 		}
@@ -3014,27 +3160,33 @@ impl<'a> Gen<'a> {
 					Some(Type::Enum(i)) if abi.api.enums[*i].plain() => format!("_enum.nonmember(_n.{bare}())"),
 					_ => format!("_n.{bare}()"),
 				};
-				return Some(Form::Native(
-					format!("{name} = {value}\n{}", docstring(text.trim(), "")),
-					Some(format!("{name} = _Const(_n.{bare})\n")),
+				return Some((
+					Form::Native(
+						format!("{name} = {value}\n{}", docstring(text.trim(), "")),
+						Some(format!("{name} = _Const(_n.{bare})\n")),
+					),
+					None,
 				));
 			}
 			_ if property => format!("@_property\n{code}"),
 			(_, Place::Static) => format!("@_staticmethod\n{code}"),
 			_ => code,
 		};
-		Some(match (direct, place) {
+		let form = match (direct, place) {
 			(true, Place::Top) => Form::Native(code, Some(format!("{member} = _n.{member}\n"))),
 			(true, _) => Form::Native(code, None),
 			(false, _) => Form::Python(code),
-		})
+		};
+		Some((form, borrowed))
 	}
 
 	/// The out values of `outs`, for a function returning `ok` or raising `err` as
 	/// `exception`: their declarations, the pointers the C call takes after its arguments,
 	/// and the glue's expression of the value, an `R<Obj>`, where `ok` says whether it
 	/// returned ok. What Rust wrote back into each of `written`, by its argument's index,
-	/// is set in its `Mut` first, whether or not the call failed.
+	/// is set in its `Mut` first, whether or not the call failed. The value `first` comes
+	/// before what `ok` holds, whose slots `lenders` are borrows of.
+	#[expect(clippy::too_many_arguments, reason = "each is a part of one call's returns")]
 	fn outs(
 		&mut self,
 		outs: &[(String, Ty)],
@@ -3043,6 +3195,8 @@ impl<'a> Gen<'a> {
 		err: Option<&Type>,
 		exception: Option<&str>,
 		is_ok: &str,
+		first: Option<&str>,
+		lenders: &[Lender],
 	) -> (String, Vec<String>, String) {
 		let mut decl = Vec::new();
 		let mut ptrs = Vec::new();
@@ -3051,7 +3205,8 @@ impl<'a> Gen<'a> {
 			Type::Tuple(elements) => elements.iter().collect(),
 			ok => vec![ok],
 		};
-		let mut values = Vec::new();
+		let mut values: Vec<String> = first.into_iter().map(str::to_string).collect();
+		let slots = types.len();
 		// A `()` error is no out: only the return says it.
 		let mut error = "rt::none()".to_string();
 		let mut holds = Vec::new();
@@ -3059,7 +3214,12 @@ impl<'a> Gen<'a> {
 		for (k, ((name, _), ty)) in outs.iter().zip(back.chain(types).chain(err)).enumerate() {
 			decl.push(format!("let mut o_{name} = std::mem::MaybeUninit::zeroed();"));
 			ptrs.push(format!("o_{name}.as_mut_ptr()"));
-			let value = self.lower(ty, &format!("o_{name}.assume_init()"));
+			let lender = match k.checked_sub(written.len()) {
+				Some(k) if k < slots => lenders.get(k),
+				Some(_) => lenders.last(),
+				None => None,
+			};
+			let value = self.returned(ty, &format!("o_{name}.assume_init()"), lender);
 			match written.get(k) {
 				Some((n, _)) => holds.push(format!("rt::set_mut(a[{n}], {value})?; ")),
 				None if name == "err" => error = value,
@@ -3067,11 +3227,18 @@ impl<'a> Gen<'a> {
 			}
 		}
 		let value = match ok {
-			Type::Unit => "rt::none()".to_string(),
+			Type::Unit => values.pop().unwrap_or_else(|| "rt::none()".to_string()),
 			Type::Tuple(_) => format!("rt::tuple(vec![{}])", values.join(", ")),
-			// A value C returns, beside what Rust wrote back.
-			ok if err.is_none() && !written.is_empty() => self.lower(&strip_refs(ok), "ret"),
-			_ => values.pop().expect("an out value"),
+			ok => {
+				// A value C returns, beside what Rust wrote back.
+				if err.is_none() && !written.is_empty() {
+					values.push(self.returned(ok, "ret", lenders.first()));
+				}
+				match first {
+					Some(_) => format!("rt::tuple(vec![{}])", values.join(", ")),
+					None => values.pop().expect("an out value"),
+				}
+			}
 		};
 		let value = match exception {
 			Some(exception) => format!("(if {is_ok} {{ {value} }} else {{ rt::raise_error({exception}, {error}) }})"),
@@ -3083,6 +3250,20 @@ impl<'a> Gen<'a> {
 		};
 		(decl.join("\n\t\t"), ptrs, value)
 	}
+}
+
+/// An object's async iteration over its stream's method `next`, yielding `item`s.
+/// Deprecated as `next` is, by `deprecated`'s note.
+fn stream(next: &str, item: &str, deprecated: Option<&str>) -> [String; 2] {
+	let aiter = "def __aiter__(self) -> _typing.Self:\n\t\"\"\"This stream, which `async for` iterates through `__anext__`.\"\"\"\n\treturn self";
+	let anext = format!(
+		"async def __anext__(self) -> {item}:\n\t\"\"\"The next item, awaiting `{next}` once: `StopAsyncIteration` at `None`, and its error raised.\n\n\t\
+		It reads nothing ahead, so a loop left early leaves the next item to the next call, and\n\t\
+		cancelling the awaiting task drops `{next}`'s future, as dropping it in Rust would: it loses\n\t\
+		an item only where that future does when dropped, as one that is not cancel-safe does.\"\"\"\n\t\
+		item = await self.{next}()\n\tif item is None:\n\t\traise _StopAsyncIteration\n\treturn item"
+	);
+	[aiter.to_string(), format!("{}{anext}", deprecator(deprecated))]
 }
 
 /// The arguments of a call of the slot setter `sig` with the slot `slot` and its value `p`,

@@ -126,7 +126,11 @@ def run(op: str, args: list[str]) -> str:
 		case "meter_add":
 			return str(at(args[0]).add(int(args[1])))
 		case "meter_reset":
-			at(args[0]).reset()
+			meter = at(args[0])
+			if isinstance(meter, api.MeterRef):
+				# A shared borrow has no `reset` for Rust to refuse.
+				return "lent"
+			meter.reset()
 		case "free":
 			if a in loans:
 				loans.pop(a).__exit__(None, None, None)

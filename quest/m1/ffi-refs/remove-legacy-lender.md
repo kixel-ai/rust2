@@ -19,5 +19,4 @@ Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.m
 
 ## Required
 
-- [Python](/quest/m1/ffi-native-surfaces/python.md) - moves Python off `Object::lent`/`Lender`
 - [Kotlin value-node borrows](/quest/m1/ffi-native-surfaces/kotlin-value-borrows.md) - removes Kotlin's owning-ABI fallbacks and `clone_return` so Kotlin uses `std_ref` for every borrow

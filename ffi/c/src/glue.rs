@@ -348,8 +348,9 @@ fn fn_pointer(abi: &str, params: &[Ty], ret: &Ty) -> String {
 const NO_MANGLE: &str = "#[unsafe(no_mangle)]\n";
 
 /// The `cfg` of a C function only bindings migrated onto `std_ref` call, such as a `_ref`
-/// twin: compiled under `c`, `web`, or `node`, so unmigrated bindings' libraries do not carry it.
-const REF_ABI: &str = "#[cfg(any(feature = \"c\", feature = \"kotlin\", feature = \"web\", feature = \"node\"))]\n";
+/// twin: compiled for each binding, but not a build that names none.
+const REF_ABI: &str =
+	"#[cfg(any(feature = \"c\", feature = \"kotlin\", feature = \"python\", feature = \"web\", feature = \"node\"))]\n";
 
 /// A legacy function with a checked twin is still needed by the default C build,
 /// explicit C builds and bindings that have not yet migrated to `std_ref`.

@@ -212,7 +212,7 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    `-enable-experimental-feature Lifetimes` (tested), and C++'s `[[clang::lifetimebound]]`
    only warns.
    - Return checked `Ref<T>` and `RefMut<T>` unless the automatic-copy rule
-     below applies. [Owned object handles](/quest/m1/ffi-native-surfaces/README.md)
+     below applies. Owned object handles
      follow each binding's conversion rules.
    - For [eligible synchronous shared values](views.md#parameter-rule), one signature
      accepts a call-scoped view or a checked reference independently per argument.
@@ -382,7 +382,7 @@ and its [addendum](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421
 5. `&T` and `&mut T` parameters are strict `Ref` / `RefMut` in every binding, passed
    through `.as_ref()` / `.as_mut()` and `std.Str.as_ref()`, while receivers auto-ref
    (rejected: unions, interfaces, overloads, and implicit conversions). Later amended
-   for [owned handles](/quest/m1/ffi-native-surfaces/README.md) and [views](views.md#parameter-rule).
+   for owned handles and [views](views.md#parameter-rule).
 
 The maintainer settled round 3, raised by the second review, in
 [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421616851):

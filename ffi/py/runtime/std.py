@@ -109,16 +109,18 @@ class Mut(typing.Generic[_T]):
 
 
 class Ref(typing.Generic[_T]):
-	"""A checked shared Rust borrow used as a call argument."""
+	"""A shared borrow of a Rust `_T`, which Rust checks on each use: the class each export's
+	own borrows of it share, such as its `FooRef` of its `Foo`. A use raises `ValueError` once
+	what lent it changed, moved, or ended."""
 
-	__slots__ = ("value",)
+	__slots__ = ()
 
-	def __init__(self, value: _T) -> None:
-		self.value = value
+	def __init__(self) -> None:
+		raise TypeError("Ref values are made by Rust")
 
 
 class RefMut(Ref[_T], typing.Generic[_T]):
-	"""A checked exclusive Rust borrow used as a call argument."""
+	"""An exclusive borrow of a Rust `_T`, as a `Ref` of it is a shared one."""
 
 	__slots__ = ()
 

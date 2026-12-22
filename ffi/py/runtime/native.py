@@ -12,6 +12,9 @@ class _n:
 	class Object:
 		__slots__ = ()
 
+	class Borrow:
+		__slots__ = ()
+
 	class Value:
 		__slots__ = ()
 

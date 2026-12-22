@@ -292,9 +292,11 @@ def channel():
 		channel.send_later(b"eager")
 		print(f"recv {text(await channel.recv())}")
 		# The send happens at the call, and the future borrows the channel and the tag.
-		print(f"tagged {await channel.tagged(api.Str('tag'))}")
+		with api.str_as_ref(api.Str("tag")) as tag:
+			print(f"tagged {await channel.tagged(tag)}")
 		print(f"itemized {await channel.itemized(array.array('I', [1, 2, 3]))}")
-		print(f"byte_len {await api.byte_len(b'abc')}")
+		with api.slice_u8_as_ref(b"abc") as data:
+			print(f"byte_len {await api.byte_len(data)}")
 		channel.send(b"sized")
 		payload, size = await channel.recv_sized()
 		print(f"sized {text(payload)} {size}")
@@ -521,7 +523,9 @@ def hash_keys():
 		check([(x.path, v) for x, v in names.items()] == api.path_tree([(a, 1), (b, 2)]) == [(b, 2)], "last map entry")
 		check(round_trip(api.path_maps, names)[p] == 2, "path key lookup")
 		entry = Key(api.PathEntry(a, 1))
-		check(api.has_entry({entry}, api.PathEntry(b, 1)) and entry == Key(api.PathEntry(b, 1)), "borrowed path entry")
+		with api.hash_set_path_entry_as_ref({entry}) as entries:
+			check(api.has_entry(entries, api.PathEntry(b, 1)), "borrowed path entry")
+		check(entry == Key(api.PathEntry(b, 1)), "path entry")
 		check(round_trip(api.path_entries, entry).clone().path == a, "entry spelling")
 	if os.name == "nt":
 		check(PathKey("C:/a") == PathKey("c:\\a"), "drive and separators")
@@ -654,33 +658,25 @@ def checks():
 	except TypeError:
 		pass
 	book = api.Book.new(api.Str("title"), 1)
-	check(book.same(api.Ref(book)) and book.same(api.RefMut(book)), "a method accepts both shared inputs")
-	check(api.seek_to(api.RefMut(io.BytesIO()), 3) == 3, "an exclusive wrapper permits mutation")
-	try:
-		api.seek_to(api.Ref(io.BytesIO()), 3)
-		check(False, "a shared wrapper cannot grant mutable access")
-	except TypeError:
-		pass
-	shared_value = api.Ref(1)
-	try:
-		api.bumped(shared_value, lambda: api.Scalar("x"))
-		check(False, "a shared wrapper cannot grant mutable value access")
-	except TypeError:
-		pass
-	check(shared_value.value == 1, "a rejected shared wrapper stays unchanged")
+	for made in (api.Ref, api.RefMut, api.BookRef, api.BookRefMut, api.StrRef):
+		try:
+			made()
+			check(False, "Python makes no borrow")
+		except TypeError:
+			pass
+	check(book.same(book), "a method borrows a handle directly")
 	# A draft borrows its ledger exclusively: the ledger refuses any other use meanwhile.
 	ledger = api.Ledger.new()
 	loan = ledger.edit()
 	check(not hasattr(loan, "lines"), "a loan exposes no guard methods")
 	with loan as draft:
 		draft.lines()
-		# lasting requires Draft<'static>, even through a shared wrapper.
-		for arg in (draft, api.Ref(draft)):
-			try:
-				api.lasting(arg)
-				check(False, "a scoped draft cannot satisfy a static lifetime")
-			except RuntimeError:
-				pass
+		# lasting requires Draft<'static>.
+		try:
+			api.lasting(draft)
+			check(False, "a scoped draft cannot satisfy a static lifetime")
+		except RuntimeError:
+			pass
 		try:
 			ledger.published()
 			check(False, "a lent ledger refuses a read")
@@ -712,6 +708,172 @@ def checks():
 	check(held[0] == held[1] and not held[0] == held[2], "a record compares a buffer by its numbers")
 	# A kept closure, called on another thread after the call that took it returned.
 	check(api.Spawned.new(lambda: 7).join() == 7, "a kept closure runs on another thread")
+
+
+def raises(exception, call, message=""):
+	"""Whether `call` raises `exception` naming `message`."""
+	try:
+		call()
+	except exception as e:
+		return message in str(e)
+	return False
+
+
+def borrows():
+	"""The borrows Rust returns, lends, and takes: what each allows, keeps, and refuses."""
+	shelf = api.Shelf.new(api.Str("a"))
+	shelf.add(api.Book.new(api.Str("emma"), 5))
+	shelf.add(api.Book.new(api.Str("ulysses"), 9))
+	first = shelf.book(0)
+	check(type(first) is api.BookRef and isinstance(first, api.Ref), "a returned borrow is a Ref")
+	check(first.pages() == 5 and first.title() == "emma" and str(first.title()) == "emma", "a borrow has its type's reads")
+	check(not hasattr(first, "retitle"), "a shared borrow has no &mut self method")
+	# A handle, its borrow, and its exclusive one each stand for a shared borrow.
+	own = first.clone()
+	check(type(own) is api.Book and own == first and first == own and first == shelf.book(0), "a borrow compares as its value")
+	check(own.same(first) and first.same(own) and first.same(first), "a shared borrow takes either")
+	check(raises(TypeError, lambda: own.same(shelf), "expected Book, got Shelf"), "a borrow of another type")
+	check(raises(TypeError, lambda: api.pair_mut(first), "expected Shelf, got BookRef"), "another type's borrow")
+	# A borrow moves nothing out of what lent it.
+	check(raises(TypeError, lambda: shelf.add(first), "expected Book, got BookRef"), "a borrow owns no value to move")
+	# An exclusive use of the lender ends the borrow, and what it lent.
+	title = first.title()
+	second = shelf.book_mut(1)
+	check(type(second) is api.BookRefMut and isinstance(second, api.BookRef), "a &mut return is a RefMut")
+	check(raises(ValueError, first.pages, "Book.pages: ") and raises(ValueError, title.clone), "a lender's &mut use ends what it lent")
+	second.retitle(api.Str("finnegans"))
+	lent = second.title()
+	check(lent == "finnegans", "an exclusive borrow lends too")
+	second.retitle(api.Str("wake"))
+	check(raises(ValueError, lent.clone) and own.same(own) and shelf.book(1).title() == "wake", "and ends it")
+	a, b = api.pair_mut(shelf)
+	a.retitle(api.Str("a"))
+	b.retitle(api.Str("b"))
+	check([str(r.title()) for r in (a, b)] == ["a", "b"], "two disjoint exclusive borrows")
+	# Each keeps its lender, however long the chain, and only what owns something.
+	kept = weakref.ref(shelf)
+	step_ref = weakref.ref(chained := shelf.book(0))
+	title = chained.title()
+	del shelf, first, second, lent, a, b, chained
+	check(title == "a" and kept() is not None and step_ref() is None, "a borrow keeps its owner alone")
+	del title
+	check(kept() is None, "the last borrow frees its lender")
+	thin, thick = api.Book.new(api.Str("x"), 1), api.Book.new(api.Str("y"), 2)
+	owners = [weakref.ref(thin), weakref.ref(thick)]
+	either = api.thicker(thin, thick)
+	del thin, thick
+	check(either.pages() == 2 and all(o() is not None for o in owners), "a borrow of two keeps both")
+	either = api.thicker(either, either)
+	check(either.pages() == 2 and all(o() is not None for o in owners), "through a borrow too")
+	del either
+	check(all(o() is None for o in owners), "and frees both")
+	check(api.classic().title() == "iliad", "a static borrow has no lender")
+	# An absent borrow, one beside others, and one that is an error.
+	shelf = api.Shelf.new(api.Str("b"))
+	check(shelf.find(api.Str("none")) is None and shelf.first_title() is None, "no borrow")
+	x, y = api.Book.new(api.Str("x"), 1), api.Book.new(api.Str("y"), 2)
+	left, right, pages = api.catalog(x, y, False)
+	check((left.title(), right.title(), pages) == ("x", "y", 1), "borrows in a tuple")
+	try:
+		api.catalog(x, y, True)
+		check(False, "a borrowed error raises")
+	except api.BookRefException as e:
+		check(type(e.error) is api.BookRef and e.error == y, "its exception holds the borrow")
+
+	# A value Python holds is lent by a conversion, for its `with` alone.
+	label = api.Label(api.Str("first"), None, None)
+	check(raises(TypeError, lambda: api.label_name(label), "expected LabelRef, got Label"), "a lender must outlast its call")
+	loan = label.as_ref()
+	check(type(loan) is api.Loan and not hasattr(loan, "clone"), "a conversion waits for its with")
+	with loan as borrowed:
+		check(borrowed == label and borrowed.clone() == label, "a value's borrow copies out")
+		check(str(borrowed) == str(label) and repr(borrowed) == repr(label), "a borrow prints as its value")
+		name = api.label_name(borrowed)
+		check(type(name) is api.StringRef and name == "first" and api.text_of(name) == "first", "a lent field")
+		check(raises(TypeError, lambda: api.rename_label(borrowed, api.Str("x")), "expected LabelRefMut, got LabelRef"), "a shared borrow is not exclusive")
+	check(raises(ValueError, borrowed.clone, "LabelRef is closed") and raises(ValueError, name.clone), "a loan ends what it lent")
+	check(raises(ValueError, loan.__enter__), "a loan is entered once")
+	with label.as_mut() as edited:
+		before = api.label_name(edited)
+		api.rename_label(edited, api.Str("second"))
+		check(raises(ValueError, before.clone) and edited.clone().name == "second", "a change through an exclusive borrow")
+	check(label.name == "first", "the value converted never changes")
+	with api.str_as_ref(api.Str("two words")) as text_ref:
+		check(api.first_word(text_ref) == "two", "a lent word")
+		check(raises(TypeError, lambda: api.first_word(label), "expected StrRef, got Label"), "and of text alone")
+	with api.slice_u8_as_ref(bytearray(b"abc")) as bytes_ref:
+		check(data(api.head(bytes_ref, 2).clone()) == b"ab", "lent bytes")
+	# `&mut [u8]` and `&mut str` lend on as shared ones, and end at the next `&mut` use.
+	scratch = api.Scratch.new(api.Str("ab cd"))
+	raw = scratch.bytes_mut()
+	check(type(raw) is api.SliceU8RefMut and isinstance(raw, api.RefMut) and isinstance(raw, api.SliceU8Ref), "a &mut [u8] is a RefMut")
+	check(data(api.head(raw, 2).clone()) == b"ab", "bytes lent mutably lend on")
+	text = scratch.text_mut()
+	check(type(text) is api.StrRefMut and isinstance(text, api.RefMut) and isinstance(text, api.StrRef), "a &mut str is a RefMut")
+	check(raises(ValueError, raw.clone) and raises(ValueError, lambda: api.head(raw, 2)), "bytes end at the next &mut use")
+	word = api.first_word(text)
+	check(word == "ab" and text == "ab cd", "text lent mutably lends on")
+	raw, rest = scratch.parts_mut()
+	check(raises(ValueError, text.clone) and raises(ValueError, word.clone), "text ends with what it lent")
+	check(data(raw.clone()) == b"ab cd" and rest == "ab cd", "two disjoint halves live together")
+	check(api.Scratch.new(api.Str("")).parts_mut() == (None, None), "no half")
+	# One a text argument lends too ends with that argument's loan.
+	with api.str_as_ref(api.Str("b ")) as mark, api.str_as_ref(api.Str("z")) as missing:
+		check(raises(TypeError, lambda: scratch.bytes_past(api.Str("b ")), "expected StrRef, got Str"), "a mark must outlast its call")
+		check(data(scratch.bytes_past(missing).clone()) == b"" and scratch.text_past(missing) is None, "nothing past no mark")
+		raw = scratch.bytes_past(mark)
+		check(data(raw.clone()) == b"cd", "bytes past a mark")
+		rest = scratch.text_past(mark)
+		check(rest == "cd" and raises(ValueError, raw.clone), "text past a mark")
+	check(raises(ValueError, rest.clone), "a borrow of two ends with either")
+	kept = weakref.ref(scratch)
+	rest = scratch.text_mut()
+	del scratch, raw, text, word
+	check(rest == "ab cd" and kept() is not None, "text lent mutably keeps its lender")
+	del rest
+	check(kept() is None, "and frees it")
+	# A loan nobody enters frees its value as it goes.
+	loan = label.as_ref()
+	del loan
+
+	# Rust lends a callback a borrow, which has no `self` method, and ends with it.
+	def edit(counter):
+		check(type(counter) is api.CounterRefMut and not hasattr(counter, "into_label"), "a lent borrow")
+		counter.add(2)
+		check(counter.get() == 2, "a lent borrow's calls")
+		edit.kept = counter
+		return True
+
+	registry = api.Registry.new(api.Counter.new(api.Str("c"), 0))
+	registry.edit(edit)
+	check(raises(ValueError, edit.kept.get, "CounterRefMut is closed"), "a lent borrow ends")
+
+	# A future holds the borrow it took until it ends, though the loan ends first.
+	async def held():
+		channel = api.Channel.new()
+		with api.str_as_ref(api.Str("tag")) as tag:
+			tagged = channel.tagged(tag)
+			waiting = asyncio.ensure_future(tagged)
+			await asyncio.sleep(0)
+		return await waiting
+
+	# Nor need what lent the borrow be named, or its loan still be open.
+	async def derived(leave):
+		channel = api.Channel.new()
+
+		def start():
+			if leave:
+				with api.str_as_ref(api.Str("two words")) as words:
+					return channel.tagged(api.first_word(words))
+			return channel.tagged(api.Book.new(api.Str("two"), 1).title())
+
+		tagged = start()
+		gc.collect()
+		return await tagged
+
+	check([asyncio.run(derived(leave)) for leave in (False, True)] == ["two two"] * 2, "a future keeps what lent its borrow")
+	check(asyncio.run(held()) == "tag tag", "a future keeps what it borrowed")
+	print("borrows ok")
 
 
 class Elementwise(array.array):
@@ -797,15 +959,22 @@ def futures():
 	check(loop.run_until_complete(asyncio.wait_for(api.yielded(7), HANG)) == 7, "a wake during the poll polls again")
 	check(loop.run_until_complete(api.corner_later()) == (1, 1), "a future's borrowed tuple returns whole")
 	# A future's error borrowing its argument crosses as its message, as `parse_cert`'s does.
-	check(loop.run_until_complete(api.parse_later(api.Str("cert"))) == 4, "a future with a borrowing error returns Ok")
+	with api.str_as_ref(api.Str("cert")) as borrowed:
+		parsed = loop.run_until_complete(api.parse_later(borrowed))
+	check(parsed == 4, "a future with a borrowing error returns Ok")
 	try:
-		loop.run_until_complete(api.parse_later(api.Str("")))
+		with api.str_as_ref(api.Str("")) as borrowed:
+			loop.run_until_complete(api.parse_later(borrowed))
 		check(False, "a future's borrowing error raises")
 	except api.StringException as e:
 		check(e.error == "malformed: ", "a future's borrowing error is its message")
 	# A future returning a `Cow` that borrows its text owns it before the future ends.
-	check(loop.run_until_complete(api.unescaped_later(api.Str("a\\b"))) == "ab", "a future's owned Cow crosses")
-	check(loop.run_until_complete(api.unescaped_later(api.Str("plain"))) == "plain", "a future's borrowed Cow crosses")
+	for unescape, escaped, plain, what in (
+		(api.unescaped_later, "a\\b", "ab", "owned"),
+		(api.unescaped_later, "plain", "plain", "borrowed"),
+	):
+		with api.str_as_ref(api.Str(escaped)) as borrowed:
+			check(loop.run_until_complete(unescape(borrowed)) == plain, f"a future's {what} Cow crosses")
 	check(loop.run_until_complete(api.unescaped_maybe(api.Str("c\\d"))) == "cd", "a future's optional Cow crosses")
 	check(loop.run_until_complete(api.unescaped_maybe(None)) is None, "a future's absent Cow crosses")
 
@@ -931,7 +1100,7 @@ def futures():
 
 	# Closed while a task awaits it parked, a future ends the await, rather than leave it
 	# waiting for a wake that never comes.
-	waiting = api._n.Channel_recv(channel)
+	waiting = api._n.Channel_recv_ref(channel)
 	check(isinstance(waiting, api._Future), "an empty channel's receive pends")
 	task = loop.create_task(wait(waiting))
 	step(loop)
@@ -2088,7 +2257,11 @@ def threads():
 					check(counter.name() == "shared", "a shared borrow")
 				except RuntimeError as e:
 					# The add holding it is named unless it ended as the check met it.
-					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.name: a handle is borrowed exclusively", repr(e))
+					call, _, why = str(e).removesuffix(" by a running call of Counter.add").partition(": ")
+					check(call in ("Counter.name", "StrRef.clone") and why == "a handle is borrowed exclusively", repr(e))
+				except ValueError as e:
+					# An add that ran since moved the name's lender on.
+					check(str(e).startswith("StrRef.clone: a handle or borrow lent from another is invalid"), repr(e))
 				try:
 					counter.add(1)
 					added[k] += 1
@@ -2142,8 +2315,6 @@ def broken(which):
 			first = meters.first()
 			meters.clear()
 			first.count()
-		case "lent moved":
-			api.Registry.new(api.Counter.new(api.Str("c"), 0)).edit(lambda counter: counter.into_label(None) and False)
 		case "lent kept":
 			kept = []
 			api.Registry.new(api.Counter.new(api.Str("c"), 0)).edit(lambda counter: kept.append(counter) or False)
@@ -2229,7 +2400,7 @@ def leaks():
 
 	def rounds(n):
 		for _ in range(n):
-			for run in (script, checks, futures, owned, values, calls, idioms):
+			for run in (script, checks, borrows, futures, owned, values, calls, idioms):
 				run()
 
 	with open(os.devnull, "w") as null, contextlib.redirect_stdout(null):
@@ -2265,6 +2436,8 @@ def run_case(which):
 			calls()
 		case "checks":
 			checks()
+		case "borrows":
+			borrows()
 		case "leaf":
 			leaf()
 		case "idioms":

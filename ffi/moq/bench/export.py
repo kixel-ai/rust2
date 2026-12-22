@@ -175,8 +175,9 @@ def round(loop, measured):
 		track.info()
 	out["object"] = end(start, b"object")
 
-	# A primitive pub field read, which reaches no user code, so it keeps the GIL.
-	info = track.info()
+	# A primitive pub field read, which reaches no user code, so it keeps the GIL on a handle
+	# Python owns.
+	info = track.info().clone()
 	start = begin()
 	for _ in range(N):
 		info.priority_get

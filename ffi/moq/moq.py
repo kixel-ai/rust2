@@ -118,9 +118,10 @@ def origin(loop):
 	consumer = scoped.consume()
 	expect(consumer.absolute(moq.Str("bob")).as_str() == "room/bob", "a scope's consumer shares its root")
 
-	# A broadcast the origin routes is stamped with its path, which its info lends.
+	# A broadcast the origin routes is stamped with its path, which its info lends: a copy, as
+	# a borrow would keep the publication alive.
 	publication = origin.route(moq.Str("room/alice"), moq.OriginRouteOptions.default())
-	path = publication.broadcast().info().path_get
+	path = publication.broadcast().info().path_get.clone()
 	expect(path.as_str() == "room/alice", "a broadcast has its path")
 
 	# Paths own their segments, so Python builds them, and relative ones, from a string.
@@ -163,7 +164,8 @@ def catalog(loop):
 	expect(audio.sample_rate_get == 48000, "Opus decodes at 48 kHz")
 	expect(audio.channel_count_get == 2, "the head is stereo")
 	expect(audio.codec_get == moq.HangCatalogAudioCodec.Opus(), "the codec is Opus")
-	expect(audio.description_get is not None and bytes(audio.description_get) == head, "the head is the description")
+	description = audio.description_get.clone()
+	expect(description is not None and bytes(description) == head, "the head is the description")
 	# A truncated head is moq-mux's error.
 	try:
 		moq.mux_codec_opus_config(head[:8])
@@ -174,7 +176,7 @@ def catalog(loop):
 	# A subscription's ranges, from any iterable of them: a list.
 	times = moq.TrackRange(moq.TrackStart.Time(2), 6, 0, moq.TrackOrder.ASCENDING)
 	ranges = [moq.TrackRange.default(), times]
-	ranged = moq.TrackSubscription.default().with_ranges(ranges).ranges_get
+	ranged = moq.TrackSubscription.default().with_ranges(ranges).ranges_get.clone()
 	expect(ranged == ranges, "a subscription keeps its ranges")
 	expect(len(ranged) == 2 and ranged[1].start == moq.TrackStart.Time(2), "a range starts at its time")
 	expect(len(ranged) == 2 and ranged[1].end == 6, "a range ends at its time")
@@ -230,7 +232,7 @@ def catalog(loop):
 	expect(frame is not None and bytes(frame.payload) == b'{"on":true}', "a subscriber reads the latest value")
 
 	def section(lent):
-		sections = lent.ext_get
+		sections = lent.ext_get.clone()
 		sections.set(moq.Str("app"), moq.Json.parse(moq.Str('{"v": [1, true]}')))
 		lent.ext_set(sections)
 
@@ -271,12 +273,12 @@ def config():
 		expect(str(e) == "relative URL without a base", "a URL's parse error is Rust's")
 	# A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	connect = moq.TokioConnectConfig.default()
-	tls = connect.tls_get
+	tls = connect.tls_get.clone()
 	tls.fingerprint_set([moq.Str("ab:cd")])
 	connect.tls_set(tls)
 	connect.url_set(moq.Url.parse(moq.Str("https://relay.example:4443/demo")))
 	expect(connect.tls_get.fingerprint_get == ["ab:cd"], "a TLS config keeps its fingerprints")
-	url = connect.url_get
+	url = connect.url_get.clone()
 	versions = moq.Versions.default()
 	# A URL crosses into a client and back.
 	dialed = moq.Client.new().with_url(url.clone()).url()
@@ -313,9 +315,9 @@ async def session():
 	live_track.write_frame(moq.FrameFrame.new(moq.Timestamp.unscaled(0), b"hello"))
 
 	server_config = moq.TokioServerConfig.default()
-	listen = server_config.listen_get
+	listen = server_config.listen_get.clone()
 	listen.bind_set(moq.TokioListenBind.Addr(("::", 0, 0, 0)))
-	tls = listen.tls_get
+	tls = listen.tls_get.clone()
 	tls.generate_set([moq.Str("localhost")])
 	listen.tls_set(tls)
 	server_config.listen_set(listen)
@@ -326,7 +328,7 @@ async def session():
 
 	connect = moq.TokioConnectConfig.default()
 	connect.url_set(moq.Url.parse(moq.Str(f"moqt://localhost:{local[1]}")))
-	insecure = connect.tls_get
+	insecure = connect.tls_get.clone()
 	insecure.insecure_set(True)
 	connect.tls_set(insecure)
 	client_config = moq.TokioClientConfig.default()

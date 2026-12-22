@@ -124,7 +124,7 @@ fn referent(api: &Api, held: &[bool], ty: &Type, m: Mutability) -> Option<BackKi
 	value.then(|| BackKind::Value(ty.clone()))
 }
 
-fn fn_slots(f: &Function) -> Vec<(&Type, Vec<Arg>)> {
+pub(super) fn fn_slots(f: &Function) -> Vec<(&Type, Vec<Arg>)> {
 	let mut out = Vec::new();
 	let mut idx = 0usize;
 	let lenders_of = |n: usize| -> Vec<Arg> {

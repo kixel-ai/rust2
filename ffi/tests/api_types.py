@@ -44,7 +44,7 @@ clash_bytes: memoryview = api.Clash.String(api.Str("hi")).bytes()
 
 
 # Closures returning what Rust owns, or raising the exception of their error.
-def drive(now: api.Moment, waiter: api.Waiter) -> api.Moment | None:
+def drive(now: api.Moment, waiter: api.WaiterRef) -> api.Moment | None:
 	if now.millis():
 		raise api.StringException(api.Str("stopped"))
 	return now.after(5)
@@ -118,3 +118,46 @@ api.len(static_bytes)  # type: ignore[arg-type]
 interned: api.Str = api.interned_name(static_text)
 borrowed: api.Name = api.Name.borrowed(api.StaticStr("hello"))
 der: api.Der = api.Der.from_slice(static_bytes)
+
+
+# A handle, its borrow, and its exclusive one each stand for a shared borrow, and only the
+# handle and the exclusive one for a `&mut`.
+shelf = api.Shelf.new(api.Str("a"))
+shelf.add(api.Book.new(api.Str("emma"), 5))
+seen: api.BookRef = shelf.book(0)
+wrapped: api.Ref[api.Book] = seen
+same: bool = seen.same(seen) and seen.clone().same(seen)
+edited: api.BookRefMut = shelf.book_mut(0)
+exclusive: api.RefMut[api.Book] = edited
+edited.retitle(api.Str("persuasion"))
+seen.retitle(api.Str("x"))  # type: ignore[attr-defined]
+shelf.add(seen)  # type: ignore[arg-type]
+title: api.StrRef = seen.title()
+titled: api.Str = title.clone()
+seen = edited
+
+# `&mut [u8]` and `&mut str` stand for their shared forms, and no shared one is exclusive.
+scratch = api.Scratch.new(api.Str("ab cd"))
+bytes_mut: api.SliceU8RefMut = scratch.bytes_mut()
+bytes_shared: api.SliceU8Ref = bytes_mut
+text_mut: api.StrRefMut = scratch.text_mut()
+text_shared: api.StrRef = text_mut
+text_exclusive: api.RefMut[api.Str] = text_mut
+bytes_mut = scratch.bytes_past(title)
+bytes_mut = api.head(bytes_shared, 1)  # type: ignore[assignment]
+text_mut = api.first_word(text_shared)  # type: ignore[assignment]
+scratch.text_past(api.Str("b"))  # type: ignore[arg-type]
+
+# A conversion lends a value to its `with` alone: none of the borrow's methods before it,
+# and no value where Rust keeps a borrow.
+tag = api.Label(api.Str("a"), None, None)
+lent: api.Loan[api.LabelRef] = tag.as_ref()
+lent.clone()  # type: ignore[attr-defined]
+api.label_name(tag)  # type: ignore[arg-type]
+api.label_name(lent)  # type: ignore[arg-type]
+with lent as label_ref:
+	label_text: api.Str = api.label_name(label_ref).clone()
+	api.rename_label(label_ref, api.Str("b"))  # type: ignore[arg-type]
+with tag.as_mut() as label_mut:
+	api.rename_label(label_mut, api.Str("b"))
+	label_text = api.label_name(label_mut).clone()

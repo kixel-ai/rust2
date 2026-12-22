@@ -416,6 +416,7 @@ fn protocol_profiles() {
 			pooled: on(14),
 			drain: on(15),
 			borrowed_refs: on(16),
+			keeps_lenders: on(19),
 			pending: match bits >> 17 & 3 {
 				0 => 0,
 				1 => 1,

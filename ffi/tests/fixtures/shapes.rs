@@ -2335,6 +2335,33 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 fn python(built: &Built, calls: &[Call]) -> String {
 	let name = built.name();
 	let source = std::fs::read_to_string(built.out().join("python").join(format!("{name}.py"))).unwrap();
+	// What lends a value for the strict borrow `function` takes as `param`, or nothing where
+	// it takes the value itself.
+	let lend = |function: String, param: &str| {
+		let declared = declaration(&source, &format!("def {function}("));
+		let ty = declared.split_once(&format!("{param}: ")).unwrap().1;
+		let ty = &ty[..ty.find([',', ')']).unwrap()];
+		if ty.contains(" | ") || !(ty.starts_with("Ref") || ty.ends_with("Ref") || ty.ends_with("RefMut")) {
+			return None;
+		}
+		let class = match ty.strip_suffix(']').and_then(|ty| ty.split_once('[')) {
+			Some((kind, of)) => format!("{of}{kind}"),
+			None => ty.to_string(),
+		};
+		let made = format!(" -> Loan[{class}]:");
+		let maker = (source.lines().find(|line| line.ends_with(&made)))
+			.unwrap_or_else(|| panic!("nothing lends the {class} {function} takes"))
+			.trim_start();
+		let method = maker.strip_prefix("def ").unwrap().split_once('(').unwrap().0;
+		Some(match maker.contains("(self)") {
+			true => format!("lambda v: v.{method}()"),
+			false => format!("s.{method}"),
+		})
+	};
+	let digest = |n: usize| match lend(format!("digest_{n}"), "v") {
+		Some(lend) => format!("taking(s.digest_{n}, {lend})"),
+		None => format!("s.digest_{n}"),
+	};
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
@@ -2342,20 +2369,30 @@ fn python(built: &Built, calls: &[Call]) -> String {
 	for call in calls {
 		let Call { n, seed, .. } = *call;
 		let other = call.other();
+		let digest = digest(n);
 		let value = match call.kind {
-			Kind::Echo => format!("s.digest_{n}(s.echo_{n}(s.make_{n}({seed})))"),
-			Kind::Lent => format!("s.lent_{n}({seed}, s.digest_{n})"),
-			Kind::Peek => format!("s.peek_{n}({seed}, s.digest_{n})"),
+			Kind::Echo => format!("{digest}(s.echo_{n}(s.make_{n}({seed})))"),
+			Kind::Lent => format!("s.lent_{n}({seed}, {digest})"),
+			Kind::Peek => format!("s.peek_{n}({seed}, {digest})"),
 			Kind::Made => format!("s.made_{n}({seed}, s.make_{n})"),
-			Kind::Later => format!("s.digest_{n}(await s.later_{n}(s.make_{n}({seed})))"),
-			Kind::Try => format!("tried(lambda: s.try_{n}({seed}), s.digest_{n})"),
-			// A value is passed in a `Mut`, which Rust writes back; an object is borrowed.
-			Kind::Swap => {
-				let boxed = declaration(&source, &format!("def swap_{n}(")).contains("v: Mut[");
-				let boxed = if boxed { "True" } else { "False" };
-				format!("swapped(s.make_{n}, s.swap_{n}, s.digest_{n}, {seed}, {other}, {boxed})")
-			}
-			Kind::Pair => format!("s.pair_{n}(s.make_{n}({seed}), {seed}, s.make_{n}({other}))"),
+			Kind::Later => format!("{digest}(await s.later_{n}(s.make_{n}({seed})))"),
+			Kind::Try => format!("tried(lambda: s.try_{n}({seed}), {digest})"),
+			// A container is passed in a `Mut`, which Rust writes back, an object is borrowed,
+			// and any other value is lent.
+			Kind::Swap => match lend(format!("swap_{n}"), "v") {
+				Some(lend) => format!("edited(s.make_{n}, s.swap_{n}, {digest}, {seed}, {other}, {lend})"),
+				None => {
+					let boxed = declaration(&source, &format!("def swap_{n}(")).contains("v: Mut[");
+					let boxed = if boxed { "True" } else { "False" };
+					format!("swapped(s.make_{n}, s.swap_{n}, {digest}, {seed}, {other}, {boxed})")
+				}
+			},
+			Kind::Pair => match lend(format!("pair_{n}"), "b") {
+				Some(lend) => {
+					format!("taking(lambda b: s.pair_{n}(s.make_{n}({seed}), {seed}, b), {lend})(s.make_{n}({other}))")
+				}
+				None => format!("s.pair_{n}(s.make_{n}({seed}), {seed}, s.make_{n}({other}))"),
+			},
 			Kind::Maybe => match seed % 2 {
 				0 => format!("s.maybe_{n}(None)"),
 				// An `Option` inside one is the runtime's.
@@ -2364,7 +2401,7 @@ fn python(built: &Built, calls: &[Call]) -> String {
 				}
 				_ => format!("s.maybe_{n}(s.make_{n}({seed}))"),
 			},
-			Kind::Held => format!("held(s.Holder{n}, s.make_{n}, s.digest_{n}, {seed}, {other})"),
+			Kind::Held => format!("held(s.Holder{n}, s.make_{n}, {digest}, {seed}, {other})"),
 			Kind::Sink => {
 				if echoes.insert(n) {
 					let _ = writeln!(
@@ -2383,7 +2420,8 @@ fn python(built: &Built, calls: &[Call]) -> String {
 }
 
 /// What the Python driver's lines call: `tried` digests a `Result`'s value or its error,
-/// which only the binding's own exceptions hold; `swapped` a value before and after `&mut`;
+/// which only the binding's own exceptions hold; `taking` lends what a function borrows;
+/// `swapped` digests a value before and after `&mut`, as `edited` does one lent for it;
 /// `held` an object's values through each of its methods.
 const PYTHON_HELPERS: &str = "def tried(f: typing.Any, digest: typing.Any) -> str:
 	try:
@@ -2398,6 +2436,22 @@ def swapped(make: typing.Any, swap: typing.Any, digest: typing.Any, seed: int, o
 	v = s.Mut(make(seed)) if boxed else make(seed)
 	d = swap(v, other)
 	return f\"{d} {digest(v.value if boxed else v)}\"
+
+
+def taking(f: typing.Any, lend: typing.Any) -> typing.Any:
+	def call(v: typing.Any) -> typing.Any:
+		if isinstance(v, rust2_std.Ref):
+			return f(v)
+		with lend(v) as lent:
+			return f(lent)
+
+	return call
+
+
+def edited(make: typing.Any, swap: typing.Any, digest: typing.Any, seed: int, other: int, lend: typing.Any) -> str:
+	with lend(make(seed)) as v:
+		d = swap(v, other)
+		return f\"{d} {digest(v.clone() if hasattr(v, 'clone') else v)}\"
 
 
 def held(holder: typing.Any, make: typing.Any, digest: typing.Any, seed: int, other: int) -> str:

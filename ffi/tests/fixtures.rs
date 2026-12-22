@@ -3365,6 +3365,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path) {
 		"values",
 		"calls",
 		"checks",
+		"borrows",
 		"leaf",
 		"idioms",
 	];
@@ -3384,12 +3385,8 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path) {
 	for (case, message) in [
 		("moved", "ValueError: Counter.get: a handle's value was moved out"),
 		("boxed moved", "ValueError: Node.sum: a handle's value was moved out"),
-		("lent kept", "ValueError: Counter is closed"),
-		("lent held", "Counter: a call still holds it when its lend ends"),
-		(
-			"lent moved",
-			"RuntimeError: Counter.into_label: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
-		),
+		("lent kept", "ValueError: CounterRefMut is closed"),
+		("lent held", "CounterRefMut: a call still holds it when its lend ends"),
 		("callback threw", "api::Log::log: a call into Python raised"),
 		("foreign cancelled", "a future Rust polls raised"),
 		("outlived", concat!("ValueError: ", outlived!("Meter.count"))),

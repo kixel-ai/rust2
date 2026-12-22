@@ -284,10 +284,11 @@ fn waited_loop() -> usize {
 }
 
 /// Call a leaf, as `Abi::leaf` proves it, attached, keeping any GIL, which nothing in it waits on, when
-/// the build runs the bodies the proof saw; else as [`call`] calls any other.
+/// the build runs the bodies the proof saw and each borrow is `owned`, a handle's own, whose
+/// check it covers; else as [`call`] calls any other.
 #[inline]
-pub fn leaf<T>(f: impl FnOnce() -> T) -> T {
-	match crate::PROVEN {
+pub fn leaf<T>(owned: bool, f: impl FnOnce() -> T) -> T {
+	match crate::PROVEN && owned {
 		true => f(),
 		false => call(f),
 	}
@@ -562,7 +563,7 @@ impl Drop for Scope {
 			}
 		}
 		while let Some(lent) = self.lent.pop() {
-			// SAFETY: an object [`lent`] made.
+			// SAFETY: an object [`lent`] or [`lent_ref`] made.
 			unsafe { end(lent.ptr()) };
 		}
 		while let Some(held) = self.held.pop() {
@@ -724,17 +725,6 @@ fn type_name(class: *mut PyObject) -> String {
 		}
 		String::from_utf8_lossy(std::slice::from_raw_parts(ptr.cast(), len as usize)).into_owned()
 	}
-}
-
-/// Keep a wrapper's payload alive even if Python changes its value during the call.
-pub fn referent(obj: *mut PyObject, shared: usize, exclusive: Option<usize>, s: &mut Scope) -> R<*mut PyObject> {
-	if !is(obj, shared) {
-		return Ok(obj);
-	}
-	if let Some(index) = exclusive {
-		check(obj, index)?;
-	}
-	attr(obj, &VALUE, s)
 }
 
 /// The value the `Mut` `obj` holds, which a call takes `&mut`, kept for the call.
@@ -2170,23 +2160,52 @@ pub unsafe extern "C" fn free_callback(data: *mut c_void) {
 	})
 }
 
+/// What a call can hold: the start of the data of an `Object` and of a `Ref`.
+#[repr(C)]
+struct Holdable {
+	/// The weak references to it, which `weakref` keeps.
+	weaklist: *mut PyObject,
+	/// The class registered at this index made it: Python can reassign `__class__`.
+	index: usize,
+	/// The calls holding a lent or scoped one, each of which it outlives.
+	lend: Lend,
+	/// Whether a `Loan` ends it, while Python names for it may remain.
+	scoped: bool,
+}
+
 /// An object owning a handle Rust returned, or one Rust lends for a call: the data of an
 /// instance of a class of the generated Python, which subclasses `Object`. An owned one is
 /// freed once its last reference goes, which no call outlives: Rust's own check fails a use
 /// after its value moved out. A lent one counts its calls, so its lend ends with none.
 #[repr(C)]
 pub struct Handle {
-	/// The weak references to it, which `weakref` keeps.
-	weaklist: *mut PyObject,
-	/// The class registered at this index made it: Python can reassign `__class__`.
-	index: usize,
+	head: Holdable,
 	raw: *const c_void,
 	/// What frees the handle: none for one Rust lends, or once freed.
 	free: Option<unsafe extern "C" fn(*const c_void)>,
-	/// A lent one's calls holding it, each of which it outlives, as [`Lend`] counts them.
-	lend: Lend,
-	/// Unlike ordinary owners, a guard can close while Python aliases still exist.
-	scoped: bool,
+}
+
+/// A borrow Rust checks on each use: the data of an instance of a class of the generated
+/// Python, which subclasses `Ref`. One a call returned owns nothing, and Rust's check fails
+/// a use of it once its lender moved on. One naming a handle Rust lends a callback ends with
+/// the callback, and one a conversion made with its `Loan`, each once no call holds it.
+#[repr(C)]
+struct Reference {
+	head: Holdable,
+	raw: rt::Ref,
+	/// The owner of what it borrows, or a tuple of them, or null.
+	keep: *mut PyObject,
+	/// What a conversion made, freed once.
+	made: Option<Made>,
+}
+
+/// What a conversion made for its borrow to name.
+#[derive(Clone, Copy)]
+pub enum Made {
+	/// A value in Rust storage, which this frees.
+	Value(unsafe extern "C" fn(rt::Ref)),
+	/// The bytes of a `str` or slice.
+	Bytes(rt::Buf),
 }
 
 /// A count of what holds a lent thing, closed once its lend ends: twice the holds, plus one
@@ -2254,7 +2273,7 @@ fn handle(raw: *const c_void, index: usize, free: Option<unsafe extern "C" fn(*c
 			return Err(Raised);
 		};
 		let handle = handle_of(obj.ptr());
-		(*handle).index = index;
+		(*handle).head.index = index;
 		(*handle).raw = raw;
 		(*handle).free = free;
 		Ok(obj)
@@ -2264,37 +2283,83 @@ fn handle(raw: *const c_void, index: usize, free: Option<unsafe extern "C" fn(*c
 /// Wrap a freshly allocated guard before handing it to Python.
 pub fn loan(obj: Obj, maker: usize) -> R<Obj> {
 	// SAFETY: the generator only passes the fresh Object returned by a lends_mut call.
-	unsafe { (*handle_of(obj.ptr())).scoped = true };
+	unsafe { (*holdable(obj.ptr())).scoped = true };
 	call_py(ty(maker), vec![Ok(obj)])
 }
 
-/// End a guard once, even when Python retains the value bound by the with statement.
+/// The start of the data of `obj`.
+///
+/// # Safety
+/// `obj` is live, and of a class that subclasses `Object` or `Ref`.
+unsafe fn holdable(obj: *mut PyObject) -> *mut Holdable {
+	// SAFETY: the caller's contract; both start with it.
+	unsafe { data(obj) }
+}
+
+/// End what a `Loan` holds once, even when Python retains the value bound by the with statement.
 pub fn close_loan(obj: *mut PyObject) -> R<Obj> {
-	// SAFETY: check the extension base before reading its layout, even for direct calls.
+	if !is_kind(obj, &OBJECT) && !is_kind(obj, &REF) {
+		return type_error("expected a Rust loan");
+	}
+	// SAFETY: its base is checked just above, even for direct calls.
 	unsafe {
-		if PyObject_TypeCheck(obj, OBJECT.get().expect("loaded").ptr().cast()) == 0 {
-			return type_error("expected a Rust guard");
-		}
-		let handle = handle_of(obj);
-		if !(*handle).scoped {
+		let head = holdable(obj);
+		if !(*head).scoped {
 			return type_error("expected a scoped loan");
 		}
-		if (*handle).lend.0.fetch_or(1, Ordering::AcqRel) == 0 {
-			free_guard(handle);
+		if (*head).lend.0.fetch_or(1, Ordering::AcqRel) == 0 {
+			free_scoped(obj);
 		}
 	}
 	none()
 }
 
+/// Free what a `Loan` ended.
+///
 /// # Safety
 /// The caller won the transition to closed with no active calls and holds the object.
-unsafe fn free_guard(handle: *mut Handle) {
-	// SAFETY: only this transition frees the immutable handle, including on repeated exit.
+unsafe fn free_scoped(obj: *mut PyObject) {
+	// SAFETY: only this transition frees it, including on repeated exit.
 	unsafe {
-		let free = (*handle).free.expect("a guard owns its handle");
-		let raw = (*handle).raw;
-		call(|| free(raw));
+		if is_kind(obj, &OBJECT) {
+			let handle = handle_of(obj);
+			let free = (*handle).free.expect("a guard owns its handle");
+			let raw = (*handle).raw;
+			call(|| free(raw));
+		} else {
+			let reference = data::<Reference>(obj);
+			free_made((*reference).made.expect("a conversion owns its value"), (*reference).raw);
+		}
 	}
+}
+
+/// # Safety
+/// `made` is what a conversion made for `raw`, not yet freed.
+unsafe fn free_made(made: Made, raw: rt::Ref) {
+	// SAFETY: the caller's contract.
+	call(|| unsafe {
+		match made {
+			Made::Value(free) => free(raw),
+			Made::Bytes(buf) => buf.free(),
+		}
+	});
+}
+
+/// Hold `obj` until the call returns, unless what lent it ended.
+///
+/// # Safety
+/// `obj` is live, and of a class that subclasses `Object` or `Ref`.
+unsafe fn hold_lent(obj: *mut PyObject, s: &mut Scope) -> R<()> {
+	// SAFETY: the caller's contract. Each field is read through the pointer, as `weakref`
+	// may write the weak list beside them meanwhile.
+	unsafe {
+		let head = holdable(obj);
+		if !(*head).lend.hold() {
+			return value_error(&format!("{} is closed", type_name(ty((*head).index))));
+		}
+		s.held.push(Obj::borrowed(obj));
+	}
+	Ok(())
 }
 
 /// The handle `obj` owns, an object of the class registered at `index`, for the call,
@@ -2302,23 +2367,198 @@ unsafe fn free_guard(handle: *mut Handle) {
 pub fn hold(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_void> {
 	check(obj, index)?;
 	// SAFETY: an object of a class that subclasses `Object`, whose index, handle, and
-	// free change only as it is made and freed. Each field is read through the pointer, as
-	// `weakref` may write the weak list beside them meanwhile.
+	// free change only as it is made and freed.
 	unsafe {
 		let handle = handle_of(obj);
-		if (*handle).index != index {
+		if (*handle).head.index != index {
 			return expected(obj, index);
 		}
-		let raw = (*handle).raw;
-		if (*handle).free.is_some() && !(*handle).scoped {
-			return Ok(raw);
+		if (*handle).free.is_none() || (*handle).head.scoped {
+			hold_lent(obj, s)?;
 		}
-		if !(*handle).lend.hold() {
-			return value_error(&format!("{} is closed", type_name(ty(index))));
-		}
-		s.held.push(Obj::borrowed(obj));
-		Ok(raw)
+		Ok((*handle).raw)
 	}
+}
+
+/// The borrow `obj` is, if of the class registered at `shared`, or its subclass at
+/// `exclusive`, for the call, or the future it starts, which keeps it, and so what it keeps
+/// alive, and holds the loan it derives from, so leaving the `with` frees that only after.
+pub fn loaned(obj: *mut PyObject, shared: usize, exclusive: usize, s: &mut Scope) -> R<Option<rt::Ref>> {
+	if !is(obj, shared) {
+		return Ok(None);
+	}
+	// SAFETY: a class that subclasses `Ref`, whose fields change only as it is made and freed.
+	unsafe {
+		let reference = data::<Reference>(obj);
+		let index = (*reference).head.index;
+		if index != shared && index != exclusive {
+			return expected(obj, shared);
+		}
+		hold_lent(obj, s)?;
+		for_owners((*reference).keep, |owner| match (*holdable(owner)).scoped {
+			true => hold_lent(owner, s),
+			false => Ok(()),
+		})?;
+		Ok(Some((*reference).raw))
+	}
+}
+
+/// Call `f` on each owner in `keep`, one, a tuple of them, or null.
+///
+/// # Safety
+/// `keep` is a [`Reference`]'s, live for the call.
+unsafe fn for_owners(keep: *mut PyObject, mut f: impl FnMut(*mut PyObject) -> R<()>) -> R<()> {
+	// SAFETY: the caller's contract; a tuple's items live as long as it does.
+	unsafe {
+		if keep.is_null() {
+			return Ok(());
+		}
+		if PyTuple_Check(keep) == 0 {
+			return f(keep);
+		}
+		(0..PyTuple_Size(keep)).try_for_each(|n| f(PyTuple_GetItem(keep, n)))
+	}
+}
+
+/// [`loaned`], which `obj` must be.
+pub fn borrow(obj: *mut PyObject, shared: usize, exclusive: usize, s: &mut Scope) -> R<rt::Ref> {
+	match loaned(obj, shared, exclusive, s)? {
+		Some(raw) => Ok(raw),
+		None => expected(obj, shared),
+	}
+}
+
+/// A borrow of an object of the class registered at `index`, `&mut` where `exclusive`: of its
+/// handle, held as [`hold`] holds it, or the one `obj` is, if of a class of `refs`, a
+/// borrow's own and its subclass.
+pub fn object_ref(
+	obj: *mut PyObject,
+	index: usize,
+	refs: Option<(usize, usize)>,
+	exclusive: bool,
+	s: &mut Scope,
+) -> R<rt::Ref> {
+	if let Some((own, subclass)) = refs
+		&& !is(obj, index)
+		&& let Some(raw) = loaned(obj, own, subclass, s)?
+	{
+		return Ok(raw);
+	}
+	Ok(direct(hold(obj, index, s)?, exclusive))
+}
+
+/// A borrow of the handle `raw` itself, `&mut` where `exclusive`, for the call.
+pub fn direct(raw: *const c_void, exclusive: bool) -> rt::Ref {
+	rt::Ref {
+		ptr: raw,
+		epoch_and_kind: match exclusive {
+			true => rt::OWNED_MUT,
+			false => 0,
+		},
+		..rt::Ref::none()
+	}
+}
+
+/// A new instance of the `Ref` class registered at `index`.
+fn reference_of(raw: rt::Ref, index: usize, keep: *mut PyObject, made: Option<Made>) -> R<Obj> {
+	// SAFETY: `ty(index)` subclasses `Ref` with no fields of its own, whose zeroed data is
+	// overwritten whole before any other code sees the object.
+	unsafe {
+		let obj = Obj::new(PyType_GenericAlloc(ty(index).cast(), 0))?;
+		Py_IncRef(keep);
+		let head = Holdable {
+			weaklist: null_mut(),
+			index,
+			lend: Lend(AtomicUsize::new(0)),
+			scoped: made.is_some(),
+		};
+		std::ptr::write(data(obj.ptr()), Reference { head, raw, keep, made });
+		Ok(obj)
+	}
+}
+
+/// The borrow `raw` a call returned, of the class registered at `index`, keeping alive what
+/// `lenders`, the arguments it may borrow from, own: a borrow of a borrow keeps the first's
+/// owner, not it, so a long chain of them keeps no more than its first.
+pub fn reference(raw: rt::Ref, index: usize, lenders: &[*mut PyObject]) -> R<Obj> {
+	let mut owners: smallvec::SmallVec<[*mut PyObject; 4]> = smallvec::SmallVec::new();
+	let mut own = |obj| {
+		if !owners.contains(&obj) {
+			owners.push(obj);
+		}
+	};
+	for &lender in lenders {
+		if !is_kind(lender, &REF) {
+			own(lender);
+			continue;
+		}
+		// SAFETY: just checked, and live for the call.
+		let (keep, scoped) = unsafe {
+			let reference = data::<Reference>(lender);
+			((*reference).keep, (*reference).head.scoped)
+		};
+		if scoped {
+			own(lender);
+		} else {
+			// SAFETY: a live reference's.
+			unsafe {
+				for_owners(keep, |owner| {
+					own(owner);
+					Ok(())
+				})?;
+			}
+		}
+	}
+	match owners[..] {
+		[] => reference_of(raw, index, null_mut(), None),
+		[one] => reference_of(raw, index, one, None),
+		_ => {
+			// SAFETY: each owner is live, kept by an argument of the call.
+			let owners = tuple(owners.iter().map(|&obj| Ok(unsafe { Obj::borrowed(obj) })).collect())?;
+			reference_of(raw, index, owners.ptr(), None)
+		}
+	}
+}
+
+/// [`reference`], or `None` for a null borrow.
+pub fn reference_opt(raw: rt::Ref, index: usize, lenders: &[*mut PyObject]) -> R<Obj> {
+	match raw.ptr.is_null() {
+		true => none(),
+		false => reference(raw, index, lenders),
+	}
+}
+
+/// A borrow of the class registered at `index` of a handle Rust lends a callback, ended once
+/// the scope `s` of the call ends.
+pub fn lent_ref(raw: *const c_void, index: usize, exclusive: bool, s: &mut Scope) -> R<Obj> {
+	let obj = reference_of(direct(raw, exclusive), index, null_mut(), None)?;
+	// SAFETY: `obj` is live.
+	s.lent.push(unsafe { Obj::borrowed(obj.ptr()) });
+	Ok(obj)
+}
+
+/// The borrow `raw` a conversion made with `made`, of the class registered at `index`, in the
+/// `Loan` that `maker` makes, which ends it.
+pub fn converted(raw: rt::Ref, index: usize, made: Made, maker: usize) -> R<Obj> {
+	match reference_of(raw, index, null_mut(), Some(made)) {
+		Ok(obj) => call_py(ty(maker), vec![Ok(obj)]),
+		Err(raised) => {
+			// SAFETY: made just now, and nothing else frees it.
+			unsafe { free_made(made, raw) };
+			Err(raised)
+		}
+	}
+}
+
+/// [`converted`], of a copy of the bytes `view` reads.
+pub fn converted_bytes(view: rt::Buf, index: usize, maker: usize) -> R<Obj> {
+	// SAFETY: a view of bytes the caller keeps for the call, copied into a buffer that
+	// outlives its borrow.
+	let (buf, raw) = unsafe {
+		let buf = rt::Buf::owned(bytes::Bytes::copy_from_slice(view.bytes("python")));
+		(buf, buf.lend("python").raw)
+	};
+	converted(raw, index, Made::Bytes(buf), maker)
 }
 
 /// [`hold`], or a null handle for `None`.
@@ -2329,17 +2569,17 @@ pub fn hold_opt(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_v
 	}
 }
 
-/// Let go of a call's hold of the lent handle `obj`.
+/// Let go of a call's hold of `obj`.
 ///
 /// # Safety
-/// `obj` is a live object of `Object`, and held.
+/// `obj` is live, of a class that subclasses `Object` or `Ref`, and held.
 unsafe fn release(obj: *mut PyObject) {
 	// SAFETY: the caller's contract.
 	unsafe {
-		let handle = handle_of(obj);
-		// Exit bars new calls immediately. The last outstanding call releases the guard.
-		if (*handle).lend.0.fetch_sub(2, Ordering::AcqRel) == 3 && (*handle).scoped {
-			free_guard(handle);
+		let head = holdable(obj);
+		// Exit bars new calls immediately. The last outstanding call frees what it ended.
+		if (*head).lend.0.fetch_sub(2, Ordering::AcqRel) == 3 && (*head).scoped {
+			free_scoped(obj);
 		}
 	}
 }
@@ -2349,10 +2589,10 @@ unsafe fn release(obj: *mut PyObject) {
 /// borrowed.
 ///
 /// # Safety
-/// `obj` is a live object [`lent`] made.
+/// `obj` is a live object [`lent`] or [`lent_ref`] made.
 unsafe fn end(obj: *mut PyObject) {
 	// SAFETY: the caller's contract.
-	if unsafe { (*handle_of(obj)).lend.close() } {
+	if unsafe { (*holdable(obj)).lend.close() } {
 		// SAFETY: as above.
 		let name = type_name(unsafe { Py_TYPE(obj) }.cast());
 		rt::fail(&name, "a call still holds it when its lend ends");
@@ -2364,18 +2604,31 @@ unsafe extern "C" fn handle_dealloc(obj: *mut PyObject) {
 	unsafe {
 		clear_weak(obj);
 		let handle = handle_of(obj);
-		if (*handle).scoped {
-			if (*handle).lend.0.load(Ordering::Acquire) == 0 {
-				free_guard(handle);
+		if (*handle).head.scoped {
+			if (*handle).head.lend.0.load(Ordering::Acquire) == 0 {
+				free_scoped(obj);
 			}
 		} else if let Some(free) = (*handle).free.take() {
 			let raw = std::mem::replace(&mut (*handle).raw, null());
-			if crate::PROVEN && super::trivial_drop((*handle).index) {
+			if crate::PROVEN && super::trivial_drop((*handle).head.index) {
 				free(raw);
 			} else {
 				call(|| free(raw));
 			}
 		}
+		dealloc(obj);
+	}
+}
+
+unsafe extern "C" fn reference_dealloc(obj: *mut PyObject) {
+	// SAFETY: Python deallocates a `Ref` once, and nothing holds it.
+	unsafe {
+		clear_weak(obj);
+		let reference = data::<Reference>(obj);
+		if (*reference).head.scoped && (*reference).head.lend.0.load(Ordering::Acquire) == 0 {
+			free_scoped(obj);
+		}
+		Py_DecRef((*reference).keep);
 		dealloc(obj);
 	}
 }
@@ -2393,7 +2646,7 @@ unsafe extern "C" fn value_dealloc(obj: *mut PyObject) {
 /// weak reference dying on another thread may write it meanwhile.
 ///
 /// # Safety
-/// `obj`, an `Object` or `Value`, is being deallocated.
+/// `obj`, an `Object`, `Ref`, or `Value`, is being deallocated.
 unsafe fn clear_weak(obj: *mut PyObject) {
 	// SAFETY: the caller's contract.
 	unsafe { PyObject_ClearWeakRefs(obj) };
@@ -2421,7 +2674,7 @@ const fn weak_members(offset: usize) -> [PyMemberDef; 2] {
 	]
 }
 
-static OBJECT_MEMBERS: Table<PyMemberDef, 2> = Table::new(weak_members(DATA + std::mem::offset_of!(Handle, weaklist)));
+static OBJECT_MEMBERS: Table<PyMemberDef, 2> = Table::new(weak_members(DATA + std::mem::offset_of!(Holdable, weaklist)));
 static VALUE_MEMBERS: Table<PyMemberDef, 2> = Table::new(weak_members(VALUE_DATA + std::mem::offset_of!(ValueHead, weaklist)));
 
 /// A runtime type, made once per process, with the first module.
@@ -3761,7 +4014,14 @@ fn is_type(obj: *mut PyObject, slot: &Class) -> bool {
 	slot.get().is_some_and(|t| unsafe { Py_TYPE(obj) }.cast() == t.ptr())
 }
 
+/// Whether `obj` is an instance of a subclass of the runtime type `slot` holds.
+fn is_kind(obj: *mut PyObject, slot: &Class) -> bool {
+	// SAFETY: `obj` is live.
+	(slot.get()).is_some_and(|t| unsafe { PyObject_TypeCheck(obj, t.ptr().cast()) } != 0)
+}
+
 static OBJECT: Class = OnceLock::new();
+static REF: Class = OnceLock::new();
 static VALUE_BASE: Class = OnceLock::new();
 static FUTURE: Class = OnceLock::new();
 static QUEUE: Class = OnceLock::new();
@@ -4075,6 +4335,15 @@ unsafe fn runtime(module: *mut PyObject) -> R<()> {
 			slot(
 				Py_tp_doc,
 				c"An object owning a Rust value's handle, freed once the last reference to it goes.".as_ptr().cast_mut().cast(),
+			),
+			slot(0, null_mut()),
+		])?;
+		add_type(module, &REF, c"Borrow", (basicsize::<Reference>(), 0), base, &mut [
+			slot(Py_tp_dealloc, reference_dealloc as *mut c_void),
+			slot(Py_tp_members, OBJECT_MEMBERS.ptr().cast()),
+			slot(
+				Py_tp_doc,
+				c"A borrow of a Rust value, which Rust checks on each use.".as_ptr().cast_mut().cast(),
 			),
 			slot(0, null_mut()),
 		])?;

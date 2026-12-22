@@ -82,6 +82,9 @@ pub struct Profile {
 	/// Shared borrows returned by a call are non-owning `Ref<T>` values,
 	/// so they cannot be dropped.
 	pub borrowed_refs: bool,
+	/// A returned borrow holds a reference to its lender's object, so letting go of a lender
+	/// frees nothing while one is live.
+	pub keeps_lenders: bool,
 }
 
 impl Profile {
@@ -105,6 +108,7 @@ impl Profile {
 		pending: usize::MAX,
 		drain: true,
 		borrowed_refs: false,
+		keeps_lenders: false,
 	};
 
 	/// The C ABI's under Miri, which counts a home's thread outliving the script as a leak.
@@ -140,7 +144,7 @@ impl Profile {
 
 	/// Python's: an object frees once its last reference goes, as `del` lets go of it
 	/// under CPython's counting, and there is no `close()`; a moved one keeps its handle,
-	/// so Rust's checks name what failed. A future is an `async def`, made as it is
+	/// so Rust's checks name what failed, and a borrow keeps its lender's. A future is an `async def`, made as it is
 	/// awaited, and an awaited one runs to its end in that step.
 	pub const PYTHON: Self = Self {
 		homes: false,
@@ -148,6 +152,7 @@ impl Profile {
 		cancels: false,
 		lazy: true,
 		drops: false,
+		keeps_lenders: true,
 		..Self::C
 	};
 
@@ -751,6 +756,13 @@ impl Model {
 			return Err(Status::Exclusive);
 		}
 		self.lender(h)
+	}
+
+	/// Whether a meter lent from `h` is still held, valid or not.
+	fn lends_meter(&self, h: usize) -> bool {
+		(self.slots.iter()).any(|slot| {
+			matches!(slot.kind, Kind::Meter) && !slot.freed && slot.lender.is_some_and(|(lender, _)| lender == h)
+		})
 	}
 
 	/// An exclusive borrow of `h`, or a move out of it, for a call or future.
@@ -1575,6 +1587,7 @@ fn pick(rng: &mut Rng, model: &Model, profile: Profile) -> Option<Op> {
 				.iter()
 				.copied()
 				.filter(|&h| profile.frees || model.slots[h].kind.future())
+				.filter(|&h| !(profile.keeps_lenders && model.lends_meter(h)))
 				.collect();
 			let h = rng.pick(&frees)?;
 			let slot = &model.slots[h];

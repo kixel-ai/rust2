@@ -3,7 +3,8 @@
 
 use std::fmt::Write;
 
-use super::ir::{Access, Collection, Int, Mutability, Receiver, Type};
+use super::ir::{Access, Arg, Collection, Int, Mutability, Receiver, Type};
+use super::refs::{BackKind, TwinShape, fn_slots, held_objects, twin_shape, value_stem};
 use super::{Arm, BoundKind, Expr, FnId, Kind, Op, Owner, Pat, Piece, Spec, Step, Transcript, each_expr, unref, walk};
 
 const LANGUAGE: &str = "Python";
@@ -102,6 +103,11 @@ def _f64(bits):
 	return struct.unpack("<d", bits.to_bytes(8, "little"))[0]
 
 
+def _copied(borrow):
+	"""What a borrow of a value holds, or `None` for none."""
+	return None if borrow is None else borrow.clone()
+
+
 def _some(value):
 	assert value is not None, "unwrap of None"
 	return value
@@ -114,6 +120,7 @@ pub(crate) fn emit(t: &Transcript) -> String {
 		out: String::new(),
 		depth: 1,
 		mutated: Vec::new(),
+		held: held_objects(&t.api),
 		fresh: 0,
 	};
 	mutated(&t.steps, t, &mut e.mutated);
@@ -125,7 +132,7 @@ pub(crate) fn emit(t: &Transcript) -> String {
 }
 
 /// The locals a call takes `&mut` that are values, not objects: each is an `api.Mut`,
-/// whose `value` the script reads.
+/// whose `value` the script reads, or a `RefMut` it reads a copy of.
 fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>) {
 	let mut visit = |expr: &Expr| {
 		walk(expr, &mut |e| {
@@ -150,8 +157,9 @@ struct Emitter<'t> {
 	t: &'t Transcript,
 	out: String,
 	depth: usize,
-	/// The locals each an `api.Mut`.
+	/// The locals each an `api.Mut`, or for a type with a `&mut` borrow of its own, that.
 	mutated: Vec<String>,
+	held: Vec<bool>,
 	fresh: usize,
 }
 
@@ -272,7 +280,11 @@ impl Emitter<'_> {
 				let v = self.expr(value, out);
 				match pat {
 					Pat::Name(name, _) if self.mutated.contains(name) => {
-						self.line(out, &format!("{} = api.Mut({v})", ident(name)))
+						let made = match owned_mut(&value.ty) {
+							true => self.as_ref(&v, &value.ty, "as_mut"),
+							false => format!("api.Mut({v})"),
+						};
+						self.line(out, &format!("{} = {made}", ident(name)))
 					}
 					pat => self.bind(pat, &v, &value.ty, out),
 				}
@@ -605,6 +617,7 @@ impl Emitter<'_> {
 			Kind::Var(name) => match self.mutated.contains(name) {
 				// Passed `&mut`, the wrapper itself; read, its value.
 				true if matches!(want, Type::Ref(Mutability::Mut, _)) => ident(name),
+				true if owned_mut(&e.ty) => format!("{}.clone()", ident(name)),
 				true => format!("{}.value", ident(name)),
 				false => ident(name),
 			},
@@ -847,14 +860,27 @@ impl Emitter<'_> {
 		let params: Vec<_> = f.params.iter().map(|p| (p.ty.clone(), p.wrapper())).collect();
 		let access = f.access;
 		let guard = f.lends_mut;
+		let shape = twin_shape(&self.t.api, &self.held, f, Some(id.owner));
+		let copied = shape.as_ref().map(|shape| copied(&f.ok, shape));
+		// A value lends what its method returns only through a borrow of it.
+		let lent = (fn_slots(f).iter().zip(shape.iter().flat_map(|s| &s.returns)))
+			.any(|((_, lenders), back)| back.is_some() && lenders.contains(&Arg::Receiver));
+		let strict: Vec<Option<Type>> = (0..params.len())
+			.map(|n| match shape.as_ref().and_then(|s| s.param_ref[n].clone()) {
+				Some((Mutability::Not, false, ty)) if !matches!(ty, Type::Object(_)) => Some(ty),
+				_ => None,
+			})
+			.collect();
 		let args: Vec<String> = args
 			.iter()
 			.zip(&params)
-			.map(|(a, (ty, wrapper))| {
+			.zip(strict)
+			.map(|((a, (ty, wrapper)), strict)| {
 				let v = self.value(a, ty, out);
-				match wrapper {
-					Some(kind) => format!("api.{kind}({v})"),
-					None => v,
+				match (wrapper, strict) {
+					(_, Some(ty)) => self.as_ref(&v, &ty, "as_ref"),
+					(Some(kind), _) => format!("api.{kind}({v})"),
+					(None, _) => v,
 				}
 			})
 			.collect();
@@ -863,14 +889,75 @@ impl Emitter<'_> {
 			None => "api".to_string(),
 		};
 		let target = match receiver {
+			Some(r) if lent && matches!(id.owner, Owner::Record(_) | Owner::Enum(_)) => {
+				let v = self.expr(r, out);
+				self.as_ref(&v, &r.ty, "as_ref")
+			}
 			Some(r) => self.expr(r, out),
 			None => owner,
 		};
-		match access {
+		let call = match access {
 			Access::Field { set: false, .. } | Access::Const => format!("{target}.{name}"),
 			_ if guard => format!("{target}.{name}({}).__enter__()", args.join(", ")),
 			_ => format!("{target}.{name}({})", args.join(", ")),
+		};
+		match copied {
+			Some(Some(copy)) => copy.replace("$", &call),
+			_ => call,
 		}
+	}
+
+	/// The borrow of `v`, a value of `ty`, that its conversion `how` makes, which lives as long
+	/// as the expression names it.
+	fn as_ref(&self, v: &str, ty: &Type, how: &str) -> String {
+		let ty = unref(ty).base();
+		match ty {
+			Type::Record(_) | Type::Enum(_) => format!("{v}.{how}().__enter__()"),
+			Type::Slice => format!("api.slice_u8_{how}({v}).__enter__()"),
+			ty => format!(
+				"api.{}_{how}({v}).__enter__()",
+				snake(&value_stem(self.t, ty, LANGUAGE))
+			),
+		}
+	}
+}
+
+/// A C stem as the module's functions spell it: `slice_PathEntry` is `slice_path_entry`.
+fn snake(stem: &str) -> String {
+	let mut out = String::new();
+	for c in stem.chars() {
+		if c.is_uppercase() && out.ends_with(|p: char| p.is_ascii_lowercase() || p.is_ascii_digit()) {
+			out.push('_');
+		}
+		out.extend(c.to_lowercase());
+	}
+	out
+}
+
+/// Whether a `&mut` borrow of a value of `ty` is a `RefMut`, not an `api.Mut`, which holds a
+/// container.
+fn owned_mut(ty: &Type) -> bool {
+	!matches!(
+		unref(ty).base(),
+		Type::Vec | Type::String | Type::Bytes | Type::List(..)
+	)
+}
+
+/// The expression copying each value a call `$` returning `ok` lends, if it lends any.
+fn copied(ok: &Type, shape: &TwinShape) -> Option<String> {
+	let copies = |n: usize| matches!(&shape.returns[n], Some((kind, _)) if !matches!(kind, BackKind::Object));
+	match ok {
+		Type::Tuple(elements) if (0..elements.len()).any(copies) => {
+			let parts: Vec<String> = (0..elements.len())
+				.map(|n| match copies(n) {
+					true => format!("_copied(t[{n}])"),
+					false => format!("t[{n}]"),
+				})
+				.collect();
+			Some(format!("(lambda t: ({},))($)", parts.join(", ")))
+		}
+		Type::Tuple(_) => None,
+		_ => copies(0).then(|| "_copied($)".to_string()),
 	}
 }
 
