@@ -63,10 +63,19 @@ pub enum Report {
 		/// The worktree-owned roots its output names, such as debug info's working directory.
 		roots: Vec<String>,
 	},
-	/// The script trace must supply all file inputs for this local assembly.
-	Assembly { env: Vec<String> },
+	/// Local probes, preprocessing and assembly need the script trace for their file inputs.
+	Trace { env: Vec<String> },
 	/// A run that could have read or written what the shim cannot list, such as a link.
 	Unsupported(String),
+}
+
+impl Report {
+	fn listed(inputs: Inputs, env: Vec<String>) -> Self {
+		match inputs {
+			Ok((files, roots)) => Self::Read { files, env, roots },
+			Err(reason) => Self::Unsupported(reason),
+		}
+	}
 }
 
 /// The command a compiler trampoline stands for, when this process is one.
@@ -206,14 +215,10 @@ enum Plan {
 		source: String,
 		output: String,
 	},
-	/// Ask the compiler about itself, naming no source, as `cc` does with `-?`, which reads only the
-	/// compiler.
+	/// A query without a source can still read driver configuration.
 	Probe,
-	/// Preprocess one source, as `cc` does to tell GCC from Clang or to read a header's macros, which the
-	/// shim runs uncached.
-	Preprocess {
-		source: String,
-	},
+	/// Preprocess one source without a dependency list.
+	Preprocess,
 	Unsupported(String),
 }
 
@@ -417,7 +422,7 @@ impl Plan {
 		let source = sources.remove(0);
 		let assembly = source.ends_with(".s") || source.ends_with(".S");
 		match output {
-			_ if preprocess && !assembly => Self::Preprocess { source },
+			_ if preprocess && !assembly => Self::Preprocess,
 			Some(_) if compile && assembly => Self::Assembly,
 			Some(output) if compile => Self::Compile { source, output, debug },
 			_ => Self::Unsupported("not a compile of one source to one object".into()),
@@ -624,29 +629,10 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	let offset = rest.len();
 	rest.extend(args);
 	let mut invocation = Invocation { programs, args: rest };
-	let programs = &invocation.programs;
-	let identity = std::cell::LazyCell::new(|| {
-		programs
-			.iter()
-			.filter_map(|program| which(OsStr::new(program)).ok())
-			.collect::<Vec<_>>()
-	});
 	let keyed: Vec<String> = env::vars_os()
 		.filter_map(|(name, _)| name.into_string().ok())
 		.filter(|name| keyed_env(name).is_some())
 		.collect();
-	// What the build script's run learns from this compile: the files it read and the compiler itself.
-	let read = |read: Result<(Vec<PathBuf>, Vec<String>), String>| match read {
-		Ok((mut files, roots)) => {
-			files.extend(identity.iter().cloned());
-			Report::Read {
-				files,
-				env: keyed.clone(),
-				roots,
-			}
-		}
-		Err(reason) => Report::Unsupported(reason),
-	};
 	let set = |vars: &[&str]| vars.iter().any(|var| env::var_os(var).is_some());
 	let plan = match driver {
 		Driver::Gnu if set(&["DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES"]) => {
@@ -661,15 +647,7 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	{
 		match broker::request(&socket, &chosen, &invocation.args[offset..], output) {
 			Ok(Some((code, files))) => {
-				let report_line = match files {
-					Ok((files, roots)) => Report::Read {
-						files,
-						env: keyed,
-						roots,
-					},
-					Err(reason) => Report::Unsupported(reason),
-				};
-				tell(report.as_deref(), &report_line);
+				tell(report.as_deref(), &Report::listed(files, keyed));
 				return ExitCode::from(code);
 			}
 			Ok(None) => {
@@ -692,17 +670,11 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 			tell(report.as_deref(), &Report::Unsupported("uncacheable assembly".into()));
 			return replace(invocation.command());
 		}
-		Plan::Assembly => {
-			tell(report.as_deref(), &Report::Assembly { env: keyed });
-			return replace(invocation.command());
-		}
-		Plan::Probe => {
-			crate::telemetry::probe();
-			tell(report.as_deref(), &read(Ok(Default::default())));
-			return replace(invocation.command());
-		}
-		Plan::Preprocess { source } => {
-			tell(report.as_deref(), &read(unlisted(Path::new(&source), &invocation.args)));
+		Plan::Assembly | Plan::Probe | Plan::Preprocess => {
+			if plan == Plan::Probe {
+				crate::telemetry::probe();
+			}
+			tell(report.as_deref(), &Report::Trace { env: keyed });
 			return replace(invocation.command());
 		}
 		Plan::Unsupported(reason) => {
@@ -740,6 +712,11 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		Ok(action) => action,
 		Err(error) => return uncached(error),
 	};
+	let identity = invocation
+		.programs
+		.iter()
+		.filter_map(|program| which(OsStr::new(program)).ok())
+		.collect::<Vec<_>>();
 	let compile = Compile {
 		action: action.clone(),
 		invocation: &invocation,
@@ -762,8 +739,11 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		Err(error) => return uncached(error.to_string()),
 	};
 	match runtime.block_on(compile.serve(key, &cache, &mut Delivery::Local)) {
-		Ok((code, files)) => {
-			tell(report.as_deref(), &read(files));
+		Ok((code, mut files)) => {
+			if let Ok((paths, _)) = &mut files {
+				paths.extend(identity);
+			}
+			tell(report.as_deref(), &Report::listed(files, keyed));
 			ExitCode::from(code)
 		}
 		Err(error) => uncached(error),
@@ -811,9 +791,7 @@ fn remap(action: &Action, clang: bool, output: &Path) -> Result<Vec<String>, Str
 /// Where an MSVC compile's output names a worktree-owned root, as `\vango\target`.
 const MAPPED: &str = r"\vango\";
 
-/// What a run whose reads the compiler does not list, a preprocess or a failed compile, read beyond the
-/// compiler: its source alone, when the source can name no other file. One that could may have looked
-/// for a header that is missing, as a check for an optional library does, which no listing names.
+/// A failed compile can report just its source only if it could not have probed a missing header.
 fn unlisted(source: &Path, args: &[String]) -> Result<(Vec<PathBuf>, Vec<String>), String> {
 	if let Some(arg) = args.iter().find(|arg| {
 		["-include", "-imacros", "/FI", "-FI"]

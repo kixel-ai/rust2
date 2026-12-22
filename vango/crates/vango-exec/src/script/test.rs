@@ -182,7 +182,7 @@ mod traced {
 			started: SystemTime::now(),
 			stdout: &[],
 			stderr: &[],
-			report: &out,
+			report: Some(&out),
 			chose: &[],
 			reads: Ok(Reads::default()),
 		};
@@ -256,7 +256,7 @@ fn directory_observation_rejects_concurrent_edits_and_pins_literal_urls() {
 		started: SystemTime::now() + std::time::Duration::from_secs(1),
 		stdout: stdout.as_bytes(),
 		stderr: &[],
-		report: &report,
+		report: Some(&report),
 		chose: &[],
 		reads: Ok(Reads::default()),
 	};
@@ -298,28 +298,39 @@ fn untraced_script_retains_compiler_inputs_and_rejects_unsupported_runs() {
 		started: SystemTime::now() + std::time::Duration::from_secs(1),
 		stdout: b"cargo::rerun-if-env-changed=VAR\n",
 		stderr: &[],
-		report: &report,
+		report: Some(&report),
 		chose: &[],
 		reads: Err(io::ErrorKind::Unsupported.into()),
 	};
-	let submit = |line| {
+	let submit = |run: &Run, line| {
 		fs::write(&report, serde_json::to_vec(&line).unwrap()).unwrap();
 		run.submission(Hasher::new().finalize(), std::time::Duration::ZERO, false)
 			.unwrap()
 	};
-	let Reuse::Local(inputs) = submit(cc::Report::Read {
-		files: vec![header.clone()],
-		env: vec![],
-		roots: vec![],
-	}) else {
+	let Reuse::Local(inputs) = submit(
+		&run,
+		cc::Report::Read {
+			files: vec![header.clone()],
+			env: vec![],
+			roots: vec![],
+		},
+	) else {
 		panic!("expected a local stamp")
 	};
 	assert!(inputs.matches(|name| script.digest(name)).unwrap());
 	fs::write(&header, "two").unwrap();
 	assert!(!inputs.matches(|name| script.digest(name)).unwrap());
 	assert!(matches!(
-		submit(cc::Report::Unsupported("unknown".into())),
+		submit(&run, cc::Report::Unsupported("unknown".into())),
 		Reuse::Unsafe
 	));
-	assert!(matches!(submit(cc::Report::Assembly { env: vec![] }), Reuse::Unsafe));
+	assert!(matches!(submit(&run, cc::Report::Trace { env: vec![] }), Reuse::Unsafe));
+	let declared = Run {
+		stdout: b"cargo:rerun-if-changed=../external.h\n",
+		..run
+	};
+	assert!(matches!(
+		submit(&declared, cc::Report::Trace { env: vec![] }),
+		Reuse::Unsafe
+	));
 }

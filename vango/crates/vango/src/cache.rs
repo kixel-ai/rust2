@@ -606,6 +606,8 @@ impl Inputs<'_> {
 		field(&mut hasher, kind.as_bytes());
 		// Compiler and wrapper contents are already part of the toolchain identity.
 		if kind == "build-script" {
+			// Older stamps and daemon discoveries omit driver configuration.
+			field(&mut hasher, b"driver-reads-v1");
 			field(&mut hasher, self.path(&invocation.program)?.as_bytes());
 		}
 		field(&mut hasher, self.path(&invocation.cwd)?.as_bytes());

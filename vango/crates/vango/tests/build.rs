@@ -1710,6 +1710,85 @@ fn only_clippy_wraps_and_never_in_release() {
 	assert!(String::from_utf8_lossy(&other.stderr).contains("only `clippy-driver`"));
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn driver_config_keys_stamps_and_remote_restores() {
+	let (hub, url) = Harness::hub("secret");
+	let sys = hub.root.join("sys");
+	let target = hub.root.join("target/vango");
+	let driver = sys.join("driver");
+	fs::write(
+		sys.join("build.rs"),
+		include_str!("../../vango-exec/tests/fixtures/driver.rs"),
+	)
+	.unwrap();
+	fs::write(sys.join("probe.c"), "int probe;\n").unwrap();
+	fs::write(sys.join("src/lib.rs"), "").unwrap();
+	assert!(
+		Command::new("rustc")
+			.arg("--edition=2024")
+			.arg(sys.join("build.rs"))
+			.arg("-o")
+			.arg(&driver)
+			.status()
+			.unwrap()
+			.success()
+	);
+	let args = ["build", "-p", "sys", "-v"];
+	let run = |mut cmd: Command, query: &str, expected: &str| {
+		let output = cmd.env("CC", &driver).env("QUERY", query).output().unwrap();
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(output.status.success(), "{stderr}");
+		let value = fs::read_dir(target.join("debug/build"))
+			.unwrap()
+			.find_map(|dir| fs::read_to_string(dir.unwrap().path().join("out/value")).ok())
+			.unwrap();
+		assert_eq!(value, expected, "{stderr}");
+		Harness::counts(&output)
+	};
+	let build = |cmd, expected: &str| run(cmd, "-E probe.c", expected);
+	fs::write(sys.join("config"), "first").unwrap();
+	assert_eq!(build(hub.command(&args), "first"), (0, 0, 3));
+	assert_eq!(build(hub.command(&args), "first"), (3, 0, 0));
+	fs::write(sys.join("config"), "second").unwrap();
+	build(hub.command(&args), "second");
+
+	let token = hub.root.parent().unwrap().join("token");
+	fs::write(&token, "secret").unwrap();
+	let remote = vango_cache::Remote::hub(&url, token, None, None).unwrap();
+	let mut peer = Harness::with_config(|config| config.remote = Some(remote));
+	peer.root = hub.root.clone();
+	fs::remove_dir_all(&target).unwrap();
+	assert_eq!(build(peer.command(&args), "second"), (0, 3, 0));
+	fs::remove_dir_all(&target).unwrap();
+	fs::remove_file(sys.join("config")).unwrap();
+	build(peer.command(&args), "missing\n");
+	fs::write(sys.join("config"), "new").unwrap();
+	build(peer.command(&args), "new");
+	// Without the daemon Vango still writes local stamps, but runs CC directly.
+	let direct = || {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut cmd);
+		cmd.current_dir(&hub.root).args(args).arg("--no-cache");
+		cmd
+	};
+	build(direct(), "new");
+	fs::write(sys.join("config"), "edited").unwrap();
+	build(direct(), "edited");
+
+	// /dev/null makes this trace local. Keep config outside the package so the
+	// package digest alone cannot invalidate the stamp.
+	let local = |host: &Harness, expected: &str| run(host.command(&args), "-E local.c", expected);
+	let config = hub.root.join("config");
+	fs::write(&config, "local").unwrap();
+	local(&hub, "local");
+	assert_eq!(local(&hub, "local"), (3, 0, 0));
+	fs::write(&config, "changed").unwrap();
+	local(&hub, "changed");
+	fs::remove_dir_all(&target).unwrap();
+	assert_eq!(local(&peer, "changed").2, 1);
+}
+
 #[test]
 fn remote_restores_path_keyed_actions_for_successive_worktrees() {
 	let (mut hub, url) = Harness::hub("secret");
