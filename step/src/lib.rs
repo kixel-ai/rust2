@@ -23,12 +23,14 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 mod msvc;
+mod seed;
 mod stage;
 mod swift;
 #[cfg(test)]
 mod test;
 
 pub use msvc::{Msvc, cl, cxx, msvc};
+pub use seed::{Rng, day_seed};
 pub use stage::{Staged, fixture_run};
 pub use swift::{swift_libs, swift_target};
 

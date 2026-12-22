@@ -16,6 +16,11 @@ priority = 50
 filter = "package(rust2-ffi) | package(rust2-ffi-tests)"
 slow-timeout = { period = "60s", terminate-after = 2 }
 
+# Show the seed and how many items each fact is proven of even on a pass.
+[[profile.default.overrides]]
+filter = "package(rust2-ffi-tests) & test(/^oracle::/)"
+success-output = "immediate"
+
 # The nightly's ignored runs, each its whole job, bounded below their job's timeout, so a
 # hang names its test. An ffi corpus shard has its 120-minute job to itself but for the dev
 # shell and its release build; every other run gets 50 minutes, which fits the shortest

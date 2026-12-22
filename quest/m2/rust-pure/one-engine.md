@@ -29,4 +29,3 @@ Two walkers landed a day apart with different rules, so a fix to one misses the 
 
 - [Make rust2-pure's panic check real lints](/quest/m2/rust-pure/panic-lints.md) - settles what the lints need from the engine
 - [Fail an export that loses a proven fact](/quest/m1/mir-facts/lost-facts.md) - settles how causes are recorded
-- [Test the provers against what proven code really does](/quest/m1/mir-facts/prover-oracle.md) - catches a proof the merge breaks

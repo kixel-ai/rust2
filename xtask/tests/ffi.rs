@@ -69,6 +69,7 @@ fn transcripts_resolve_from_the_caller_and_corpus_alone_uses_release() {
 		("corpus-update", "corpus::update"),
 		("protocol", "protocol_nightly"),
 		("shapes", "shapes::nightly"),
+		("oracle", "oracle::nightly"),
 	] {
 		let out = ffi(root).arg(recipe).output().unwrap();
 		assert!(out.status.success(), "{out:?}");

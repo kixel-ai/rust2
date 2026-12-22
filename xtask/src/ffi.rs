@@ -55,6 +55,7 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 	let path = |arg: &OsString| (!arg.is_empty()).then(|| PathBuf::from(arg));
 	match (recipe.to_str(), args.as_slice()) {
 		(Some("shapes"), []) => Ok(Task::Fixtures(&["shapes::nightly"])),
+		(Some("oracle"), []) => Ok(Task::Fixtures(&["oracle::nightly"])),
 		(Some("protocol"), []) => Ok(Task::Fixtures(&["protocol_nightly"])),
 		(Some("corpus"), []) => Ok(Task::Fixtures(&["--release", "--", "--exact", "corpus::nightly"])),
 		(Some("corpus-update"), []) => Ok(Task::Fixtures(&["--", "--exact", "corpus::update"])),

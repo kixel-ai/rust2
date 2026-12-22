@@ -7,6 +7,8 @@
 
 #[path = "fixtures/corpus.rs"]
 mod corpus;
+#[path = "fixtures/oracle.rs"]
+mod oracle;
 #[path = "fixtures/protocol.rs"]
 mod protocol;
 #[path = "fixtures/shapes.rs"]

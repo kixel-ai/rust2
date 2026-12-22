@@ -265,6 +265,19 @@ whose invariants were checked separately, use
 `#[cfg_attr(rust_pure, allow(rust_pure::panic, reason = "validated by caller"))]`.
 This covers only that body, independently of any purity audit.
 
+### Testing the proofs
+
+`tests/oracle.rs` runs what the checker proves. It draws functions from a seeded grammar
+(`nightly/extract/oracle`), checks them for `no_panic`, `no_lock` and `no_alloc`, runs each
+natively on 500 inputs, and fails if one panics, takes a mutex or allocates against its proof.
+The merge queue runs a fixed seed. The nightly runs the day's, as does
+
+```sh
+just driver test --run-ignored only --test oracle
+```
+
+which prints the seed. Set `RUST2_ORACLE_SEED` to replay one.
+
 ### Decoder checks
 
 Of 29 decoder roots, **three reached LLVM-O3**. The other 26 stopped at MIR.

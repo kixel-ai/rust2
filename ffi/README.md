@@ -2599,6 +2599,7 @@ just ffi moq-node  # the full export, running only moq/moq.ts through the Node b
 just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, merged by the exports above except moq-c
 just ffi census   # census each into target/census
 just ffi shapes   # round-trip every sampled type shape in every language, as the nightly does
+just ffi oracle   # check the export's facts against what a day's fresh functions really do, as the nightly does
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts
 just ffi corpus-update  # take corpus/crates.txt afresh from crates.io's top crates, and resolve corpus/Cargo.lock
 just ffi protocol # run longer protocol scripts from more seeds through the C ABI and every binding, as the nightly does
@@ -2708,6 +2709,14 @@ for the web, where `usize` is 32 bits. The gate runs a subset; `just ffi shapes`
 every sampled shape and, as the nightly does, more drawn from the day's seed, which it
 prints and `RUST2_SHAPES_SEED` replays. A new IR `Type` variant fails `ir_covered` until
 the sampler covers it.
+The oracle test (`tests/fixtures/oracle.rs`) checks the export's facts, `no_block`,
+`no_foreign_callback`, and `trivial_drop`, against what proven code really does. A seeded
+grammar (`nightly/extract/oracle`) emits functions and types over what the provers decide on,
+each form and field alone, then drawn together, whose only lock and foreign call are probes
+that record they ran. A native program runs every item, proven or not, on 500 inputs, and an
+item proven of a fact its run contradicts fails, as does a fact proven of nothing or a hazard
+no item shows. The gate runs a fixed seed; `just ffi oracle` runs the day's, which it prints
+and `RUST2_ORACLE_SEED` replays. rust2-pure's tests check its proofs over the same grammar.
 The corpus (`tests/fixtures/corpus.rs`) exports stock crates as a consumer would: each
 crate of `corpus/crates.txt`, the top crates on crates.io by downloads that are libraries
 building as they are, pinned by `corpus/Cargo.lock`, through a facade of its own, `pub use
