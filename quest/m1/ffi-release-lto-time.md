@@ -24,13 +24,9 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ widen this benchm
 
 Decided 2026-12-17 (afk, /quest-afk): Measure the mixed baseline, ordinary ThinLTO and independent job splits first on a feature-split copy of the pinned stand-in, claiming cache savings only from observed reuse. Whether to still measure the 2026-12-12 shared-core LTO arm is held for the maintainer under `## Waiting`.
 
-Decided 2026-12-17 (afk, /quest-afk): Keep the mixed profile and layout. The [two-variant measurements](/bench/ffi/release-lto.md) put the two hosted jobs at 86m46s and 99m51s. Thin grew all measured native wheels and JVM libraries. Independent Linux mixed builds matched across 22 files. The [LF fix](https://github.com/kixel-ai/rust2/pull/1994) cleared the Windows contract mismatch. After Go packaging fits, repeat both matrices to measure complete runner totals and elapsed time through the last required consumer.
+Decided 2026-12-17 (afk, /quest-afk): Keep the mixed profile and layout. The [two-variant measurements](/bench/ffi/release-lto.md) put the two hosted jobs at 86m46s and 99m51s. Thin grew all measured native wheels and JVM libraries. Independent Linux mixed builds matched across 22 files. The [LF fix](https://github.com/kixel-ai/rust2/pull/1994) cleared the Windows contract mismatch. [Go packaging now fits](/bench/ffi/multi-package.md#split-go-modules), so repeat both matrices to measure complete runner totals and elapsed time through the last required consumer.
 
 Decided 2026-12-19 (maintainer, `/quest-run`): ✅ defer the 2026-12-12 shared-core LTO arm until [Python](/quest/m1/ffi-boundary/python-direct-glue.md) and [Kotlin](/quest/m1/ffi-boundary/kotlin-direct-glue.md) direct glue land, then measure it against their glue boundaries in [its own quest](/quest/m2/ffi-shared-core-lto.md) so this one can close once Go packaging fits; the mixed baseline already fits under the 120-minute cap (rejected: measure now against today's boundaries; drop the arm).
-
-## Required
-
-- [Fit the MoQ Go module under the 450 MiB unpacked size budget](/quest/m1/ffi-go-module-size.md) - unblocks all five Go consumers for full two-variant matrix runs
 
 ## Related
 

@@ -21,5 +21,5 @@ Decided 2026-12-19 (maintainer, /quest-run): ✅ Validate each increment on `bin
 
 ## Related
 
-- [MoQ Go module size](/quest/m1/ffi-go-module-size.md) - preserve the resulting module layout and limits
+- [Split MoQ Go modules](/bench/ffi/multi-package.md#split-go-modules) - preserve the resulting module layout and limits
 - [Release build time](/quest/m1/ffi-release-lto-time.md) - preserve the measured build sharing and benchmark

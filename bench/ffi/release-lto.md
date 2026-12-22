@@ -342,6 +342,6 @@ Web, Python, C, JVM, Android and Swift consumers passed in both.
 [Mixed](https://github.com/kixel-ai/rust2/actions/runs/50251848756/job/155038290137)
 and [thin](https://github.com/kixel-ai/rust2/actions/runs/50252549857/job/155084486178)
 failed Go packaging. The modules unpacked to 609,005,903 and 643,386,075 bytes respectively, above Go's
-500 MiB cap. Neither run includes the five Go consumers. Complete totals
-require [smaller Go packages](https://github.com/kixel-ai/rust2/issues/2020)
-and another pair of runs.
+500 MiB cap. Neither run includes the five Go consumers. Complete totals still
+need another pair of runs. The [split modules](multi-package.md#split-go-modules)
+now fit, and all five Go consumers pass on the mixed profile.

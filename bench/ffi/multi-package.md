@@ -362,6 +362,53 @@ attributing the increase to LTO alone. Splitting puts each archive under
 its own cap. These pre-split numbers do not measure the vendor tree after
 removing compaction.
 
+### Split Go modules
+
+The [two-variant MoQ run](https://github.com/kixel-ai/rust2/actions/runs/51010413081) of 2026-12-22 made mux optional, as in the
+[mixed LTO runs](release-lto.md#after-the-lf-fix-2026-12-18), and enforced the
+450 MiB limit on each module. Packed is the length of each module's
+`@v/v0.0.0.zip` and unpacked is the sum of its entries' `ZipInfo.file_size`.
+
+| module | packed | unpacked |
+|---|---:|---:|
+| `moq.dev/moq-ffi` | 2,041,546 B (1.95 MiB) | 19,816,546 B (18.90 MiB) |
+| `moq.dev/moq-ffi/internal/android_amd64` | 20,653,570 B (19.70 MiB) | 93,791,040 B (89.45 MiB) |
+| `moq.dev/moq-ffi/internal/android_arm64` | 19,628,126 B (18.72 MiB) | 91,386,566 B (87.15 MiB) |
+| `moq.dev/moq-ffi/internal/darwin_amd64` | 26,748,896 B (25.51 MiB) | 123,924,974 B (118.18 MiB) |
+| `moq.dev/moq-ffi/internal/darwin_arm64` | 27,005,318 B (25.75 MiB) | 122,877,078 B (117.18 MiB) |
+| `moq.dev/moq-ffi/internal/ios_arm64` | 27,199,750 B (25.94 MiB) | 124,027,278 B (118.28 MiB) |
+| `moq.dev/moq-ffi/internal/linux_amd64` | 20,556,220 B (19.60 MiB) | 94,127,920 B (89.77 MiB) |
+| `moq.dev/moq-ffi/internal/linux_arm64` | 19,927,918 B (19.00 MiB) | 93,667,742 B (89.33 MiB) |
+| `moq.dev/moq-ffi/internal/windows_amd64` | 18,096,345 B (17.26 MiB) | 62,193,034 B (59.31 MiB) |
+
+The largest is 118.28 MiB, about a quarter of the limit. Together the nine unpack
+to 825,812,178 bytes (787.56 MiB), which a vendor tree holds whole. The
+[single-variant nightly](https://github.com/kixel-ai/rust2/actions/runs/50624991699)
+of 2026-12-20 unpacked to 620,507,908 bytes. Its three Apple modules were 55 to
+57 MiB, as only a feature-split family's Apple archives use ThinLTO with 16 codegen units.
+
+Every Go consumer printed the 40 lines its host's native Rust printed, first
+built from the proxy and then from the vendor tree. The lines cover tracks,
+origins, catalogs, configs, error text and a QUIC session.
+
+| target | runner | job |
+|---|---|---:|
+| `linux-x64` | `ubuntu-24.04` | [157550301304](https://github.com/kixel-ai/rust2/actions/runs/51010413081/job/157550301304) |
+| `linux-arm64` | `ubuntu-24.04-arm` | [157550301043](https://github.com/kixel-ai/rust2/actions/runs/51010413081/job/157550301043) |
+| `apple-darwin` | `macos-26` | [157550301034](https://github.com/kixel-ai/rust2/actions/runs/51010413081/job/157550301034) |
+| `darwin-x64` | `macos-15-intel` | [157550301093](https://github.com/kixel-ai/rust2/actions/runs/51010413081/job/157550301093) |
+| `windows` | `windows-latest` | [157550300980](https://github.com/kixel-ai/rust2/actions/runs/51010413081/job/157550300980) |
+
+To repeat it, rebase the [benchmark commit](https://github.com/kixel-ai/rust2/commit/11cac6c92ed12c7a0f1737e5de0535840196d857) onto `main`, push it to a
+`bench/` ref and run `gh workflow run nightly.yml --ref BRANCH`. It adds the native
+transcript, prints the same lines from `ffi/moq/moq.go`, and drops the Kotlin
+and Web packages and the other languages' checks. That run is red because its Linux C
+and Swift consumers hit bugs since fixed in
+[#2110](https://github.com/kixel-ai/rust2/pull/2110) and
+[#2121](https://github.com/kixel-ai/rust2/pull/2121). In the 2026-12-21 nightly
+the API fixture's nine Go modules, 36 proxy files, were
+[rebuilt byte for byte](https://github.com/kixel-ai/rust2/actions/runs/50835384612/job/156917392215).
+
 ## The shared `rs` package
 
 Today each export writes its runtime into each binding under its own prefix (`moq.Bytes`,
