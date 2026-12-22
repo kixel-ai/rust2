@@ -19,6 +19,7 @@
 
 #include <span>
 #include <ranges>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -34,6 +35,7 @@
 #include <ios>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <string_view>
 #include <thread>
@@ -256,52 +258,49 @@ inline c_buf c_buf_clone(c_buf buf) noexcept {
 	return clone;
 }
 
-// Bytes C++ copied for Rust, held by an owner of this runtime's vtable, which Rust frees,
-// shares, and views through from any thread. The bytes are counted, as every owner sharing
-// them views the same ones.
+// Bytes C++ copied for Rust, which frees, shares, and views them through this runtime's
+// vtable from any thread: one allocation, the bytes right after this. Every owner views the
+// same bytes, so each is this same pointer, counted.
 struct copied {
+	// First, as std.h requires of every owner.
+	const ::std_vtable *vtable;
 	::std::atomic<::std::size_t> refs;
 	::std::size_t len;
-	// At least one byte, so that even an empty buffer's pointer is not null, which is None.
-	::std::unique_ptr<::std::uint8_t[]> data;
-};
 
-// An owner: its vtable first, as std.h requires of every owner, then the bytes it shares.
-struct copied_owner {
-	const ::std_vtable *vtable;
-	copied *bytes;
+	// Unsized, as the allocation holds the bytes too.
+	static void operator delete(void *at) noexcept {
+		::operator delete(at);
+	}
 };
 
 inline void copied_free(void *owner) noexcept {
-	auto *o = static_cast<copied_owner *>(owner);
-	if (o->bytes->refs.fetch_sub(1, ::std::memory_order_acq_rel) == 1) {
-		delete o->bytes;
+	auto *c = static_cast<copied *>(owner);
+	if (c->refs.fetch_sub(1, ::std::memory_order_acq_rel) == 1) {
+		delete c;
 	}
-	delete o;
 }
 
-inline void *copied_share(void *owner) noexcept;
+inline void *copied_share(void *owner) noexcept {
+	static_cast<copied *>(owner)->refs.fetch_add(1, ::std::memory_order_relaxed);
+	return owner;
+}
 
+// The bytes' pointer is never null, which is None, even of an empty buffer.
 inline c_buf copied_view(void *owner) noexcept {
-	auto *o = static_cast<copied_owner *>(owner);
-	return c_buf{o->bytes->data.get(), o->bytes->len, owner};
+	auto *c = static_cast<copied *>(owner);
+	return c_buf{reinterpret_cast<const ::std::uint8_t *>(c + 1), c->len, owner};
 }
 
 inline constexpr ::std_vtable copied_vtable{STD_ABI, &copied_free, &copied_share, &copied_view};
 
-inline void *copied_share(void *owner) noexcept {
-	auto *o = static_cast<copied_owner *>(owner);
-	o->bytes->refs.fetch_add(1, ::std::memory_order_relaxed);
-	return new copied_owner{&copied_vtable, o->bytes};
-}
-
 // An owned copy of `view`'s bytes, which Rust takes and frees through its owner.
 inline c_buf c_buf_copy(c_buf view) noexcept {
-	auto *bytes = new copied{{1}, view.len, ::std::unique_ptr<::std::uint8_t[]>(new ::std::uint8_t[view.len + 1])};
+	void *at = ::operator new(sizeof(copied) + view.len);
+	::new (at) copied{&copied_vtable, {1}, view.len};
 	if (view.len != 0) {
-		::std::memcpy(bytes->data.get(), view.ptr, view.len);
+		::std::memcpy(static_cast<::std::uint8_t *>(at) + sizeof(copied), view.ptr, view.len);
 	}
-	return copied_view(new copied_owner{&copied_vtable, bytes});
+	return copied_view(at);
 }
 
 [[noreturn]] inline void fail(const char *what) noexcept {
@@ -381,18 +380,6 @@ R &sized(R &items) noexcept {
 		fail("an array's length is not its type's");
 	}
 	return items;
-}
-
-template <::std::size_t N, class T, ::std::size_t... I>
-::std::array<T, N> fixed_items(::std::vector<T> &items, ::std::index_sequence<I...>) {
-	(void)items;
-	return {{::std::move(items[I])...}};
-}
-
-// The `[T; N]` Rust returned as its `N` items, each moved out: no item needs a default.
-template <::std::size_t N, class T>
-::std::array<T, N> fixed(::std::vector<T> items) {
-	return fixed_items<N>(sized<N>(items), ::std::make_index_sequence<N>{});
 }
 
 // A count of references, held by C++ and, once given a waker, by Rust: freed with the last.
@@ -476,6 +463,9 @@ public:
 		if (node_ != nullptr) {
 			node_->unref();
 		}
+	}
+	T *get() const noexcept {
+		return node_;
 	}
 	T *operator->() const noexcept {
 		return node_;
@@ -2019,11 +2009,25 @@ c_foreign_reader foreign_reader(R &r) noexcept {
 	return c_foreign_reader{&calls::read, &calls::seek, ::std::addressof(r)};
 }
 
-// The arrays a call's lowered vectors point into, kept until the call returns.
+// What a call's lowered values point into, kept until it returns: the arrays of its lists,
+// each one allocation behind a link, and the handles it shares.
 class arena {
+	struct alignas(::std::max_align_t) chunk {
+		chunk *next;
+	};
+	chunk *chunks_ = nullptr;
 	::std::vector<::std::shared_ptr<void>> held_;
 
 public:
+	arena() = default;
+	arena(const arena &) = delete;
+	arena &operator=(const arena &) = delete;
+	~arena() {
+		while (chunks_ != nullptr) {
+			::operator delete(::std::exchange(chunks_, chunks_->next));
+		}
+	}
+
 	// `items` as the C array `C`, each lowered by `lower`: never null, so an empty one is
 	// told apart from a missing one. Each item is mutable where `items` is, so a handle
 	// moved in can be owned alone.
@@ -2037,14 +2041,15 @@ public:
 		if (len == 0) {
 			return C{&empty, 0, nullptr};
 		}
-		::std::shared_ptr<E[]> array(new E[len]);
+		static_assert(::std::is_trivially_copyable_v<E> && alignof(E) <= alignof(chunk), "a list's items are C values");
+		// Linked before an item is lowered, so it is freed should one throw.
+		chunks_ = ::new (::operator new(sizeof(chunk) + len * sizeof(E))) chunk{chunks_};
+		auto *array = reinterpret_cast<E *>(chunks_ + 1);
 		::std::size_t i = 0;
 		for (auto &&item : items) {
-			array[i++] = lower(item);
+			::new (array + i++) E(lower(item));
 		}
-		const E *ptr = array.get();
-		held_.push_back(::std::move(array));
-		return C{ptr, len, nullptr};
+		return C{array, len, nullptr};
 	}
 
 	// `handle`, freed once the call returns.
@@ -2081,6 +2086,42 @@ template <class T, class C, class F, class Free>
 	for (::std::size_t i = 0; i < c.len; i++) {
 		out.push_back(lift(c.ptr[i]));
 	}
+	c.len = 0;
+	free(c);
+	return out;
+}
+
+// Refuse the C array `c` of a `[T; N]` holding any other count, which Rust never returns.
+template <::std::size_t N, class C>
+void whole(const C &c) noexcept {
+	if (c.len != N) {
+		fail("an array's length is not its type's");
+	}
+}
+
+// The `N` numbers Rust returned as `c`, copied whole, then freed.
+template <class T, ::std::size_t N, class C, class Free>
+::std::array<T, N> fixed_block(C c, Free free) {
+	whole<N>(c);
+	::std::array<T, N> out;
+	::std::copy_n(c.ptr, N, out.data());
+	free(c);
+	return out;
+}
+
+template <class T, class C, class F, ::std::size_t... I>
+::std::array<T, sizeof...(I)> fixed_items(const C &c, F &lift, ::std::index_sequence<I...>) {
+	(void)c;
+	(void)lift;
+	return {{lift(c.ptr[I])...}};
+}
+
+// The `[T; N]` Rust returned as `c`, each item lifted in place by `lift`, as `lift_list`
+// does, so no item needs a default; `free` then frees the C array alone.
+template <class T, ::std::size_t N, class C, class F, class Free>
+::std::array<T, N> fixed_list(C c, F lift, Free free) {
+	whole<N>(c);
+	auto out = fixed_items<T>(c, lift, ::std::make_index_sequence<N>{});
 	c.len = 0;
 	free(c);
 	return out;
@@ -2301,32 +2342,40 @@ void future<Op>::poll_into(const waker &w, detail::slot<output> &out) {
 
 template <class Op>
 typename future<Op>::output future<Op>::get() && {
-	struct parker {
+	// First with no waker, as only a future that pends needs one. Rust drops what it held.
+	last_ = nullptr;
+	{
+		detail::slot<output> out;
+		Op::poll(raw_, detail::c_waker{nullptr, nullptr, nullptr}, out);
+		if (out) {
+			return out.take();
+		}
+	}
+	struct parker final : detail::node {
 		::std::mutex mutex;
 		::std::condition_variable cv;
 		bool woken = false;
+
+		void wake() noexcept override {
+			{
+				::std::lock_guard<::std::mutex> lock(mutex);
+				woken = true;
+			}
+			// Still here, as Rust holds the reference it wakes through.
+			cv.notify_one();
+		}
 	};
-	auto p = ::std::make_shared<parker>();
-	waker w([p]() {
-		{
-			::std::lock_guard<::std::mutex> lock(p->mutex);
-			p->woken = true;
-		}
-		p->cv.notify_one();
-	});
-	for (;;) {
-		{
-			// Before the poll, so a wake that lands between its pending and the wait is kept.
-			::std::lock_guard<::std::mutex> lock(p->mutex);
-			p->woken = false;
-		}
+	detail::ptr<parker> p(new parker);
+	for (bool given = false;; given = true) {
 		detail::slot<output> out;
-		poll_into(w, out);
+		// Any wake from here on is kept for the wait below.
+		Op::poll(raw_, given ? detail::lend(p.get()) : detail::give(p.get()), out);
 		if (out) {
 			return out.take();
 		}
 		::std::unique_lock<::std::mutex> lock(p->mutex);
 		p->cv.wait(lock, [&]() { return p->woken; });
+		p->woken = false;
 	}
 }
 

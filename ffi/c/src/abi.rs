@@ -2727,6 +2727,7 @@ impl<'a> Abi<'a> {
 			"atomic_add",
 			"atomic_exchange",
 			"atomic_cas",
+			"bytes_equal",
 		] {
 			self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
 		}

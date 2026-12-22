@@ -121,7 +121,11 @@ func liftStrOption_(buf cBuf) *std.Str {
 
 // liftBytes_ is bytes Rust returned, as the std package keeps them.
 func liftBytes_(buf cBuf) std.Bytes {
-	return std.LiftBytes_(unsafe.Pointer(&buf))
+	b, copied := std.LiftBytes_(unsafe.Pointer(&buf))
+	if copied {
+		cBufFree(buf)
+	}
+	return b
 }
 
 func liftBytesOption_(buf cBuf) *std.Bytes {
@@ -334,7 +338,7 @@ type held_ struct {
 }
 
 // A receiver can be overwritten by Rust, which frees its old fields.
-// List elements and tagged views borrow a second owner until arena cleanup.
+// List elements and tagged views are only read, so Rust borrows the owner Go keeps.
 type bufferMode_ uint8
 
 const (
@@ -346,11 +350,10 @@ const (
 // arena_ is what a call lowers nested values into, kept until it returns: the Go memory C
 // reads through it, pinned, and the objects whose handles it holds, kept reachable.
 type arena_ struct {
-	pins   runtime.Pinner
-	held   []held_
-	mode   bufferMode_
-	kept   []any
-	shared []cBuf
+	pins runtime.Pinner
+	held []held_
+	mode bufferMode_
+	kept []any
 	// Second owners of Rust's buffers lowered for Rust to take, freed here unless the
 	// call was made.
 	taken []cBuf
@@ -360,9 +363,6 @@ type arena_ struct {
 }
 
 func (a *arena_) finish() {
-	for _, buf := range a.shared {
-		cBufFree(buf)
-	}
 	if !a.made {
 		for _, buf := range a.taken {
 			cBufFree(buf)
@@ -401,8 +401,8 @@ func (a *arena_) fail(err error) {
 	}
 }
 
-// bufView pins Go memory or shares a Rust range. Inside an array C borrows
-// that owner, so finish releases it even when the call succeeded.
+// bufView pins Go memory, or passes a Rust range: with a second owner Rust takes, or, where
+// it only reads, with none or with the owner a keeps reachable until the call returns.
 func (a *arena_) bufView(b std.Bytes) cBuf {
 	if b.Len() == 0 {
 		return cBuf{ptr: (*C.uint8_t)(emptyPtr_())}
@@ -416,14 +416,21 @@ func (a *arena_) bufView(b std.Bytes) cBuf {
 		}
 		return cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n)}
 	}
+	if a.mode == element_ {
+		ptr, n, owner, keep := std.BytesLend_(b)
+		if owner == nil {
+			a.pins.Pin(ptr)
+		} else {
+			a.kept = append(a.kept, keep)
+		}
+		return cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n), owner: owner}
+	}
 	ptr, n, owner := std.BytesTake_(b)
 	buf := cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n), owner: owner}
 	if owner == nil {
 		a.pins.Pin(ptr)
-	} else if a.mode == argument_ {
-		a.taken = append(a.taken, buf)
 	} else {
-		a.shared = append(a.shared, buf)
+		a.taken = append(a.taken, buf)
 	}
 	return buf
 }

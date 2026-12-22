@@ -478,6 +478,9 @@ func checks() {
 	check(WORD == UInt.max, "a 64-bit host has WORD")
 	check(U128(high: .max, low: .max).description == "340282366920938463463374607431768211455", "a u128's decimal digits")
 	check(ArrayU8x4([1, 2, 3]) == nil, "3 bytes are no [u8; 4]")
+	check(ArrayU8x4([1, 2, 3, 4])! == ArrayU8x4([1, 2, 3, 4])!, "arrays of the same bytes are equal")
+	check(ArrayU8x4([1, 2, 3, 4])! != ArrayU8x4([1, 2, 3, 5])!, "arrays differ by their last byte")
+	check(sumLists([], nil, []) == 0 && sumLists([1, 2], nil, [4]) == 7, "lists of no numbers and of some cross")
 	check(advance(.init_(1)) == .init_(0) && advance(.init_(0)) == .done, "a variant named init crosses")
 	check(ClashLevel.default() == .default_ && ClashLevel.debug.index() == 2, "a variant named as Default's member crosses")
 	// Names that differ only by trailing underscores, each reaching its own Rust: a name Swift

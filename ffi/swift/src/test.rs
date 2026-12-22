@@ -76,7 +76,7 @@ public struct A: ~Copyable {
 	}
 
 	/// A call {in braces.
-	@inlinable nonisolated(nonsending) public func get() async throws -> Swift.Int {
+	nonisolated(nonsending) public func get() async throws -> Swift.Int {
 		let x = { () -> Int in 1 }()
 		return x
 	}
@@ -98,6 +98,47 @@ public protocol P: Sendable {
 @inlinable public func top() {}
 ";
 	assert_eq!(inlinable(swift), want);
+}
+
+/// A body whose cost is past what a direct call saves stays out of the module's interface,
+/// but for one only its consumer can specialize or one marked to inline.
+#[test]
+fn outlined_bodies() {
+	let line = "\tlet n_ = 1\n";
+	let body = |head: &str, lines: usize| format!("{head} {{\n{}}}\n", line.repeat(lines));
+	let arena = |head: &str| format!("{head} {{\n\tlet a_ = Native.Arena(\"f\")\n}}\n");
+	for (from, to) in [
+		(body("public func f()", 12), body("@inlinable public func f()", 12)),
+		(body("public func f()", 13), body("public func f()", 13)),
+		(body("private func f()", 13), body("@usableFromInline func f()", 13)),
+		(
+			body("public func f<T>(_ t: T)", 13),
+			body("@inlinable public func f<T>(_ t: T)", 13),
+		),
+		(
+			body("public func f(_ t: some P)", 13),
+			body("@inlinable public func f(_ t: some P)", 13),
+		),
+		(
+			body("@inline(__always) public func f()", 13),
+			body("@inline(__always) @inlinable public func f()", 13),
+		),
+		(
+			body("@inline(never) func f()", 1),
+			body("@inline(never) @usableFromInline func f()", 1),
+		),
+		(
+			body("public func f() async -> Int", 1),
+			body("public func f() async -> Int", 1),
+		),
+		(arena("public func f()"), arena("public func f()")),
+		(
+			arena("public func f<T>(_ t: T)"),
+			arena("@inlinable public func f<T>(_ t: T)"),
+		),
+	] {
+		assert_eq!(inlinable(&from), to);
+	}
 }
 
 /// rust2-std's Swift is as `inlinable` writes it, so a binding's call into it inlines as

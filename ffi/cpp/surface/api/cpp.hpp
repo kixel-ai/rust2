@@ -5153,6 +5153,7 @@ namespace rs::detail {
 #endif
 #include <span>
 #include <ranges>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -5168,6 +5169,7 @@ namespace rs::detail {
 #include <ios>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <string_view>
 #include <thread>

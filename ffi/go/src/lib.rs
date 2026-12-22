@@ -1730,7 +1730,7 @@ impl<'a> Gen<'a> {
 	}
 
 	/// The name of the helper lifting the C array struct of `list`, a native map or set entry
-	/// by entry, then freeing the array alone.
+	/// by entry, then freeing the array.
 	fn lift_list(&mut self, list: &Type) -> String {
 		let Type::List(_, elem) = list else {
 			unreachable!("{list:?} is no list")
@@ -1750,18 +1750,30 @@ impl<'a> Gen<'a> {
 		let (list, elem) = (list.clone(), (**elem).clone());
 		self.helper(&name, |g| {
 			let elem_c = g.c_go(&g.abi.ty(&elem));
-			if let Some((key, value)) = native(&list) {
+			let entry = native(&list);
+			// Items that are only copied out are freed with the array, all in one crossing;
+			// any other's lift takes what it holds, so the array is freed alone.
+			let copied = match entry {
+				Some((key, value)) => copies(key) && value.is_none_or(copies),
+				None => copies(&elem),
+			};
+			let lift = |g: &mut Self, ty: &Type, e: &str| match copied {
+				true => g.lift_lent(ty, e),
+				false => g.lift(ty, e),
+			};
+			let taken = if copied { "" } else { "\tc.len = 0\n" };
+			if let Some((key, value)) = entry {
 				let go = g.go(&list);
 				let key_go = g.go(key);
 				let (value_go, entry) = match value {
 					Some(value) => (
 						g.go(value),
-						format!("{}, {}", g.lift(key, "x._0"), g.lift(value, "x._1")),
+						format!("{}, {}", lift(g, key, "x._0"), lift(g, value, "x._1")),
 					),
-					None => ("struct{}".to_string(), format!("{}, struct{{}}{{}}", g.lift(key, "x"))),
+					None => ("struct{}".to_string(), format!("{}, struct{{}}{{}}", lift(g, key, "x"))),
 				};
 				return format!(
-					"func {name}(c C.{c}) {go} {{\n\tv := liftMap_(c.ptr, c.len, func(x {elem_c}) ({key_go}, {value_go}) {{\n\t\treturn {entry}\n\t}})\n\tc.len = 0\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
+					"func {name}(c C.{c}) {go} {{\n\tv := liftMap_(c.ptr, c.len, func(x {elem_c}) ({key_go}, {value_go}) {{\n\t\treturn {entry}\n\t}})\n{taken}\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
 				);
 			}
 			let go = g.go(&elem);
@@ -1771,9 +1783,9 @@ impl<'a> Gen<'a> {
 					"func {name}(c C.{c}) []{go} {{\n\tv := liftBlock_[{go}](c.ptr, c.len)\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
 				);
 			}
-			let item = g.lift(&elem, "x");
+			let item = lift(g, &elem, "x");
 			format!(
-				"func {name}(c C.{c}) []{go} {{\n\tv := liftList_(c.ptr, c.len, func(x {elem_c}) {go} {{\n\t\treturn {item}\n\t}})\n\tc.len = 0\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
+				"func {name}(c C.{c}) []{go} {{\n\tv := liftList_(c.ptr, c.len, func(x {elem_c}) {go} {{\n\t\treturn {item}\n\t}})\n{taken}\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
 			)
 		});
 		name
@@ -4428,6 +4440,16 @@ fn out_name(declared: &Type, k: usize) -> String {
 	match declared {
 		Type::Tuple(_) => format!("c_out{k}_"),
 		_ => "c_out_".to_string(),
+	}
+}
+
+/// Whether lifting a `ty` copies it out whole, leaving Rust's to free: text, a path, or a
+/// number, but no bytes, which Go may keep as they are.
+fn copies(ty: &Type) -> bool {
+	match ty.buffer() {
+		Some(Type::Option(inner)) => *inner != Type::Bytes,
+		Some(text) => text != Type::Bytes,
+		None => matches!(ty, Type::Bool | Type::Int(_) | Type::F32 | Type::F64),
 	}
 }
 

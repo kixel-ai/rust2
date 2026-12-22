@@ -806,8 +806,16 @@ impl<'a> Header<'a> {
 			}
 			// Exactly its `N` items, which Rust returned.
 			Type::List(Collection::Array(n), inner) => {
-				let items = self.lift(&Type::List(Collection::Vec, inner.clone()), e);
-				format!("{d}::fixed<{n}>({items})")
+				let owned = self.owned(inner);
+				let free = abi::join(&abi.list(inner), "free");
+				if ty.block().is_some() {
+					return format!("{d}::fixed_block<{owned}, {n}>({e}, &::{free})");
+				}
+				let c = format!("c{}_", lists(inner));
+				format!(
+					"{d}::fixed_list<{owned}, {n}>({e}, [&](const auto &{c}) {{ return {}; }}, &::{free})",
+					self.lift(inner, &c)
+				)
 			}
 			// Rust's keys, distinct by an equality C++'s `==` keeps, so none merges.
 			Type::List(c, inner) if hashed(ty) => {

@@ -117,19 +117,19 @@ extension Ref where T == StreamError {
 	@inlinable public func clone() throws(CheckError) -> StreamError
 }
 extension HangCatalogAudioCodec {
-	@inlinable public func asRef() -> Ref<HangCatalogAudioCodec>
+	public func asRef() -> Ref<HangCatalogAudioCodec>
 }
 extension HangCatalogAudioCodec {
-	@inlinable public func asMut() -> RefMut<HangCatalogAudioCodec>
+	public func asMut() -> RefMut<HangCatalogAudioCodec>
 }
 extension Ref where T == HangCatalogAudioCodec {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogAudioCodec
 }
 extension HangCatalogMode {
-	@inlinable public func asRef() -> Ref<HangCatalogMode>
+	public func asRef() -> Ref<HangCatalogMode>
 }
 extension HangCatalogMode {
-	@inlinable public func asMut() -> RefMut<HangCatalogMode>
+	public func asMut() -> RefMut<HangCatalogMode>
 }
 extension Ref where T == HangCatalogMode {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogMode
@@ -144,103 +144,103 @@ extension Ref where T == HangCatalogPriorities {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogPriorities
 }
 extension HangCatalogTextFormat {
-	@inlinable public func asRef() -> Ref<HangCatalogTextFormat>
+	public func asRef() -> Ref<HangCatalogTextFormat>
 }
 extension HangCatalogTextFormat {
-	@inlinable public func asMut() -> RefMut<HangCatalogTextFormat>
+	public func asMut() -> RefMut<HangCatalogTextFormat>
 }
 extension Ref where T == HangCatalogTextFormat {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogTextFormat
 }
 extension HangCatalogTextRole {
-	@inlinable public func asRef() -> Ref<HangCatalogTextRole>
+	public func asRef() -> Ref<HangCatalogTextRole>
 }
 extension HangCatalogTextRole {
-	@inlinable public func asMut() -> RefMut<HangCatalogTextRole>
+	public func asMut() -> RefMut<HangCatalogTextRole>
 }
 extension Ref where T == HangCatalogTextRole {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogTextRole
 }
 extension HangCatalogVideoCodec {
-	@inlinable public func asRef() -> Ref<HangCatalogVideoCodec>
+	public func asRef() -> Ref<HangCatalogVideoCodec>
 }
 extension HangCatalogVideoCodec {
-	@inlinable public func asMut() -> RefMut<HangCatalogVideoCodec>
+	public func asMut() -> RefMut<HangCatalogVideoCodec>
 }
 extension Ref where T == HangCatalogVideoCodec {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogVideoCodec
 }
 extension HangContainerFrame {
-	@inlinable public func asRef() -> Ref<HangContainerFrame>
+	public func asRef() -> Ref<HangContainerFrame>
 }
 extension HangContainerFrame {
-	@inlinable public func asMut() -> RefMut<HangContainerFrame>
+	public func asMut() -> RefMut<HangContainerFrame>
 }
 extension Ref where T == HangContainerFrame {
 	@inlinable public func clone() throws(CheckError) -> HangContainerFrame
 }
 public enum RustValue_moq_json_map_tuple_string_Json {}
-@inlinable public func intoRef_json_map_tuple_string_Json(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError) -> Ref<RustValue_moq_json_map_tuple_string_Json>
+public func intoRef_json_map_tuple_string_Json(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError) -> Ref<RustValue_moq_json_map_tuple_string_Json>
 extension Ref where T == RustValue_moq_json_map_tuple_string_Json {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, Json>>
 }
 public enum RustValue_moq_map_tuple_string_hang_catalog_AudioConfig {}
-@inlinable public func intoRef_map_tuple_string_hang_catalog_AudioConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_AudioConfig>
+public func intoRef_map_tuple_string_hang_catalog_AudioConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_AudioConfig>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_catalog_AudioConfig {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>
 }
 public enum RustValue_moq_map_tuple_string_hang_catalog_BinaryConfig {}
-@inlinable public func intoRef_map_tuple_string_hang_catalog_BinaryConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogBinaryConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_BinaryConfig>
+public func intoRef_map_tuple_string_hang_catalog_BinaryConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogBinaryConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_BinaryConfig>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_catalog_BinaryConfig {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogBinaryConfig>>
 }
 public enum RustValue_moq_map_tuple_string_hang_catalog_Include {}
-@inlinable public func intoRef_map_tuple_string_hang_catalog_Include(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_Include>
+public func intoRef_map_tuple_string_hang_catalog_Include(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_Include>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_catalog_Include {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
 }
 public enum RustValue_moq_map_tuple_string_hang_catalog_JsonConfig {}
-@inlinable public func intoRef_map_tuple_string_hang_catalog_JsonConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogJsonConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_JsonConfig>
+public func intoRef_map_tuple_string_hang_catalog_JsonConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogJsonConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_JsonConfig>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_catalog_JsonConfig {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogJsonConfig>>
 }
 public enum RustValue_moq_map_tuple_string_hang_catalog_TextConfig {}
-@inlinable public func intoRef_map_tuple_string_hang_catalog_TextConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogTextConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_TextConfig>
+public func intoRef_map_tuple_string_hang_catalog_TextConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogTextConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_TextConfig>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_catalog_TextConfig {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogTextConfig>>
 }
 public enum RustValue_moq_map_tuple_string_hang_catalog_VideoConfig {}
-@inlinable public func intoRef_map_tuple_string_hang_catalog_VideoConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_VideoConfig>
+public func intoRef_map_tuple_string_hang_catalog_VideoConfig(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_VideoConfig>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_catalog_VideoConfig {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>
 }
 public enum RustValue_moq_map_tuple_string_hang_echo_Rendition {}
-@inlinable public func intoRef_map_tuple_string_hang_echo_Rendition(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_echo_Rendition>
+public func intoRef_map_tuple_string_hang_echo_Rendition(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_echo_Rendition>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_echo_Rendition {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangEchoRendition>>
 }
 public enum RustValue_moq_map_tuple_string_hang_stats_Rendition {}
-@inlinable public func intoRef_map_tuple_string_hang_stats_Rendition(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_stats_Rendition>
+public func intoRef_map_tuple_string_hang_stats_Rendition(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_stats_Rendition>
 extension Ref where T == RustValue_moq_map_tuple_string_hang_stats_Rendition {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
 }
 public enum RustValue_moq_map_tuple_string_mux_container_ts_Track {}
-@inlinable public func intoRef_map_tuple_string_mux_container_ts_Track(_ value: consuming UniqueArray<Tuple2<Swift.String, MuxContainerTsTrack>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_mux_container_ts_Track>
+public func intoRef_map_tuple_string_mux_container_ts_Track(_ value: consuming UniqueArray<Tuple2<Swift.String, MuxContainerTsTrack>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_mux_container_ts_Track>
 extension Ref where T == RustValue_moq_map_tuple_string_mux_container_ts_Track {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, MuxContainerTsTrack>>
 }
 public enum RustValue_moq_map_tuple_string_u64 {}
-@inlinable public func asRef_map_tuple_string_u64(_ value: [(Swift.String, Swift.UInt64)]) -> Ref<RustValue_moq_map_tuple_string_u64>
+public func asRef_map_tuple_string_u64(_ value: [(Swift.String, Swift.UInt64)]) -> Ref<RustValue_moq_map_tuple_string_u64>
 extension Ref where T == RustValue_moq_map_tuple_string_u64 {
 	@inlinable public func clone() throws(CheckError) -> [(Swift.String, Swift.UInt64)]
 }
 public enum RustValue_moq_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry {}
-@inlinable public func intoRef_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, UniqueArray<Tuple2<Swift.UInt8, MuxContainerTsSiEntry>>>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry>
+public func intoRef_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, UniqueArray<Tuple2<Swift.UInt8, MuxContainerTsSiEntry>>>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry>
 extension Ref where T == RustValue_moq_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.UInt16, UniqueArray<Tuple2<Swift.UInt8, MuxContainerTsSiEntry>>>>
 }
 public enum RustValue_moq_map_tuple_u16_mux_container_ts_stats_Stream {}
-@inlinable public func intoRef_map_tuple_u16_mux_container_ts_stats_Stream(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_u16_mux_container_ts_stats_Stream>
+public func intoRef_map_tuple_u16_mux_container_ts_stats_Stream(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws(CheckError) -> Ref<RustValue_moq_map_tuple_u16_mux_container_ts_stats_Stream>
 extension Ref where T == RustValue_moq_map_tuple_u16_mux_container_ts_stats_Stream {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>
 }
@@ -263,56 +263,56 @@ extension Ref where T == MuxCodecOpusMapping {
 	@inlinable public func clone() throws(CheckError) -> MuxCodecOpusMapping
 }
 extension MuxContainerFrame {
-	@inlinable public func asRef() -> Ref<MuxContainerFrame>
+	public func asRef() -> Ref<MuxContainerFrame>
 }
 extension MuxContainerFrame {
-	@inlinable public func asMut() -> RefMut<MuxContainerFrame>
+	public func asMut() -> RefMut<MuxContainerFrame>
 }
 extension Ref where T == MuxContainerFrame {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerFrame
 }
 extension MuxContainerFmp4Chunk {
-	@inlinable public func asRef() -> Ref<MuxContainerFmp4Chunk>
+	public func asRef() -> Ref<MuxContainerFmp4Chunk>
 }
 extension MuxContainerFmp4Chunk {
-	@inlinable public func asMut() -> RefMut<MuxContainerFmp4Chunk>
+	public func asMut() -> RefMut<MuxContainerFmp4Chunk>
 }
 extension Ref where T == MuxContainerFmp4Chunk {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerFmp4Chunk
 }
 public enum RustValue_moq_option_Identity {}
-@inlinable public func intoRef_option_Identity(_ value: consuming Identity?) throws(CheckError) -> Ref<RustValue_moq_option_Identity>
-@inlinable public func intoMut_option_Identity(_ value: consuming Identity?) throws(CheckError) -> RefMut<RustValue_moq_option_Identity>
+public func intoRef_option_Identity(_ value: consuming Identity?) throws(CheckError) -> Ref<RustValue_moq_option_Identity>
+public func intoMut_option_Identity(_ value: consuming Identity?) throws(CheckError) -> RefMut<RustValue_moq_option_Identity>
 extension Ref where T == RustValue_moq_option_Identity {
 	@inlinable public func clone() throws(CheckError) -> Identity?
 }
 public enum RustValue_moq_option_Url {}
-@inlinable public func intoRef_option_Url(_ value: consuming Url?) throws(CheckError) -> Ref<RustValue_moq_option_Url>
-@inlinable public func intoMut_option_Url(_ value: consuming Url?) throws(CheckError) -> RefMut<RustValue_moq_option_Url>
+public func intoRef_option_Url(_ value: consuming Url?) throws(CheckError) -> Ref<RustValue_moq_option_Url>
+public func intoMut_option_Url(_ value: consuming Url?) throws(CheckError) -> RefMut<RustValue_moq_option_Url>
 extension Ref where T == RustValue_moq_option_Url {
 	@inlinable public func clone() throws(CheckError) -> Url?
 }
 public enum RustValue_moq_option_bandwidth_Limit {}
-@inlinable public func intoRef_option_bandwidth_Limit(_ value: consuming BandwidthLimit?) throws(CheckError) -> Ref<RustValue_moq_option_bandwidth_Limit>
-@inlinable public func intoMut_option_bandwidth_Limit(_ value: consuming BandwidthLimit?) throws(CheckError) -> RefMut<RustValue_moq_option_bandwidth_Limit>
+public func intoRef_option_bandwidth_Limit(_ value: consuming BandwidthLimit?) throws(CheckError) -> Ref<RustValue_moq_option_bandwidth_Limit>
+public func intoMut_option_bandwidth_Limit(_ value: consuming BandwidthLimit?) throws(CheckError) -> RefMut<RustValue_moq_option_bandwidth_Limit>
 extension Ref where T == RustValue_moq_option_bandwidth_Limit {
 	@inlinable public func clone() throws(CheckError) -> BandwidthLimit?
 }
 public enum RustValue_moq_option_bytes {}
-@inlinable public func asRef_option_bytes(_ value: Bytes?) -> Ref<RustValue_moq_option_bytes>
-@inlinable public func asMut_option_bytes(_ value: Bytes?) -> RefMut<RustValue_moq_option_bytes>
+public func asRef_option_bytes(_ value: Bytes?) -> Ref<RustValue_moq_option_bytes>
+public func asMut_option_bytes(_ value: Bytes?) -> RefMut<RustValue_moq_option_bytes>
 extension Ref where T == RustValue_moq_option_bytes {
 	@inlinable public func clone() throws(CheckError) -> Bytes?
 }
 public enum RustValue_moq_option_hang_catalog_AudioLayout {}
-@inlinable public func asRef_option_hang_catalog_AudioLayout(_ value: HangCatalogAudioLayout?) -> Ref<RustValue_moq_option_hang_catalog_AudioLayout>
-@inlinable public func asMut_option_hang_catalog_AudioLayout(_ value: HangCatalogAudioLayout?) -> RefMut<RustValue_moq_option_hang_catalog_AudioLayout>
+public func asRef_option_hang_catalog_AudioLayout(_ value: HangCatalogAudioLayout?) -> Ref<RustValue_moq_option_hang_catalog_AudioLayout>
+public func asMut_option_hang_catalog_AudioLayout(_ value: HangCatalogAudioLayout?) -> RefMut<RustValue_moq_option_hang_catalog_AudioLayout>
 extension Ref where T == RustValue_moq_option_hang_catalog_AudioLayout {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogAudioLayout?
 }
 public enum RustValue_moq_option_hang_catalog_Color {}
-@inlinable public func intoRef_option_hang_catalog_Color(_ value: consuming HangCatalogColor?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Color>
-@inlinable public func intoMut_option_hang_catalog_Color(_ value: consuming HangCatalogColor?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Color>
+public func intoRef_option_hang_catalog_Color(_ value: consuming HangCatalogColor?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Color>
+public func intoMut_option_hang_catalog_Color(_ value: consuming HangCatalogColor?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Color>
 extension Ref where T == RustValue_moq_option_hang_catalog_Color {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogColor?
 }
@@ -323,191 +323,191 @@ extension Ref where T == RustValue_moq_option_hang_catalog_Display {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogDisplay?
 }
 public enum RustValue_moq_option_hang_catalog_Echo {}
-@inlinable public func intoRef_option_hang_catalog_Echo(_ value: consuming HangCatalogEcho?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Echo>
-@inlinable public func intoMut_option_hang_catalog_Echo(_ value: consuming HangCatalogEcho?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Echo>
+public func intoRef_option_hang_catalog_Echo(_ value: consuming HangCatalogEcho?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Echo>
+public func intoMut_option_hang_catalog_Echo(_ value: consuming HangCatalogEcho?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Echo>
 extension Ref where T == RustValue_moq_option_hang_catalog_Echo {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogEcho?
 }
 public enum RustValue_moq_option_hang_catalog_Projection {}
-@inlinable public func intoRef_option_hang_catalog_Projection(_ value: consuming HangCatalogProjection?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Projection>
-@inlinable public func intoMut_option_hang_catalog_Projection(_ value: consuming HangCatalogProjection?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Projection>
+public func intoRef_option_hang_catalog_Projection(_ value: consuming HangCatalogProjection?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Projection>
+public func intoMut_option_hang_catalog_Projection(_ value: consuming HangCatalogProjection?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Projection>
 extension Ref where T == RustValue_moq_option_hang_catalog_Projection {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogProjection?
 }
 public enum RustValue_moq_option_hang_catalog_Stats {}
-@inlinable public func intoRef_option_hang_catalog_Stats(_ value: consuming HangCatalogStats?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Stats>
-@inlinable public func intoMut_option_hang_catalog_Stats(_ value: consuming HangCatalogStats?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Stats>
+public func intoRef_option_hang_catalog_Stats(_ value: consuming HangCatalogStats?) throws(CheckError) -> Ref<RustValue_moq_option_hang_catalog_Stats>
+public func intoMut_option_hang_catalog_Stats(_ value: consuming HangCatalogStats?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_catalog_Stats>
 extension Ref where T == RustValue_moq_option_hang_catalog_Stats {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogStats?
 }
 public enum RustValue_moq_option_hang_catalog_Stereo {}
-@inlinable public func asRef_option_hang_catalog_Stereo(_ value: HangCatalogStereo?) -> Ref<RustValue_moq_option_hang_catalog_Stereo>
-@inlinable public func asMut_option_hang_catalog_Stereo(_ value: HangCatalogStereo?) -> RefMut<RustValue_moq_option_hang_catalog_Stereo>
+public func asRef_option_hang_catalog_Stereo(_ value: HangCatalogStereo?) -> Ref<RustValue_moq_option_hang_catalog_Stereo>
+public func asMut_option_hang_catalog_Stereo(_ value: HangCatalogStereo?) -> RefMut<RustValue_moq_option_hang_catalog_Stereo>
 extension Ref where T == RustValue_moq_option_hang_catalog_Stereo {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogStereo?
 }
 public enum RustValue_moq_option_hang_catalog_VideoCodec {}
-@inlinable public func asRef_option_hang_catalog_VideoCodec(_ value: HangCatalogVideoCodec?) -> Ref<RustValue_moq_option_hang_catalog_VideoCodec>
-@inlinable public func asMut_option_hang_catalog_VideoCodec(_ value: HangCatalogVideoCodec?) -> RefMut<RustValue_moq_option_hang_catalog_VideoCodec>
+public func asRef_option_hang_catalog_VideoCodec(_ value: HangCatalogVideoCodec?) -> Ref<RustValue_moq_option_hang_catalog_VideoCodec>
+public func asMut_option_hang_catalog_VideoCodec(_ value: HangCatalogVideoCodec?) -> RefMut<RustValue_moq_option_hang_catalog_VideoCodec>
 extension Ref where T == RustValue_moq_option_hang_catalog_VideoCodec {
 	@inlinable public func clone() throws(CheckError) -> HangCatalogVideoCodec?
 }
 public enum RustValue_moq_option_hang_echo_Arrival {}
-@inlinable public func intoRef_option_hang_echo_Arrival(_ value: consuming HangEchoArrival?) throws(CheckError) -> Ref<RustValue_moq_option_hang_echo_Arrival>
-@inlinable public func intoMut_option_hang_echo_Arrival(_ value: consuming HangEchoArrival?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_echo_Arrival>
+public func intoRef_option_hang_echo_Arrival(_ value: consuming HangEchoArrival?) throws(CheckError) -> Ref<RustValue_moq_option_hang_echo_Arrival>
+public func intoMut_option_hang_echo_Arrival(_ value: consuming HangEchoArrival?) throws(CheckError) -> RefMut<RustValue_moq_option_hang_echo_Arrival>
 extension Ref where T == RustValue_moq_option_hang_echo_Arrival {
 	@inlinable public func clone() throws(CheckError) -> HangEchoArrival?
 }
 public enum RustValue_moq_option_moq_tokio_quic_ServerId {}
-@inlinable public func intoRef_option_moq_tokio_quic_ServerId(_ value: consuming MoqTokioQuicServerId?) throws(CheckError) -> Ref<RustValue_moq_option_moq_tokio_quic_ServerId>
-@inlinable public func intoMut_option_moq_tokio_quic_ServerId(_ value: consuming MoqTokioQuicServerId?) throws(CheckError) -> RefMut<RustValue_moq_option_moq_tokio_quic_ServerId>
+public func intoRef_option_moq_tokio_quic_ServerId(_ value: consuming MoqTokioQuicServerId?) throws(CheckError) -> Ref<RustValue_moq_option_moq_tokio_quic_ServerId>
+public func intoMut_option_moq_tokio_quic_ServerId(_ value: consuming MoqTokioQuicServerId?) throws(CheckError) -> RefMut<RustValue_moq_option_moq_tokio_quic_ServerId>
 extension Ref where T == RustValue_moq_option_moq_tokio_quic_ServerId {
 	@inlinable public func clone() throws(CheckError) -> MoqTokioQuicServerId?
 }
 public enum RustValue_moq_option_mux_catalog_Timebase {}
-@inlinable public func intoRef_option_mux_catalog_Timebase(_ value: consuming MuxCatalogTimebase?) throws(CheckError) -> Ref<RustValue_moq_option_mux_catalog_Timebase>
-@inlinable public func intoMut_option_mux_catalog_Timebase(_ value: consuming MuxCatalogTimebase?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_catalog_Timebase>
+public func intoRef_option_mux_catalog_Timebase(_ value: consuming MuxCatalogTimebase?) throws(CheckError) -> Ref<RustValue_moq_option_mux_catalog_Timebase>
+public func intoMut_option_mux_catalog_Timebase(_ value: consuming MuxCatalogTimebase?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_catalog_Timebase>
 extension Ref where T == RustValue_moq_option_mux_catalog_Timebase {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebase?
 }
 public enum RustValue_moq_option_mux_catalog_Timebase_Ext {}
-@inlinable public func intoRef_option_mux_catalog_Timebase_Ext(_ value: consuming MuxCatalogTimebaseExt?) throws(CheckError) -> Ref<RustValue_moq_option_mux_catalog_Timebase_Ext>
-@inlinable public func intoMut_option_mux_catalog_Timebase_Ext(_ value: consuming MuxCatalogTimebaseExt?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_catalog_Timebase_Ext>
+public func intoRef_option_mux_catalog_Timebase_Ext(_ value: consuming MuxCatalogTimebaseExt?) throws(CheckError) -> Ref<RustValue_moq_option_mux_catalog_Timebase_Ext>
+public func intoMut_option_mux_catalog_Timebase_Ext(_ value: consuming MuxCatalogTimebaseExt?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_catalog_Timebase_Ext>
 extension Ref where T == RustValue_moq_option_mux_catalog_Timebase_Ext {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebaseExt?
 }
 public enum RustValue_moq_option_mux_catalog_Timebase_Extra {}
-@inlinable public func intoRef_option_mux_catalog_Timebase_Extra(_ value: consuming MuxCatalogTimebaseExtra?) throws(CheckError) -> Ref<RustValue_moq_option_mux_catalog_Timebase_Extra>
-@inlinable public func intoMut_option_mux_catalog_Timebase_Extra(_ value: consuming MuxCatalogTimebaseExtra?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_catalog_Timebase_Extra>
+public func intoRef_option_mux_catalog_Timebase_Extra(_ value: consuming MuxCatalogTimebaseExtra?) throws(CheckError) -> Ref<RustValue_moq_option_mux_catalog_Timebase_Extra>
+public func intoMut_option_mux_catalog_Timebase_Extra(_ value: consuming MuxCatalogTimebaseExtra?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_catalog_Timebase_Extra>
 extension Ref where T == RustValue_moq_option_mux_catalog_Timebase_Extra {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebaseExtra?
 }
 public enum RustValue_moq_option_mux_container_ts_PassthroughTrack {}
-@inlinable public func intoRef_option_mux_container_ts_PassthroughTrack(_ value: consuming MuxContainerTsPassthroughTrack?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_PassthroughTrack>
-@inlinable public func intoMut_option_mux_container_ts_PassthroughTrack(_ value: consuming MuxContainerTsPassthroughTrack?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_PassthroughTrack>
+public func intoRef_option_mux_container_ts_PassthroughTrack(_ value: consuming MuxContainerTsPassthroughTrack?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_PassthroughTrack>
+public func intoMut_option_mux_container_ts_PassthroughTrack(_ value: consuming MuxContainerTsPassthroughTrack?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_PassthroughTrack>
 extension Ref where T == RustValue_moq_option_mux_container_ts_PassthroughTrack {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerTsPassthroughTrack?
 }
 public enum RustValue_moq_option_mux_container_ts_PesPacket {}
-@inlinable public func intoRef_option_mux_container_ts_PesPacket(_ value: consuming MuxContainerTsPesPacket?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_PesPacket>
-@inlinable public func intoMut_option_mux_container_ts_PesPacket(_ value: consuming MuxContainerTsPesPacket?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_PesPacket>
+public func intoRef_option_mux_container_ts_PesPacket(_ value: consuming MuxContainerTsPesPacket?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_PesPacket>
+public func intoMut_option_mux_container_ts_PesPacket(_ value: consuming MuxContainerTsPesPacket?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_PesPacket>
 extension Ref where T == RustValue_moq_option_mux_container_ts_PesPacket {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerTsPesPacket?
 }
 public enum RustValue_moq_option_mux_container_ts_Program {}
-@inlinable public func intoRef_option_mux_container_ts_Program(_ value: consuming MuxContainerTsProgram?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_Program>
-@inlinable public func intoMut_option_mux_container_ts_Program(_ value: consuming MuxContainerTsProgram?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_Program>
+public func intoRef_option_mux_container_ts_Program(_ value: consuming MuxContainerTsProgram?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_Program>
+public func intoMut_option_mux_container_ts_Program(_ value: consuming MuxContainerTsProgram?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_Program>
 extension Ref where T == RustValue_moq_option_mux_container_ts_Program {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerTsProgram?
 }
 public enum RustValue_moq_option_mux_container_ts_Verbatim {}
-@inlinable public func intoRef_option_mux_container_ts_Verbatim(_ value: consuming MuxContainerTsVerbatim?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_Verbatim>
-@inlinable public func intoMut_option_mux_container_ts_Verbatim(_ value: consuming MuxContainerTsVerbatim?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_Verbatim>
+public func intoRef_option_mux_container_ts_Verbatim(_ value: consuming MuxContainerTsVerbatim?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_Verbatim>
+public func intoMut_option_mux_container_ts_Verbatim(_ value: consuming MuxContainerTsVerbatim?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_Verbatim>
 extension Ref where T == RustValue_moq_option_mux_container_ts_Verbatim {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerTsVerbatim?
 }
 public enum RustValue_moq_option_mux_container_ts_stats_Release {}
-@inlinable public func intoRef_option_mux_container_ts_stats_Release(_ value: consuming MuxContainerTsStatsRelease?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_stats_Release>
-@inlinable public func intoMut_option_mux_container_ts_stats_Release(_ value: consuming MuxContainerTsStatsRelease?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_stats_Release>
+public func intoRef_option_mux_container_ts_stats_Release(_ value: consuming MuxContainerTsStatsRelease?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_stats_Release>
+public func intoMut_option_mux_container_ts_stats_Release(_ value: consuming MuxContainerTsStatsRelease?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_stats_Release>
 extension Ref where T == RustValue_moq_option_mux_container_ts_stats_Release {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerTsStatsRelease?
 }
 public enum RustValue_moq_option_mux_container_ts_stats_Snapshot {}
-@inlinable public func intoRef_option_mux_container_ts_stats_Snapshot(_ value: consuming MuxContainerTsStatsSnapshot?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_stats_Snapshot>
-@inlinable public func intoMut_option_mux_container_ts_stats_Snapshot(_ value: consuming MuxContainerTsStatsSnapshot?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_stats_Snapshot>
+public func intoRef_option_mux_container_ts_stats_Snapshot(_ value: consuming MuxContainerTsStatsSnapshot?) throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_stats_Snapshot>
+public func intoMut_option_mux_container_ts_stats_Snapshot(_ value: consuming MuxContainerTsStatsSnapshot?) throws(CheckError) -> RefMut<RustValue_moq_option_mux_container_ts_stats_Snapshot>
 extension Ref where T == RustValue_moq_option_mux_container_ts_stats_Snapshot {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerTsStatsSnapshot?
 }
 public enum RustValue_moq_option_origin_Consumer {}
-@inlinable public func intoRef_option_origin_Consumer(_ value: consuming OriginConsumer?) throws(CheckError) -> Ref<RustValue_moq_option_origin_Consumer>
-@inlinable public func intoMut_option_origin_Consumer(_ value: consuming OriginConsumer?) throws(CheckError) -> RefMut<RustValue_moq_option_origin_Consumer>
+public func intoRef_option_origin_Consumer(_ value: consuming OriginConsumer?) throws(CheckError) -> Ref<RustValue_moq_option_origin_Consumer>
+public func intoMut_option_origin_Consumer(_ value: consuming OriginConsumer?) throws(CheckError) -> RefMut<RustValue_moq_option_origin_Consumer>
 extension Ref where T == RustValue_moq_option_origin_Consumer {
 	@inlinable public func clone() throws(CheckError) -> OriginConsumer?
 }
 public enum RustValue_moq_option_origin_Producer {}
-@inlinable public func intoRef_option_origin_Producer(_ value: consuming OriginProducer?) throws(CheckError) -> Ref<RustValue_moq_option_origin_Producer>
-@inlinable public func intoMut_option_origin_Producer(_ value: consuming OriginProducer?) throws(CheckError) -> RefMut<RustValue_moq_option_origin_Producer>
+public func intoRef_option_origin_Producer(_ value: consuming OriginProducer?) throws(CheckError) -> Ref<RustValue_moq_option_origin_Producer>
+public func intoMut_option_origin_Producer(_ value: consuming OriginProducer?) throws(CheckError) -> RefMut<RustValue_moq_option_origin_Producer>
 extension Ref where T == RustValue_moq_option_origin_Producer {
 	@inlinable public func clone() throws(CheckError) -> OriginProducer?
 }
 public enum RustValue_moq_option_path {}
-@inlinable public func asRef_option_path(_ value: PathBuf?) -> Ref<RustValue_moq_option_path>
-@inlinable public func asMut_option_path(_ value: PathBuf?) -> RefMut<RustValue_moq_option_path>
+public func asRef_option_path(_ value: PathBuf?) -> Ref<RustValue_moq_option_path>
+public func asMut_option_path(_ value: PathBuf?) -> RefMut<RustValue_moq_option_path>
 extension Ref where T == RustValue_moq_option_path {
 	@inlinable public func clone() throws(CheckError) -> PathBuf?
 }
 public enum RustValue_moq_option_path_Relative {}
-@inlinable public func intoRef_option_path_Relative(_ value: consuming PathRelative?) throws(CheckError) -> Ref<RustValue_moq_option_path_Relative>
-@inlinable public func intoMut_option_path_Relative(_ value: consuming PathRelative?) throws(CheckError) -> RefMut<RustValue_moq_option_path_Relative>
+public func intoRef_option_path_Relative(_ value: consuming PathRelative?) throws(CheckError) -> Ref<RustValue_moq_option_path_Relative>
+public func intoMut_option_path_Relative(_ value: consuming PathRelative?) throws(CheckError) -> RefMut<RustValue_moq_option_path_Relative>
 extension Ref where T == RustValue_moq_option_path_Relative {
 	@inlinable public func clone() throws(CheckError) -> PathRelative?
 }
 public enum RustValue_moq_option_rustls_pki_types_Der {}
-@inlinable public func intoRef_option_rustls_pki_types_Der(_ value: consuming RustlsPkiTypesDer?) throws(CheckError) -> Ref<RustValue_moq_option_rustls_pki_types_Der>
-@inlinable public func intoMut_option_rustls_pki_types_Der(_ value: consuming RustlsPkiTypesDer?) throws(CheckError) -> RefMut<RustValue_moq_option_rustls_pki_types_Der>
+public func intoRef_option_rustls_pki_types_Der(_ value: consuming RustlsPkiTypesDer?) throws(CheckError) -> Ref<RustValue_moq_option_rustls_pki_types_Der>
+public func intoMut_option_rustls_pki_types_Der(_ value: consuming RustlsPkiTypesDer?) throws(CheckError) -> RefMut<RustValue_moq_option_rustls_pki_types_Der>
 extension Ref where T == RustValue_moq_option_rustls_pki_types_Der {
 	@inlinable public func clone() throws(CheckError) -> RustlsPkiTypesDer?
 }
 public enum RustValue_moq_option_string {}
-@inlinable public func asRef_option_string(_ value: Swift.String?) -> Ref<RustValue_moq_option_string>
-@inlinable public func asMut_option_string(_ value: Swift.String?) -> RefMut<RustValue_moq_option_string>
+public func asRef_option_string(_ value: Swift.String?) -> Ref<RustValue_moq_option_string>
+public func asMut_option_string(_ value: Swift.String?) -> RefMut<RustValue_moq_option_string>
 extension Ref where T == RustValue_moq_option_string {
 	@inlinable public func clone() throws(CheckError) -> Swift.String?
 }
 public enum RustValue_moq_option_tokio_listen_Bind {}
-@inlinable public func asRef_option_tokio_listen_Bind(_ value: TokioListenBind?) -> Ref<RustValue_moq_option_tokio_listen_Bind>
-@inlinable public func asMut_option_tokio_listen_Bind(_ value: TokioListenBind?) -> RefMut<RustValue_moq_option_tokio_listen_Bind>
+public func asRef_option_tokio_listen_Bind(_ value: TokioListenBind?) -> Ref<RustValue_moq_option_tokio_listen_Bind>
+public func asMut_option_tokio_listen_Bind(_ value: TokioListenBind?) -> RefMut<RustValue_moq_option_tokio_listen_Bind>
 extension Ref where T == RustValue_moq_option_tokio_listen_Bind {
 	@inlinable public func clone() throws(CheckError) -> TokioListenBind?
 }
 public enum RustValue_moq_option_tokio_tls_Identity {}
-@inlinable public func intoRef_option_tokio_tls_Identity(_ value: consuming TokioTlsIdentity?) throws(CheckError) -> Ref<RustValue_moq_option_tokio_tls_Identity>
-@inlinable public func intoMut_option_tokio_tls_Identity(_ value: consuming TokioTlsIdentity?) throws(CheckError) -> RefMut<RustValue_moq_option_tokio_tls_Identity>
+public func intoRef_option_tokio_tls_Identity(_ value: consuming TokioTlsIdentity?) throws(CheckError) -> Ref<RustValue_moq_option_tokio_tls_Identity>
+public func intoMut_option_tokio_tls_Identity(_ value: consuming TokioTlsIdentity?) throws(CheckError) -> RefMut<RustValue_moq_option_tokio_tls_Identity>
 extension Ref where T == RustValue_moq_option_tokio_tls_Identity {
 	@inlinable public func clone() throws(CheckError) -> TokioTlsIdentity?
 }
 public enum RustValue_moq_option_tokio_tls_Serve {}
-@inlinable public func intoRef_option_tokio_tls_Serve(_ value: consuming TokioTlsServe?) throws(CheckError) -> Ref<RustValue_moq_option_tokio_tls_Serve>
-@inlinable public func intoMut_option_tokio_tls_Serve(_ value: consuming TokioTlsServe?) throws(CheckError) -> RefMut<RustValue_moq_option_tokio_tls_Serve>
+public func intoRef_option_tokio_tls_Serve(_ value: consuming TokioTlsServe?) throws(CheckError) -> Ref<RustValue_moq_option_tokio_tls_Serve>
+public func intoMut_option_tokio_tls_Serve(_ value: consuming TokioTlsServe?) throws(CheckError) -> RefMut<RustValue_moq_option_tokio_tls_Serve>
 extension Ref where T == RustValue_moq_option_tokio_tls_Serve {
 	@inlinable public func clone() throws(CheckError) -> TokioTlsServe?
 }
 extension SetupToken {
-	@inlinable public func asRef() -> Ref<SetupToken>
+	public func asRef() -> Ref<SetupToken>
 }
 extension SetupToken {
-	@inlinable public func asMut() -> RefMut<SetupToken>
+	public func asMut() -> RefMut<SetupToken>
 }
 extension Ref where T == SetupToken {
 	@inlinable public func clone() throws(CheckError) -> SetupToken
 }
 public enum RustValue_moq_slice_bytes {}
-@inlinable public func asRef_slice_bytes(_ value: [Bytes]) -> Ref<RustValue_moq_slice_bytes>
+public func asRef_slice_bytes(_ value: [Bytes]) -> Ref<RustValue_moq_slice_bytes>
 extension Ref where T == RustValue_moq_slice_bytes {
 	@inlinable public func clone() throws(CheckError) -> [Bytes]
 }
 public enum RustValue_moq_slice_moq_tokio_connect_Addr {}
-@inlinable public func intoRef_slice_moq_tokio_connect_Addr(_ value: consuming UniqueArray<MoqTokioConnectAddr>) throws(CheckError) -> Ref<RustValue_moq_slice_moq_tokio_connect_Addr>
+public func intoRef_slice_moq_tokio_connect_Addr(_ value: consuming UniqueArray<MoqTokioConnectAddr>) throws(CheckError) -> Ref<RustValue_moq_slice_moq_tokio_connect_Addr>
 extension Ref where T == RustValue_moq_slice_moq_tokio_connect_Addr {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<MoqTokioConnectAddr>
 }
 public enum RustValue_moq_slice_mux_container_Frame {}
-@inlinable public func asRef_slice_mux_container_Frame(_ value: [MuxContainerFrame]) -> Ref<RustValue_moq_slice_mux_container_Frame>
+public func asRef_slice_mux_container_Frame(_ value: [MuxContainerFrame]) -> Ref<RustValue_moq_slice_mux_container_Frame>
 extension Ref where T == RustValue_moq_slice_mux_container_Frame {
 	@inlinable public func clone() throws(CheckError) -> [MuxContainerFrame]
 }
 public enum RustValue_moq_slice_mux_container_mp4_Chapter {}
-@inlinable public func asRef_slice_mux_container_mp4_Chapter(_ value: [MuxContainerMp4Chapter]) -> Ref<RustValue_moq_slice_mux_container_mp4_Chapter>
+public func asRef_slice_mux_container_mp4_Chapter(_ value: [MuxContainerMp4Chapter]) -> Ref<RustValue_moq_slice_mux_container_mp4_Chapter>
 extension Ref where T == RustValue_moq_slice_mux_container_mp4_Chapter {
 	@inlinable public func clone() throws(CheckError) -> [MuxContainerMp4Chapter]
 }
 public enum RustValue_moq_slice_rustls_pki_types_CertificateDer {}
-@inlinable public func intoRef_slice_rustls_pki_types_CertificateDer(_ value: consuming UniqueArray<RustlsPkiTypesCertificateDer>) throws(CheckError) -> Ref<RustValue_moq_slice_rustls_pki_types_CertificateDer>
+public func intoRef_slice_rustls_pki_types_CertificateDer(_ value: consuming UniqueArray<RustlsPkiTypesCertificateDer>) throws(CheckError) -> Ref<RustValue_moq_slice_rustls_pki_types_CertificateDer>
 extension Ref where T == RustValue_moq_slice_rustls_pki_types_CertificateDer {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<RustlsPkiTypesCertificateDer>
 }
 public enum RustValue_moq_slice_socket_addr {}
-@inlinable public func asRef_slice_socket_addr(_ value: [SocketAddr]) -> Ref<RustValue_moq_slice_socket_addr>
+public func asRef_slice_socket_addr(_ value: [SocketAddr]) -> Ref<RustValue_moq_slice_socket_addr>
 extension Ref where T == RustValue_moq_slice_socket_addr {
 	@inlinable public func clone() throws(CheckError) -> [SocketAddr]
 }
@@ -611,15 +611,15 @@ extension Ref where T == StatsWithdrawals {
 	@inlinable public func clone() throws(CheckError) -> StatsWithdrawals
 }
 public enum RustValue_moq_string {}
-@inlinable public func asRef_string(_ value: Swift.String) -> Ref<RustValue_moq_string>
+public func asRef_string(_ value: Swift.String) -> Ref<RustValue_moq_string>
 extension Ref where T == RustValue_moq_string {
 	@inlinable public func clone() throws(CheckError) -> Swift.String
 }
 extension TokioListenBind {
-	@inlinable public func asRef() -> Ref<TokioListenBind>
+	public func asRef() -> Ref<TokioListenBind>
 }
 extension TokioListenBind {
-	@inlinable public func asMut() -> RefMut<TokioListenBind>
+	public func asMut() -> RefMut<TokioListenBind>
 }
 extension Ref where T == TokioListenBind {
 	@inlinable public func clone() throws(CheckError) -> TokioListenBind
@@ -652,72 +652,72 @@ extension Ref where T == TransportReceiveWindow {
 	@inlinable public func clone() throws(CheckError) -> TransportReceiveWindow
 }
 public enum RustValue_moq_vec_Version {}
-@inlinable public func intoRef_vec_Version(_ value: [Version]) throws(CheckError) -> Ref<RustValue_moq_vec_Version>
+public func intoRef_vec_Version(_ value: [Version]) throws(CheckError) -> Ref<RustValue_moq_vec_Version>
 extension Ref where T == RustValue_moq_vec_Version {
 	@inlinable public func clone() throws(CheckError) -> [Version]
 }
 public enum RustValue_moq_vec_auth_Token {}
-@inlinable public func intoRef_vec_auth_Token(_ value: consuming UniqueArray<AuthToken>) throws(CheckError) -> Ref<RustValue_moq_vec_auth_Token>
+public func intoRef_vec_auth_Token(_ value: consuming UniqueArray<AuthToken>) throws(CheckError) -> Ref<RustValue_moq_vec_auth_Token>
 extension Ref where T == RustValue_moq_vec_auth_Token {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<AuthToken>
 }
 public enum RustValue_moq_vec_bytes {}
-@inlinable public func asRef_vec_bytes(_ value: [Bytes]) -> Ref<RustValue_moq_vec_bytes>
+public func asRef_vec_bytes(_ value: [Bytes]) -> Ref<RustValue_moq_vec_bytes>
 extension Ref where T == RustValue_moq_vec_bytes {
 	@inlinable public func clone() throws(CheckError) -> [Bytes]
 }
 public enum RustValue_moq_vec_hang_health_Evidence {}
-@inlinable public func intoRef_vec_hang_health_Evidence(_ value: consuming UniqueArray<HangHealthEvidence>) throws(CheckError) -> Ref<RustValue_moq_vec_hang_health_Evidence>
+public func intoRef_vec_hang_health_Evidence(_ value: consuming UniqueArray<HangHealthEvidence>) throws(CheckError) -> Ref<RustValue_moq_vec_hang_health_Evidence>
 extension Ref where T == RustValue_moq_vec_hang_health_Evidence {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<HangHealthEvidence>
 }
 public enum RustValue_moq_vec_i32 {}
-@inlinable public func asRef_vec_i32(_ value: [Swift.Int32]) -> Ref<RustValue_moq_vec_i32>
+public func asRef_vec_i32(_ value: [Swift.Int32]) -> Ref<RustValue_moq_vec_i32>
 extension Ref where T == RustValue_moq_vec_i32 {
 	@inlinable public func clone() throws(CheckError) -> [Swift.Int32]
 }
 public enum RustValue_moq_vec_mux_container_ts_Descriptor {}
-@inlinable public func asRef_vec_mux_container_ts_Descriptor(_ value: [MuxContainerTsDescriptor]) -> Ref<RustValue_moq_vec_mux_container_ts_Descriptor>
+public func asRef_vec_mux_container_ts_Descriptor(_ value: [MuxContainerTsDescriptor]) -> Ref<RustValue_moq_vec_mux_container_ts_Descriptor>
 extension Ref where T == RustValue_moq_vec_mux_container_ts_Descriptor {
 	@inlinable public func clone() throws(CheckError) -> [MuxContainerTsDescriptor]
 }
 public enum RustValue_moq_vec_path {}
-@inlinable public func asRef_vec_path(_ value: [PathBuf]) -> Ref<RustValue_moq_vec_path>
+public func asRef_vec_path(_ value: [PathBuf]) -> Ref<RustValue_moq_vec_path>
 extension Ref where T == RustValue_moq_vec_path {
 	@inlinable public func clone() throws(CheckError) -> [PathBuf]
 }
 public enum RustValue_moq_vec_rustls_pki_types_TrustAnchor {}
-@inlinable public func intoRef_vec_rustls_pki_types_TrustAnchor(_ value: consuming UniqueArray<RustlsPkiTypesTrustAnchor>) throws(CheckError) -> Ref<RustValue_moq_vec_rustls_pki_types_TrustAnchor>
+public func intoRef_vec_rustls_pki_types_TrustAnchor(_ value: consuming UniqueArray<RustlsPkiTypesTrustAnchor>) throws(CheckError) -> Ref<RustValue_moq_vec_rustls_pki_types_TrustAnchor>
 extension Ref where T == RustValue_moq_vec_rustls_pki_types_TrustAnchor {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<RustlsPkiTypesTrustAnchor>
 }
 public enum RustValue_moq_vec_stats_SessionEntry {}
-@inlinable public func intoRef_vec_stats_SessionEntry(_ value: consuming UniqueArray<StatsSessionEntry>) throws(CheckError) -> Ref<RustValue_moq_vec_stats_SessionEntry>
+public func intoRef_vec_stats_SessionEntry(_ value: consuming UniqueArray<StatsSessionEntry>) throws(CheckError) -> Ref<RustValue_moq_vec_stats_SessionEntry>
 extension Ref where T == RustValue_moq_vec_stats_SessionEntry {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<StatsSessionEntry>
 }
 public enum RustValue_moq_vec_stats_TrafficEntry {}
-@inlinable public func intoRef_vec_stats_TrafficEntry(_ value: consuming UniqueArray<StatsTrafficEntry>) throws(CheckError) -> Ref<RustValue_moq_vec_stats_TrafficEntry>
+public func intoRef_vec_stats_TrafficEntry(_ value: consuming UniqueArray<StatsTrafficEntry>) throws(CheckError) -> Ref<RustValue_moq_vec_stats_TrafficEntry>
 extension Ref where T == RustValue_moq_vec_stats_TrafficEntry {
 	@inlinable public func clone() throws(CheckError) -> UniqueArray<StatsTrafficEntry>
 }
 public enum RustValue_moq_vec_string {}
-@inlinable public func asRef_vec_string(_ value: [Swift.String]) -> Ref<RustValue_moq_vec_string>
+public func asRef_vec_string(_ value: [Swift.String]) -> Ref<RustValue_moq_vec_string>
 extension Ref where T == RustValue_moq_vec_string {
 	@inlinable public func clone() throws(CheckError) -> [Swift.String]
 }
 public enum RustValue_moq_vec_track_Range {}
-@inlinable public func asRef_vec_track_Range(_ value: [TrackRange]) -> Ref<RustValue_moq_vec_track_Range>
+public func asRef_vec_track_Range(_ value: [TrackRange]) -> Ref<RustValue_moq_vec_track_Range>
 extension Ref where T == RustValue_moq_vec_track_Range {
 	@inlinable public func clone() throws(CheckError) -> [TrackRange]
 }
 public enum RustValue_moq_vec_u32 {}
-@inlinable public func asRef_vec_u32(_ value: [Swift.UInt32]) -> Ref<RustValue_moq_vec_u32>
+public func asRef_vec_u32(_ value: [Swift.UInt32]) -> Ref<RustValue_moq_vec_u32>
 extension Ref where T == RustValue_moq_vec_u32 {
 	@inlinable public func clone() throws(CheckError) -> [Swift.UInt32]
 }
 public enum RustValue_moq_vec_vec_u8 {}
-@inlinable public func asRef_vec_vec_u8(_ value: [Bytes]) -> Ref<RustValue_moq_vec_vec_u8>
+public func asRef_vec_vec_u8(_ value: [Bytes]) -> Ref<RustValue_moq_vec_vec_u8>
 extension Ref where T == RustValue_moq_vec_vec_u8 {
 	@inlinable public func clone() throws(CheckError) -> [Bytes]
 }
@@ -895,8 +895,8 @@ public struct SetupToken: Sendable, CustomDebugStringConvertible, Equatable {
 	public var kind: Swift.UInt64
 	public var value: Bytes
 	@inlinable public init(kind: Swift.UInt64, value: Bytes)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: SetupToken, b: SetupToken) -> Swift.Bool
+	public var debugDescription: Swift.String { get }
+	public static func == (a: SetupToken, b: SetupToken) -> Swift.Bool
 }
 public struct StatsContent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1155,8 +1155,8 @@ public struct DatagramDatagram: Sendable, CustomDebugStringConvertible, Equatabl
 	public var timestamp: Timestamp
 	public var payload: Bytes
 	@inlinable public init(timestamp: Timestamp, payload: Bytes)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: DatagramDatagram, b: DatagramDatagram) -> Swift.Bool
+	public var debugDescription: Swift.String { get }
+	public static func == (a: DatagramDatagram, b: DatagramDatagram) -> Swift.Bool
 	@inlinable public static func new(_ timestamp: Timestamp, _ payload: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> DatagramDatagram
 }
 public struct FrameInfo: Sendable, CustomDebugStringConvertible {
@@ -1170,7 +1170,7 @@ public struct FrameFrame: Sendable, CustomDebugStringConvertible {
 	public var payload: Bytes
 	public var created: ClockInstant
 	@inlinable public init(timestamp: Timestamp, payload: Bytes, created: ClockInstant)
-	@inlinable public var debugDescription: Swift.String { get }
+	public var debugDescription: Swift.String { get }
 	@inlinable public static func new(_ timestamp: Timestamp, _ payload: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> FrameFrame
 }
 public struct GroupInfo: Sendable, CustomDebugStringConvertible, Hashable, Comparable {
@@ -1375,9 +1375,9 @@ public struct HangContainerFrame: Sendable, CustomDebugStringConvertible {
 	public var timestamp: Timestamp
 	public var payload: Bytes
 	@inlinable public init(timestamp: Timestamp, payload: Bytes)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func encode(_ buf: inout Bytes) throws(CallError<HangError>)
-	@inlinable public static func decode(_ buf: Bytes) throws(HangError) -> HangContainerFrame
+	public var debugDescription: Swift.String { get }
+	public func encode(_ buf: inout Bytes) throws(CallError<HangError>)
+	public static func decode(_ buf: Bytes) throws(HangError) -> HangContainerFrame
 	@inlinable public func writeTo(_ group: inout some GroupProducerRefMut & ~Copyable) throws(CallError<HangError>)
 }
 public struct MuxContainerFrame: Sendable, CustomDebugStringConvertible {
@@ -1387,7 +1387,7 @@ public struct MuxContainerFrame: Sendable, CustomDebugStringConvertible {
 	public var payload: Bytes
 	public var keyframe: Swift.Bool
 	@inlinable public init(timestamp: Timestamp, decode: Timestamp?, duration: Timestamp?, payload: Bytes, keyframe: Swift.Bool)
-	@inlinable public var debugDescription: Swift.String { get }
+	public var debugDescription: Swift.String { get }
 }
 public struct MuxContainerTimestampRewind: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	public var timestamp: Timestamp
@@ -1438,8 +1438,8 @@ public struct MuxCodecFlacConfig: Sendable, CustomDebugStringConvertible, Equata
 	@inlinable public init(minBlockSize: Swift.UInt16, maxBlockSize: Swift.UInt16, minFrameSize: Swift.UInt32, maxFrameSize: Swift.UInt32, sampleRate: Swift.UInt32, channelCount: Swift.UInt32, bitsPerSample: Swift.UInt32, totalSamples: Swift.UInt64, md5: ArrayU8x16)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: MuxCodecFlacConfig, b: MuxCodecFlacConfig) -> Swift.Bool
-	@inlinable public static func parseStreamInfo(_ buf: inout Bytes) throws(MuxCodecFlacError) -> MuxCodecFlacConfig
-	@inlinable public static func parse(_ buf: inout Bytes) throws(MuxCodecFlacError) -> MuxCodecFlacConfig
+	public static func parseStreamInfo(_ buf: inout Bytes) throws(MuxCodecFlacError) -> MuxCodecFlacConfig
+	public static func parse(_ buf: inout Bytes) throws(MuxCodecFlacError) -> MuxCodecFlacConfig
 	@inlinable public func encodeStreamInfo() throws(CheckError) -> Bytes
 	@inlinable public func description() throws(CheckError) -> Bytes
 }
@@ -1476,7 +1476,7 @@ public struct MuxContainerFmp4Fragment: Sendable, CustomDebugStringConvertible {
 	public var independent: Swift.Bool
 	public var duration: RustDuration
 	@inlinable public init(data: Bytes, independent: Swift.Bool, duration: RustDuration)
-	@inlinable public var debugDescription: Swift.String { get }
+	public var debugDescription: Swift.String { get }
 }
 public struct MuxContainerLegacyWire: Sendable {
 	public var _0: MuxContainerKind
@@ -1490,8 +1490,8 @@ public struct MuxContainerMp4Chapter: Sendable, CustomDebugStringConvertible, Eq
 	public var time: Timestamp
 	public var title: Swift.String
 	@inlinable public init(time: Timestamp, title: Swift.String)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MuxContainerMp4Chapter, b: MuxContainerMp4Chapter) -> Swift.Bool
+	public var debugDescription: Swift.String { get }
+	public static func == (a: MuxContainerMp4Chapter, b: MuxContainerMp4Chapter) -> Swift.Bool
 }
 public struct MuxContainerRawWire: Sendable {
 	public var _0: MuxContainerKind
@@ -1501,8 +1501,8 @@ public struct MuxContainerTsDescriptor: Sendable, CustomDebugStringConvertible, 
 	public var tag: Swift.UInt8
 	public var data: Bytes
 	@inlinable public init(tag: Swift.UInt8, data: Bytes)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MuxContainerTsDescriptor, b: MuxContainerTsDescriptor) -> Swift.Bool
+	public var debugDescription: Swift.String { get }
+	public static func == (a: MuxContainerTsDescriptor, b: MuxContainerTsDescriptor) -> Swift.Bool
 }
 public struct RustlsClientTicketRequest: Sendable, CustomDebugStringConvertible, Equatable {
 	public var newSessionCount: Swift.UInt8
@@ -1514,7 +1514,7 @@ public struct RustlsClientTicketRequest: Sendable, CustomDebugStringConvertible,
 public struct RustlsCryptoHpkeHpkePublicKey: Sendable, CustomDebugStringConvertible {
 	public var _0: Bytes
 	@inlinable public init(_ _0: Bytes)
-	@inlinable public var debugDescription: Swift.String { get }
+	public var debugDescription: Swift.String { get }
 }
 public struct IoErrorKind: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable, Comparable {
 	@inlinable public var description: Swift.String { get }
@@ -1542,9 +1542,9 @@ public enum InvalidPrefix: Sendable, CustomStringConvertible, CustomDebugStringC
 	case emptySegment
 	case invalidSegment(Swift.String)
 	case tooManySegments
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: InvalidPrefix, b: InvalidPrefix) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: InvalidPrefix, b: InvalidPrefix) -> Swift.Bool
 }
 public enum SessionError: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case cancel
@@ -1758,9 +1758,9 @@ public enum TransportAddress: Sendable, CustomDebugStringConvertible, Equatable 
 public enum TransportLimitsError: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case unsupported
 	case refused(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: TransportLimitsError, b: TransportLimitsError) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: TransportLimitsError, b: TransportLimitsError) -> Swift.Bool
 }
 public enum TransportLiveness: Sendable, CustomDebugStringConvertible, Equatable {
 	case live
@@ -1886,10 +1886,10 @@ public enum HangCatalogAudioCodec: Sendable, CustomStringConvertible, CustomDebu
 	case ac3
 	case ec3
 	case unknown(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: HangCatalogAudioCodec, b: HangCatalogAudioCodec) -> Swift.Bool
-	@inlinable public func kind() throws(CheckError) -> HangCatalogAudioCodecKind
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: HangCatalogAudioCodec, b: HangCatalogAudioCodec) -> Swift.Bool
+	public func kind() throws(CheckError) -> HangCatalogAudioCodecKind
 }
 public enum HangCatalogAudioCodecKind: Sendable, CustomDebugStringConvertible, Hashable {
 	case aac
@@ -1907,35 +1907,35 @@ public enum HangCatalogAudioCodecKind: Sendable, CustomDebugStringConvertible, H
 public enum HangCatalogAudioLayout: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case ambisonic
 	case unknown(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: HangCatalogAudioLayout, b: HangCatalogAudioLayout) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: HangCatalogAudioLayout, b: HangCatalogAudioLayout) -> Swift.Bool
 }
 public enum HangCatalogMode: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case snapshot
 	case stream
 	case unknown(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: HangCatalogMode, b: HangCatalogMode) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: HangCatalogMode, b: HangCatalogMode) -> Swift.Bool
 }
 public enum HangCatalogTextFormat: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case vtt
 	case ttml
 	case utf8
 	case unknown(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: HangCatalogTextFormat, b: HangCatalogTextFormat) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: HangCatalogTextFormat, b: HangCatalogTextFormat) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogTextFormat
 }
 public enum HangCatalogTextRole: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case subtitle
 	case caption
 	case unknown(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: HangCatalogTextRole, b: HangCatalogTextRole) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: HangCatalogTextRole, b: HangCatalogTextRole) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogTextRole
 }
 public enum HangCatalogVideoCodec: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
@@ -1945,10 +1945,10 @@ public enum HangCatalogVideoCodec: Sendable, CustomStringConvertible, CustomDebu
 	case av1(HangCatalogAv1)
 	case vp8
 	case unknown(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: HangCatalogVideoCodec, b: HangCatalogVideoCodec) -> Swift.Bool
-	@inlinable public func kind() throws(CheckError) -> HangCatalogVideoCodecKind
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: HangCatalogVideoCodec, b: HangCatalogVideoCodec) -> Swift.Bool
+	public func kind() throws(CheckError) -> HangCatalogVideoCodecKind
 }
 public enum HangCatalogVideoCodecKind: Sendable, CustomDebugStringConvertible, Hashable {
 	case h264
@@ -1973,9 +1973,9 @@ public enum HangCatalogStereo: Sendable, CustomStringConvertible, CustomDebugStr
 	case leftRight
 	case topBottom
 	case unknown(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: HangCatalogStereo, b: HangCatalogStereo) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: HangCatalogStereo, b: HangCatalogStereo) -> Swift.Bool
 }
 public enum HangCatalogOrientation: Sendable, CustomDebugStringConvertible, Hashable {
 	case landscape
@@ -2010,9 +2010,9 @@ public enum MuxContainerReorderError: Sendable, CustomStringConvertible, CustomD
 	case presentation
 	case tie
 	case undrained
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MuxContainerReorderError, b: MuxContainerReorderError) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: MuxContainerReorderError, b: MuxContainerReorderError) -> Swift.Bool
 }
 public enum MuxImportAudioFormat: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
 	case aac
@@ -2077,18 +2077,18 @@ public enum MuxRateTarget: Sendable, CustomDebugStringConvertible, Equatable {
 public enum TokioListenBind: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	case addr(SocketAddr)
 	case host(Swift.String, Swift.UInt16)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: TokioListenBind, b: TokioListenBind) -> Swift.Bool
-	@inlinable public func resolve() throws(CallError<IoError>) -> SocketAddr
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: TokioListenBind, b: TokioListenBind) -> Swift.Bool
+	public func resolve() throws(CallError<IoError>) -> SocketAddr
 }
 public enum TransportMemoryError: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	case session(code: Swift.UInt32, reason: Swift.String)
 	case reset(Swift.UInt32)
 	case stopped(Swift.UInt32)
 	case closed
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
 }
 public enum MuxCatalogMsfError: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	case unresolvableNamespace(name: Swift.String, namespace: Swift.String)
@@ -2112,8 +2112,8 @@ public enum MuxCatalogMsfError: Sendable, CustomStringConvertible, CustomDebugSt
 	case malformedInitSegment(Swift.String)
 	case missingInitMoov(Swift.String)
 	case missingAudioSampleEntry(Swift.String)
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
 }
 public enum MuxCodecFlacError: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	case short
@@ -2184,11 +2184,11 @@ public enum MuxCodecVp9Error: Sendable, CustomStringConvertible, CustomDebugStri
 public enum MuxContainerFmp4Chunk: Sendable, CustomDebugStringConvertible {
 	case init_(Bytes)
 	case fragment(MuxContainerFmp4Fragment)
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func data() throws(CheckError) -> Ref<RustSliceU8>
-	@inlinable public func intoData() -> Bytes
-	@inlinable public func init_() -> Bytes?
-	@inlinable public func fragment() -> MuxContainerFmp4Fragment?
+	public var debugDescription: Swift.String { get }
+	public func data() throws(CheckError) -> Ref<RustSliceU8>
+	public func intoData() -> Bytes
+	public func init_() -> Bytes?
+	public func fragment() -> MuxContainerFmp4Fragment?
 }
 public enum MuxContainerTsFraming: Sendable, CustomDebugStringConvertible, Equatable {
 	case section
@@ -2265,9 +2265,9 @@ public enum MoqTokioConnectError: Sendable, CustomStringConvertible, CustomDebug
 	case emptyAddresses
 	case unsupportedScheme(Swift.String)
 	case missingHost
-	@inlinable public var description: Swift.String { get }
-	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: MoqTokioConnectError, b: MoqTokioConnectError) -> Swift.Bool
+	public var description: Swift.String { get }
+	public var debugDescription: Swift.String { get }
+	public static func == (a: MoqTokioConnectError, b: MoqTokioConnectError) -> Swift.Bool
 }
 public enum RustlsProtocolVersion: Sendable, CustomDebugStringConvertible, Equatable {
 	case ssLv2
@@ -2393,13 +2393,13 @@ extension WaiterRef where Self: ~Copyable {
 	@inlinable public func context() throws(CheckError) -> @Sendable () -> Void
 }
 extension WaiterRef where Self: ~Copyable {
-	@inlinable public func batch(_ poll: @Sendable () -> Swift.String) throws(CheckError) -> Swift.String
+	public func batch(_ poll: @Sendable () -> Swift.String) throws(CheckError) -> Swift.String
 }
 public struct Waiter: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> Waiter
 	@inlinable public static func new(_ waker: @escaping @Sendable () -> Void) -> Waiter
 	@inlinable public static func noop() -> Waiter
-	@inlinable nonisolated(nonsending) public static func pollFuture(_ future: @escaping @Sendable () async -> Void) async throws
+	nonisolated(nonsending) public static func pollFuture(_ future: @escaping @Sendable () async -> Void) async throws
 }
 public protocol WaiterListRef: ~Copyable {
 	func _withWaiterList<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_WaiterList_ref) throws -> R) throws -> R
@@ -2781,10 +2781,10 @@ extension ServerRef where Self: ~Copyable {
 	@inlinable public func deadline(_ arrived: ClockInstant) throws(CheckError) -> ClockInstant?
 }
 extension ServerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func acceptSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> Tuple2<Session, Driver>
+	nonisolated(nonsending) public func acceptSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> Tuple2<Session, Driver>
 }
 extension ServerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func handshakeSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> ServerHandshake
+	nonisolated(nonsending) public func handshakeSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> ServerHandshake
 }
 public struct Server: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> Server
@@ -2831,7 +2831,7 @@ extension SessionRef where Self: ~Copyable {
 	@inlinable public func version() throws(CheckError) -> Version
 }
 extension SessionRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func peerImplementation() async throws -> Swift.String?
+	nonisolated(nonsending) public func peerImplementation() async throws -> Swift.String?
 }
 extension SessionRef where Self: ~Copyable {
 	@inlinable public func sendBandwidth() throws(CheckError) -> BandwidthConsumer?
@@ -2849,25 +2849,25 @@ extension SessionRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> SessionStats
 }
 extension SessionRef where Self: ~Copyable {
-	@inlinable public func abort(_ err: Error) throws(CheckError)
+	public func abort(_ err: Error) throws(CheckError)
 }
 extension SessionRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws -> Error
+	nonisolated(nonsending) public func closed() async throws -> Error
 }
 extension SessionRef where Self: ~Copyable {
-	@inlinable public func goaway(_ goaway: consuming GoawayGoaway) throws(CallError<Error>)
+	public func goaway(_ goaway: consuming GoawayGoaway) throws(CallError<Error>)
 }
 extension SessionRef where Self: ~Copyable {
 	@inlinable public func draining() throws(CheckError) -> GoawayConsumer
 }
 extension SessionRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func idle() async throws
+	nonisolated(nonsending) public func idle() async throws
 }
 extension SessionRef where Self: ~Copyable {
 	@inlinable public func liveness() throws(CheckError) -> TransportLiveness?
 }
 extension SessionRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func livenessChanged(_ last: TransportLiveness) async throws -> TransportLiveness?
+	nonisolated(nonsending) public func livenessChanged(_ last: TransportLiveness) async throws -> TransportLiveness?
 }
 extension SessionRef where Self: ~Copyable {
 	@inlinable public func auth() throws(CheckError) -> AuthHandle
@@ -2876,7 +2876,7 @@ public struct Session: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> Session
 	@inlinable public static func == (a: borrowing Session, b: borrowing Session) -> Swift.Bool
-	@inlinable nonisolated(nonsending) public consuming func close() async throws
+	nonisolated(nonsending) public consuming func close() async throws
 }
 #if compiler(>=6.4)
 extension Session: Equatable {}
@@ -2907,7 +2907,7 @@ extension ClientRef where Self: ~Copyable {
 	@inlinable public func url() throws(CheckError) -> Ref<Url>?
 }
 extension ClientRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func connectSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> Tuple2<Session, Driver>
+	nonisolated(nonsending) public func connectSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> Tuple2<Session, Driver>
 }
 public struct Client: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> Client
@@ -2922,7 +2922,7 @@ public struct Client: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withViewers(_ viewers: consuming BandwidthViewers) throws(CheckError) -> Client
 	@inlinable public consuming func withVersions(_ versions: consuming Versions) throws(CheckError) -> Client
 	@inlinable public consuming func withUrl(_ url: consuming Url) throws(CheckError) -> Client
-	@inlinable public consuming func withToken(_ token: SetupToken) throws(CheckError) -> Client
+	public consuming func withToken(_ token: SetupToken) throws(CheckError) -> Client
 	@inlinable public consuming func withAuth(_ auth: consuming AuthHandle) throws(CheckError) -> Client
 	@inlinable public consuming func withImplementation(_ implementation: Swift.String) throws(CheckError) -> Client
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws(CheckError) -> Client
@@ -2969,8 +2969,8 @@ public final class Error: @unchecked Sendable, CustomStringConvertible, CustomDe
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> Error
-	@inlinable public static func fromTransportError(_ err: Error) throws(CheckError) -> Error
-	@inlinable public static func fromTransportMemoryError(_ err: TransportMemoryError) -> Error
+	public static func fromTransportError(_ err: Error) throws(CheckError) -> Error
+	public static func fromTransportMemoryError(_ err: TransportMemoryError) -> Error
 }
 public final class Version: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
 	@inlinable public var description: Swift.String { get }
@@ -3101,7 +3101,7 @@ extension ClockDeadlineRef where Self: ~Copyable {
 	@inlinable public func deadline() throws(CheckError) -> ClockInstant?
 }
 extension ClockDeadlineRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func poll() async throws
+	nonisolated(nonsending) public mutating func poll() async throws
 }
 public struct ClockDeadline: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3267,7 +3267,7 @@ extension RefMut: ClockIntervalRef, ClockIntervalRefMut where T == ClockInterval
 extension ClockIntervalRef where Self: ~Copyable {}
 extension ClockIntervalRefMut where Self: ~Copyable {}
 extension ClockIntervalRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func tick() async throws -> ClockInstant
+	nonisolated(nonsending) public mutating func tick() async throws -> ClockInstant
 }
 extension ClockIntervalRefMut where Self: ~Copyable {
 	@inlinable public mutating func setMissedTickBehavior(_ missed: ClockMissedTickBehavior) throws(CheckError)
@@ -3310,7 +3310,7 @@ extension Ref where T == CoopBudget {
 	@inlinable public func clone() throws(CheckError) -> CoopBudget
 }
 extension CoopBudgetRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func pollYield() async throws
+	nonisolated(nonsending) public mutating func pollYield() async throws
 }
 public struct CoopBudget: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3394,7 +3394,7 @@ extension HangCatalogRef where Self: ~Copyable {
 	@inlinable public func includeGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_Include>
 }
 extension HangCatalogRefMut where Self: ~Copyable {
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
+	public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
 }
 extension HangCatalogRef where Self: ~Copyable {
 	@inlinable public func skippedGet() throws(CheckError) -> Ref<HangCatalogSkipped>
@@ -3403,19 +3403,19 @@ extension HangCatalogRefMut where Self: ~Copyable {
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws(CheckError)
 }
 extension HangCatalogRef where Self: ~Copyable {
-	@inlinable public func checkRenditions() throws(CallError<HangError>)
+	public func checkRenditions() throws(CallError<HangError>)
 }
 extension HangCatalogRef where Self: ~Copyable {
 	@inlinable public func withoutExt() throws(CheckError) -> HangCatalog
 }
 extension HangCatalogRef where Self: ~Copyable {
-	@inlinable public func toJson() throws(CallError<HangError>) -> Swift.String
+	public func toJson() throws(CallError<HangError>) -> Swift.String
 }
 extension HangCatalogRef where Self: ~Copyable {
-	@inlinable public func toVec() throws(CallError<HangError>) -> Bytes
+	public func toVec() throws(CallError<HangError>) -> Bytes
 }
 extension HangCatalogRef where Self: ~Copyable {
-	@inlinable public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
+	public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
 }
 public struct HangCatalog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3508,7 +3508,7 @@ extension HangCatalog_ExtraRef where Self: ~Copyable {
 	@inlinable public func includeGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_Include>
 }
 extension HangCatalog_ExtraRefMut where Self: ~Copyable {
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
+	public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
 }
 extension HangCatalog_ExtraRef where Self: ~Copyable {
 	@inlinable public func extGet() throws(CheckError) -> Ref<HangCatalog_Extra_>
@@ -3523,19 +3523,19 @@ extension HangCatalog_ExtraRefMut where Self: ~Copyable {
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws(CheckError)
 }
 extension HangCatalog_ExtraRef where Self: ~Copyable {
-	@inlinable public func checkRenditions() throws(CallError<HangError>)
+	public func checkRenditions() throws(CallError<HangError>)
 }
 extension HangCatalog_ExtraRef where Self: ~Copyable {
 	@inlinable public func withoutExt() throws(CheckError) -> HangCatalog
 }
 extension HangCatalog_ExtraRef where Self: ~Copyable {
-	@inlinable public func toJson() throws(CallError<HangError>) -> Swift.String
+	public func toJson() throws(CallError<HangError>) -> Swift.String
 }
 extension HangCatalog_ExtraRef where Self: ~Copyable {
-	@inlinable public func toVec() throws(CallError<HangError>) -> Bytes
+	public func toVec() throws(CallError<HangError>) -> Bytes
 }
 extension HangCatalog_ExtraRef where Self: ~Copyable {
-	@inlinable public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
+	public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
 }
 public struct HangCatalog_Extra: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3625,7 +3625,7 @@ extension HangCatalogExtRef where Self: ~Copyable {
 	@inlinable public func includeGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_Include>
 }
 extension HangCatalogExtRefMut where Self: ~Copyable {
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
+	public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
 }
 extension HangCatalogExtRef where Self: ~Copyable {
 	@inlinable public func extGet() throws(CheckError) -> Ref<MuxContainerTsExt>
@@ -3640,19 +3640,19 @@ extension HangCatalogExtRefMut where Self: ~Copyable {
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws(CheckError)
 }
 extension HangCatalogExtRef where Self: ~Copyable {
-	@inlinable public func checkRenditions() throws(CallError<HangError>)
+	public func checkRenditions() throws(CallError<HangError>)
 }
 extension HangCatalogExtRef where Self: ~Copyable {
 	@inlinable public func withoutExt() throws(CheckError) -> HangCatalog
 }
 extension HangCatalogExtRef where Self: ~Copyable {
-	@inlinable public func toJson() throws(CallError<HangError>) -> Swift.String
+	public func toJson() throws(CallError<HangError>) -> Swift.String
 }
 extension HangCatalogExtRef where Self: ~Copyable {
-	@inlinable public func toVec() throws(CallError<HangError>) -> Bytes
+	public func toVec() throws(CallError<HangError>) -> Bytes
 }
 extension HangCatalogExtRef where Self: ~Copyable {
-	@inlinable public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
+	public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
 }
 public struct HangCatalogExt: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3727,7 +3727,7 @@ extension MuxClockRef where Self: ~Copyable {
 	@inlinable public func now() throws(CheckError) -> Timestamp
 }
 extension MuxClockRef where Self: ~Copyable {
-	@inlinable public func capture(_ at: ClockInstant) throws(CallError<MuxError>) -> Timestamp
+	public func capture(_ at: ClockInstant) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxClockRef where Self: ~Copyable {
 	@inlinable public func timescale() throws(CheckError) -> Timescale
@@ -3736,7 +3736,7 @@ extension MuxClockRef where Self: ~Copyable {
 	@inlinable public func wall() throws(CheckError) -> HangCatalogClock?
 }
 extension MuxClockRef where Self: ~Copyable {
-	@inlinable public func wallClock(_ pts: Timestamp) throws(CallError<MuxError>) -> ClockWall
+	public func wallClock(_ pts: Timestamp) throws(CallError<MuxError>) -> ClockWall
 }
 public struct MuxClock: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3828,8 +3828,8 @@ extension MuxLingerUnitRef where Self: ~Copyable {}
 extension MuxLingerUnitRefMut where Self: ~Copyable {}
 public struct MuxLingerUnit: ~Copyable, @unchecked Sendable {
 	@inlinable public static var DEFAULT: RustDuration { get }
-	@inlinable public static func new(_ broadcasts: consuming UniqueArray<BroadcastProducer>, _ duration: RustDuration) throws(CheckError) -> MuxLingerUnit
-	@inlinable nonisolated(nonsending) public consuming func wait() async throws
+	public static func new(_ broadcasts: consuming UniqueArray<BroadcastProducer>, _ duration: RustDuration) throws(CheckError) -> MuxLingerUnit
+	nonisolated(nonsending) public consuming func wait() async throws
 }
 public protocol MuxPacerRef: ~Copyable {
 	func _withMuxPacer<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_Pacer_ref) throws -> R) throws -> R
@@ -3887,7 +3887,7 @@ extension RefMut: MuxBindingRef, MuxBindingRefMut where T == MuxBinding {
 extension MuxBindingRef where Self: ~Copyable {}
 extension MuxBindingRefMut where Self: ~Copyable {}
 extension MuxBindingRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func broadcast() async throws -> BroadcastConsumer
+	nonisolated(nonsending) public func broadcast() async throws -> BroadcastConsumer
 }
 public struct MuxBinding: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastConsumer) throws(CheckError) -> MuxBinding
@@ -3921,13 +3921,13 @@ extension MuxSourceRef where Self: ~Copyable {
 	@inlinable public func broadcast() throws(CheckError) -> BroadcastConsumer
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func catalogExtra(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExtra
+	nonisolated(nonsending) public func catalogExtra(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExtra
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func catalogExt(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExt
+	nonisolated(nonsending) public func catalogExt(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExt
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func catalogUnit(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumer
+	nonisolated(nonsending) public func catalogUnit(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumer
 }
 extension MuxSourceRef where Self: ~Copyable {
 	@inlinable public func resolveReference() throws(CheckError) -> Path?
@@ -3936,28 +3936,28 @@ extension MuxSourceRef where Self: ~Copyable {
 	@inlinable public func resolveReference(rel: borrowing PathRelative) throws(CheckError) -> Path?
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func resolve() async throws -> BroadcastConsumer
+	nonisolated(nonsending) public func resolve() async throws -> BroadcastConsumer
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func resolve(rel: borrowing PathRelative) async throws -> BroadcastConsumer
+	nonisolated(nonsending) public func resolve(rel: borrowing PathRelative) async throws -> BroadcastConsumer
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable public func bind() throws(CallError<MuxError>) -> MuxBinding
+	public func bind() throws(CallError<MuxError>) -> MuxBinding
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable public func bind(rel: borrowing PathRelative) throws(CallError<MuxError>) -> MuxBinding
+	public func bind(rel: borrowing PathRelative) throws(CallError<MuxError>) -> MuxBinding
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func subscribeTrack(_ name: borrowing Ref<RustStr>) async throws -> TrackSubscriber
+	nonisolated(nonsending) public func subscribeTrack(_ name: borrowing Ref<RustStr>) async throws -> TrackSubscriber
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func subscribeTrack(rel: borrowing PathRelative, _ name: borrowing Ref<RustStr>) async throws -> TrackSubscriber
+	nonisolated(nonsending) public func subscribeTrack(rel: borrowing PathRelative, _ name: borrowing Ref<RustStr>) async throws -> TrackSubscriber
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable public func follow() throws(CallError<MuxError>) -> MuxFollowIdentities
+	public func follow() throws(CallError<MuxError>) -> MuxFollowIdentities
 }
 extension MuxSourceRef where Self: ~Copyable {
-	@inlinable public func follow(rel: borrowing PathRelative) throws(CallError<MuxError>) -> MuxFollowIdentities
+	public func follow(rel: borrowing PathRelative) throws(CallError<MuxError>) -> MuxFollowIdentities
 }
 public struct MuxSource: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxSource
@@ -4104,7 +4104,7 @@ extension TokioClientRef where Self: ~Copyable {
 }
 public struct TokioClient: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> TokioClient
-	@inlinable public static func new(_ config: consuming TokioClientConfig) throws(CallError<TokioError>) -> TokioClient
+	public static func new(_ config: consuming TokioClientConfig) throws(CallError<TokioError>) -> TokioClient
 	@inlinable public consuming func withPublisherProducer(_ publish: borrowing some OriginProducerRef & ~Copyable) throws(CheckError) -> TokioClient
 	@inlinable public consuming func withPublisherConsumer(_ publish: borrowing some OriginConsumerRef & ~Copyable) throws(CheckError) -> TokioClient
 	@inlinable public consuming func withSubscriber(_ subscribe: consuming OriginProducer) throws(CheckError) -> TokioClient
@@ -4112,12 +4112,12 @@ public struct TokioClient: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withStats(_ stats: consuming StatsSession) throws(CheckError) -> TokioClient
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws(CheckError) -> TokioClient
 	@inlinable public consuming func withPeerNode(_ node: NonZero<Swift.UInt64>) throws(CheckError) -> TokioClient
-	@inlinable public consuming func withToken(_ token: SetupToken) throws(CheckError) -> TokioClient
-	@inlinable public consuming func withTokens(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError) -> TokioClient
+	public consuming func withToken(_ token: SetupToken) throws(CheckError) -> TokioClient
+	public consuming func withTokens(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError) -> TokioClient
 	@inlinable public consuming func withDials(_ dials: consuming ReconnectDialsError) throws(CheckError) -> TokioClient
 	@inlinable public consuming func withReconnect(_ reconnect: Swift.Bool) throws(CheckError) -> TokioClient
 	@inlinable public consuming func withRestart(_ restart: TokioRestart) throws(CheckError) -> TokioClient
-	@inlinable nonisolated(nonsending) public consuming func close() async throws
+	nonisolated(nonsending) public consuming func close() async throws
 	@inlinable public consuming func publish(_ origin: consuming OriginConsumer) throws(CheckError) -> TokioConnecting?
 	@inlinable public consuming func consume(_ origin: consuming OriginProducer) throws(CheckError) -> TokioConnecting?
 }
@@ -4144,13 +4144,13 @@ extension Ref where T == TokioConnecting {
 	@inlinable public func clone() throws(CheckError) -> TokioConnecting
 }
 extension TokioConnectingRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func pollEstablished() async throws -> TokioConnection
+	nonisolated(nonsending) public func pollEstablished() async throws -> TokioConnection
 }
 extension TokioConnectingRef where Self: ~Copyable {
-	@inlinable public func abort(_ err: Error) throws(CheckError)
+	public func abort(_ err: Error) throws(CheckError)
 }
 extension TokioConnectingRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func close() async throws
+	nonisolated(nonsending) public func close() async throws
 }
 extension TokioConnectingRef where Self: ~Copyable {
 	@inlinable public func monitor() throws(CheckError) -> TokioConnectionMonitor
@@ -4202,7 +4202,7 @@ extension Ref where T == TokioConnection {
 	@inlinable public func clone() throws(CheckError) -> TokioConnection
 }
 extension TokioConnectionRef where Self: ~Copyable {
-	@inlinable public func abort(_ err: Error) throws(CheckError)
+	public func abort(_ err: Error) throws(CheckError)
 }
 extension TokioConnectionRef where Self: ~Copyable {
 	@inlinable public func hold() throws(CheckError) -> MoqTokioHold
@@ -4235,7 +4235,7 @@ extension TokioConnectionRef where Self: ~Copyable {
 	@inlinable public func viewers() throws(CheckError) -> BandwidthViewers
 }
 extension TokioConnectionRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension TokioConnectionRef where Self: ~Copyable {
 	@inlinable public func auth() throws(CheckError) -> AuthHandle
@@ -4249,8 +4249,8 @@ extension TokioConnectionRef where Self: ~Copyable {
 public struct TokioConnection: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> TokioConnection
-	@inlinable nonisolated(nonsending) public consuming func close() async throws
-	@inlinable nonisolated(nonsending) public consuming func drain(_ timeout: RustDuration) async throws
+	nonisolated(nonsending) public consuming func close() async throws
+	nonisolated(nonsending) public consuming func drain(_ timeout: RustDuration) async throws
 }
 public protocol TokioErrorRef: ~Copyable {
 	func _withTokioError<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_Error_ref) throws -> R) throws -> R
@@ -4329,7 +4329,7 @@ extension TokioLogRef where Self: ~Copyable {
 	@inlinable public func level() throws(CheckError) -> Level?
 }
 extension TokioLogRef where Self: ~Copyable {
-	@inlinable public func init_() throws(CallError<TokioError>)
+	public func init_() throws(CallError<TokioError>)
 }
 public struct TokioLog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -4372,10 +4372,10 @@ extension TokioServerRef where Self: ~Copyable {
 	@inlinable public func websocketLocalAddr() throws(CheckError) -> SocketAddr?
 }
 public struct TokioServer: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ config: consuming TokioServerConfig) throws(CallError<TokioError>) -> TokioServer
-	@inlinable nonisolated(nonsending) public consuming func servePublish(_ origin: consuming OriginConsumer) async throws
-	@inlinable nonisolated(nonsending) public consuming func bind() async throws -> TokioServerListener
-	@inlinable nonisolated(nonsending) public consuming func listen() async throws -> TokioServerListener
+	public static func new(_ config: consuming TokioServerConfig) throws(CallError<TokioError>) -> TokioServer
+	nonisolated(nonsending) public consuming func servePublish(_ origin: consuming OriginConsumer) async throws
+	nonisolated(nonsending) public consuming func bind() async throws -> TokioServerListener
+	nonisolated(nonsending) public consuming func listen() async throws -> TokioServerListener
 }
 public protocol AuthWatchRef: ~Copyable {
 	func _withAuthWatch<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_auth_Watch_ref) throws -> R) throws -> R
@@ -4400,7 +4400,7 @@ extension AuthWatchRef where Self: ~Copyable {
 	@inlinable public func peek() throws(CheckError) -> AuthGrant?
 }
 extension AuthWatchRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func changed() async throws -> AuthGrant?
+	nonisolated(nonsending) public mutating func changed() async throws -> AuthGrant?
 }
 public struct AuthWatch: ~Copyable, @unchecked Sendable {}
 public protocol AuthRequestsRef: ~Copyable {
@@ -4423,7 +4423,7 @@ extension RefMut: AuthRequestsRef, AuthRequestsRefMut where T == AuthRequests {
 extension AuthRequestsRef where Self: ~Copyable {}
 extension AuthRequestsRefMut where Self: ~Copyable {}
 extension AuthRequestsRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> AuthRequest?
+	nonisolated(nonsending) public mutating func next() async throws -> AuthRequest?
 }
 public struct AuthRequests: ~Copyable, @unchecked Sendable {}
 public protocol AuthRequestRef: ~Copyable {
@@ -4449,7 +4449,7 @@ extension AuthRequestRef where Self: ~Copyable {
 	@inlinable public func token() throws(CheckError) -> Ref<RustSliceU8>
 }
 extension AuthRequestRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws -> Error
+	nonisolated(nonsending) public func closed() async throws -> Error
 }
 public struct AuthRequest: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func accept(_ grant: consuming AuthGrant) throws(CheckError) -> AuthIssued
@@ -4478,7 +4478,7 @@ extension AuthIssuedRef where Self: ~Copyable {
 	@inlinable public func update(_ grant: consuming AuthGrant) throws(CheckError)
 }
 extension AuthIssuedRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws -> Error
+	nonisolated(nonsending) public func closed() async throws -> Error
 }
 public struct AuthIssued: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func revoke(_ code: SessionError, _ reason: Swift.String) throws(CheckError)
@@ -4562,13 +4562,13 @@ extension AuthHandleRef where Self: ~Copyable {
 	@inlinable public func grant() throws(CheckError) -> AuthWatch
 }
 extension AuthHandleRef where Self: ~Copyable {
-	@inlinable public func add(_ token: Bytes) throws(CallError<Error>) -> AuthCredential
+	public func add(_ token: Bytes) throws(CallError<Error>) -> AuthCredential
 }
 extension AuthHandleRef where Self: ~Copyable {
 	@inlinable public func authorize(_ grant: borrowing some AuthGrantRef & ~Copyable) throws(CheckError)
 }
 extension AuthHandleRef where Self: ~Copyable {
-	@inlinable public func abort(_ err: Error) throws(CheckError)
+	public func abort(_ err: Error) throws(CheckError)
 }
 public struct AuthHandle: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> AuthHandle
@@ -4604,10 +4604,10 @@ extension AuthCredentialRef where Self: ~Copyable {
 	@inlinable public func grant() throws(CheckError) -> AuthWatch
 }
 extension AuthCredentialRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws -> Error
+	nonisolated(nonsending) public func closed() async throws -> Error
 }
 extension AuthCredentialRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func answered() async throws
+	nonisolated(nonsending) public func answered() async throws
 }
 public struct AuthCredential: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -4679,14 +4679,14 @@ extension AuthTokensRef where Self: ~Copyable {
 	@inlinable public func handle_() throws(CheckError) -> AuthHandle
 }
 extension AuthTokensRef where Self: ~Copyable {
-	@inlinable public func set(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError)
+	public func set(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError)
 }
 extension AuthTokensRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func answered() async throws
+	nonisolated(nonsending) public func answered() async throws
 }
 public struct AuthTokens: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> AuthTokens
-	@inlinable public static func new(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError) -> AuthTokens
+	public static func new(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError) -> AuthTokens
 }
 public protocol GoawayGoawayRef: ~Copyable {
 	func _withGoawayGoaway<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_goaway_Goaway_ref) throws -> R) throws -> R
@@ -4754,7 +4754,7 @@ extension Ref where T == GoawayConsumer {
 	@inlinable public func clone() throws(CheckError) -> GoawayConsumer
 }
 extension GoawayConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func poll() async throws -> GoawayGoaway
+	nonisolated(nonsending) public func poll() async throws -> GoawayGoaway
 }
 public struct GoawayConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> GoawayConsumer
@@ -4883,7 +4883,7 @@ extension ReconnectDialErrorRef where Self: ~Copyable {
 }
 public struct ReconnectDialError: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public consuming func present(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError)
+	public consuming func present(_ tokens: consuming UniqueArray<AuthToken>) throws(CheckError)
 	@inlinable public consuming func fail(_ err: TokioError) throws(CheckError)
 }
 public protocol ReconnectDialsErrorRef: ~Copyable {
@@ -4909,7 +4909,7 @@ extension Ref where T == ReconnectDialsError {
 	@inlinable public func clone() throws(CheckError) -> ReconnectDialsError
 }
 extension ReconnectDialsErrorRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func next() async throws -> ReconnectDialError?
+	nonisolated(nonsending) public func next() async throws -> ReconnectDialError?
 }
 public struct ReconnectDialsError: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> ReconnectDialsError
@@ -4957,7 +4957,7 @@ extension ServerHandshakeRef where Self: ~Copyable {
 	@inlinable public func token() throws(CheckError) -> Ref<SetupToken>?
 }
 extension ServerHandshakeRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func expired() async throws
+	nonisolated(nonsending) public mutating func expired() async throws
 }
 public struct ServerHandshake: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withPublisherProducer(_ publish: borrowing some OriginProducerRef & ~Copyable) throws(CheckError) -> ServerHandshake
@@ -4968,7 +4968,7 @@ public struct ServerHandshake: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withLimits(_ limits: SessionLimits) throws(CheckError) -> ServerHandshake
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws(CheckError) -> ServerHandshake
 	@inlinable public consuming func withReceiveWindow(_ window: NonZero<Swift.UInt64>) throws(CheckError) -> ServerHandshake
-	@inlinable nonisolated(nonsending) public consuming func ok() async throws -> Tuple2<Session, Driver>
+	nonisolated(nonsending) public consuming func ok() async throws -> Tuple2<Session, Driver>
 	@inlinable public consuming func close(_ err: Error) throws(CheckError)
 }
 public final class SessionStats: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
@@ -5134,13 +5134,13 @@ extension StatsReportRef where Self: ~Copyable {
 	@inlinable public func trafficGet() throws(CheckError) -> Ref<RustValue_moq_vec_stats_TrafficEntry>
 }
 extension StatsReportRefMut where Self: ~Copyable {
-	@inlinable public mutating func trafficSet(_ value: consuming UniqueArray<StatsTrafficEntry>) throws(CheckError)
+	public mutating func trafficSet(_ value: consuming UniqueArray<StatsTrafficEntry>) throws(CheckError)
 }
 extension StatsReportRef where Self: ~Copyable {
 	@inlinable public func sessionsGet() throws(CheckError) -> Ref<RustValue_moq_vec_stats_SessionEntry>
 }
 extension StatsReportRefMut where Self: ~Copyable {
-	@inlinable public mutating func sessionsSet(_ value: consuming UniqueArray<StatsSessionEntry>) throws(CheckError)
+	public mutating func sessionsSet(_ value: consuming UniqueArray<StatsSessionEntry>) throws(CheckError)
 }
 public struct StatsReport: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -5718,7 +5718,7 @@ extension BandwidthLimitRefMut where Self: ~Copyable {
 	@inlinable public mutating func get() throws(CheckError) -> BandwidthCap?
 }
 extension BandwidthLimitRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func changed() async throws -> BandwidthCap?
+	nonisolated(nonsending) public mutating func changed() async throws -> BandwidthCap?
 }
 public struct BandwidthLimit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -5752,7 +5752,7 @@ extension BandwidthDemandRef where Self: ~Copyable {
 	@inlinable public func wanted() throws(CheckError) -> Swift.Bool
 }
 extension BandwidthDemandRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
+	nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
 }
 public struct BandwidthDemand: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> BandwidthDemand
@@ -5812,7 +5812,7 @@ extension BandwidthViewerRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> BandwidthConsumer
 }
 extension BandwidthViewerRef where Self: ~Copyable {
-	@inlinable public func update(_ max: BandwidthRate) throws(CallError<Error>)
+	public func update(_ max: BandwidthRate) throws(CallError<Error>)
 }
 public struct BandwidthViewer: ~Copyable, @unchecked Sendable {}
 public final class BandwidthCap: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
@@ -5850,7 +5850,7 @@ extension Ref where T == BandwidthProducer {
 	@inlinable public func clone() throws(CheckError) -> BandwidthProducer
 }
 extension BandwidthProducerRef where Self: ~Copyable {
-	@inlinable public func set(_ bitrate: BandwidthRate?) throws(CallError<Error>)
+	public func set(_ bitrate: BandwidthRate?) throws(CallError<Error>)
 }
 extension BandwidthProducerRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> BandwidthConsumer
@@ -5958,10 +5958,10 @@ extension Ref where T == BandwidthViewers {
 	@inlinable public func clone() throws(CheckError) -> BandwidthViewers
 }
 extension BandwidthViewersRef where Self: ~Copyable {
-	@inlinable public func watch(_ max: BandwidthRate) throws(CallError<Error>) -> BandwidthViewer
+	public func watch(_ max: BandwidthRate) throws(CallError<Error>) -> BandwidthViewer
 }
 extension BandwidthViewersRef where Self: ~Copyable {
-	@inlinable public func setTarget(_ target: BandwidthRate?) throws(CallError<Error>)
+	public func setTarget(_ target: BandwidthRate?) throws(CallError<Error>)
 }
 public struct BandwidthViewers: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -5999,7 +5999,7 @@ extension BandwidthConsumerRef where Self: ~Copyable {
 	@inlinable public func probed() throws(CheckError) -> Swift.Bool
 }
 extension BandwidthConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func changed() async throws -> BandwidthRate?
+	nonisolated(nonsending) public mutating func changed() async throws -> BandwidthRate?
 }
 public struct BandwidthConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> BandwidthConsumer
@@ -6027,7 +6027,7 @@ extension Ref where T == BroadcastDatagramRequests {
 	@inlinable public func clone() throws(CheckError) -> BroadcastDatagramRequests
 }
 extension BroadcastDatagramRequestsRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func requested() async throws -> DatagramRequest
+	nonisolated(nonsending) public mutating func requested() async throws -> DatagramRequest
 }
 public struct BroadcastDatagramRequests: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> BroadcastDatagramRequests
@@ -6055,7 +6055,7 @@ extension Ref where T == BroadcastConsumer {
 	@inlinable public func clone() throws(CheckError) -> BroadcastConsumer
 }
 extension BroadcastConsumerRef where Self: ~Copyable {
-	@inlinable public func tracks() throws(CallError<Error>) -> BroadcastTracks
+	public func tracks() throws(CallError<Error>) -> BroadcastTracks
 }
 extension BroadcastConsumerRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<BroadcastInfo>
@@ -6073,7 +6073,7 @@ extension BroadcastConsumerRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
 }
 extension BroadcastConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension BroadcastConsumerRef where Self: ~Copyable {
 	@inlinable public func isClone(_ other: borrowing some BroadcastConsumerRef & ~Copyable) throws(CheckError) -> Swift.Bool
@@ -6107,7 +6107,7 @@ extension BroadcastDemandRef where Self: ~Copyable {
 	@inlinable public func wanted() throws(CheckError) -> Swift.Bool
 }
 extension BroadcastDemandRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
+	nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
 }
 public struct BroadcastDemand: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> BroadcastDemand
@@ -6256,7 +6256,7 @@ extension BroadcastRequestsRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<BroadcastInfo>
 }
 extension BroadcastRequestsRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func requestedTrack() async throws -> TrackRequest
+	nonisolated(nonsending) public mutating func requestedTrack() async throws -> TrackRequest
 }
 extension BroadcastRequestsRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> BroadcastConsumer
@@ -6265,10 +6265,10 @@ extension BroadcastRequestsRef where Self: ~Copyable {
 	@inlinable public func datagrams() throws(CheckError) -> BroadcastDatagramRequests
 }
 extension BroadcastRequestsRef where Self: ~Copyable {
-	@inlinable public func lister() throws(CallError<Error>) -> BroadcastLister
+	public func lister() throws(CallError<Error>) -> BroadcastLister
 }
 extension BroadcastRequestsRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension BroadcastRequestsRef where Self: ~Copyable {
 	@inlinable public func isClone(_ other: borrowing some BroadcastRequestsRef & ~Copyable) throws(CheckError) -> Swift.Bool
@@ -6296,10 +6296,10 @@ extension RefMut: BroadcastListerRef, BroadcastListerRefMut where T == Broadcast
 extension BroadcastListerRef where Self: ~Copyable {}
 extension BroadcastListerRefMut where Self: ~Copyable {}
 extension BroadcastListerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func pollWanted() async throws
+	nonisolated(nonsending) public func pollWanted() async throws
 }
 extension BroadcastListerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func pollUnwanted() async throws
+	nonisolated(nonsending) public func pollUnwanted() async throws
 }
 extension BroadcastListerRef where Self: ~Copyable {
 	@inlinable public func add(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable, _ info: consuming TrackInfo) throws(CallError<Error>)
@@ -6320,7 +6320,7 @@ extension BroadcastListerRef where Self: ~Copyable {
 	@inlinable public func end() throws(CheckError)
 }
 extension BroadcastListerRef where Self: ~Copyable {
-	@inlinable public func abort(_ err: Error) throws(CheckError)
+	public func abort(_ err: Error) throws(CheckError)
 }
 public struct BroadcastLister: ~Copyable, @unchecked Sendable {}
 public protocol BroadcastTracksRef: ~Copyable {
@@ -6343,7 +6343,7 @@ extension RefMut: BroadcastTracksRef, BroadcastTracksRefMut where T == Broadcast
 extension BroadcastTracksRef where Self: ~Copyable {}
 extension BroadcastTracksRefMut where Self: ~Copyable {}
 extension BroadcastTracksRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> BroadcastTracksEvent?
+	nonisolated(nonsending) public mutating func next() async throws -> BroadcastTracksEvent?
 }
 extension BroadcastTracksRef where Self: ~Copyable {
 	@inlinable public func broadcast() throws(CheckError) -> Ref<BroadcastConsumer>
@@ -6524,7 +6524,7 @@ extension DatagramProducerRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> DatagramInfo
 }
 extension DatagramProducerRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ datagram: DatagramDatagram) throws(CallError<Error>)
+	public mutating func write(_ datagram: DatagramDatagram) throws(CallError<Error>)
 }
 extension DatagramProducerRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> DatagramConsumer
@@ -6533,7 +6533,7 @@ extension DatagramProducerRef where Self: ~Copyable {
 	@inlinable public func priority() throws(CheckError) -> Swift.Int8?
 }
 extension DatagramProducerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func priorityChanged() async throws -> Swift.Int8?
+	nonisolated(nonsending) public mutating func priorityChanged() async throws -> Swift.Int8?
 }
 public struct DatagramProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> DatagramProducer
@@ -6595,10 +6595,10 @@ extension DatagramConsumerRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
 }
 extension DatagramConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func info() async throws -> DatagramInfo
+	nonisolated(nonsending) public func info() async throws -> DatagramInfo
 }
 extension DatagramConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func recv() async throws -> DatagramDatagram?
+	nonisolated(nonsending) public mutating func recv() async throws -> DatagramDatagram?
 }
 extension DatagramConsumerRef where Self: ~Copyable {
 	@inlinable public func priority() throws(CheckError) -> Swift.Int8
@@ -6620,7 +6620,7 @@ public final class DatagramInfo: @unchecked Sendable, CustomDebugStringConvertib
 	@inlinable public func prioritySet(_ value: Swift.Int8) throws(CheckError)
 	@inlinable public func withTimescale(_ timescale: Timescale?) throws(CheckError) -> DatagramInfo
 	@inlinable public func withPriority(_ priority: Swift.Int8) throws(CheckError) -> DatagramInfo
-	@inlinable public func rescale(_ timestamp: Timestamp) throws(CallError<Error>) -> Timestamp
+	public func rescale(_ timestamp: Timestamp) throws(CallError<Error>) -> Timestamp
 }
 public protocol FrameProducerRef: ~Copyable {
 	func _withFrameProducer<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_frame_Producer_ref) throws -> R) throws -> R
@@ -6657,7 +6657,7 @@ extension FrameProducerRef where Self: ~Copyable {
 	@inlinable public var timestampGet: Timestamp { get }
 }
 public struct FrameProducer: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func finish() throws(CallError<Error>) -> GroupProducer
+	public consuming func finish() throws(CallError<Error>) -> GroupProducer
 	@inlinable public consuming func abort() throws(CheckError)
 }
 public protocol FrameConsumerRef: ~Copyable {
@@ -6683,10 +6683,10 @@ extension Ref where T == FrameConsumer {
 	@inlinable public func clone() throws(CheckError) -> FrameConsumer
 }
 extension FrameConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func readChunk() async throws -> Bytes?
+	nonisolated(nonsending) public mutating func readChunk() async throws -> Bytes?
 }
 extension FrameConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func readAll() async throws -> Bytes
+	nonisolated(nonsending) public mutating func readAll() async throws -> Bytes
 }
 extension FrameConsumerRef where Self: ~Copyable {
 	@inlinable public var sizeGet: Swift.UInt64 { get }
@@ -6720,10 +6720,10 @@ extension GroupProducerRef where Self: ~Copyable {
 	@inlinable public func timescale() throws(CheckError) -> Timescale?
 }
 extension GroupProducerRefMut where Self: ~Copyable {
-	@inlinable public mutating func writeFrame(_ frame: FrameFrame) throws(CallError<Error>)
+	public mutating func writeFrame(_ frame: FrameFrame) throws(CallError<Error>)
 }
 extension GroupProducerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func ready(_ frame: FrameInfo) async throws
+	nonisolated(nonsending) public func ready(_ frame: FrameInfo) async throws
 }
 extension GroupProducerRef where Self: ~Copyable {
 	@inlinable public func frameCount() throws(CheckError) -> Swift.UInt
@@ -6735,7 +6735,7 @@ extension GroupProducerRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> GroupConsumer
 }
 extension GroupProducerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension GroupProducerRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> GroupDemand
@@ -6744,9 +6744,9 @@ extension GroupProducerRef where Self: ~Copyable {
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct GroupProducer: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func createFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
-	@inlinable public consuming func finishAt(_ end: Swift.UInt64) throws(CallError<Error>) -> GroupFinished
-	@inlinable public consuming func finish() throws(CallError<Error>) -> GroupFinished
+	public consuming func createFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public consuming func finishAt(_ end: Swift.UInt64) throws(CallError<Error>) -> GroupFinished
+	public consuming func finish() throws(CallError<Error>) -> GroupFinished
 	@inlinable public consuming func abort() throws(CheckError)
 	@inlinable public consuming func skip() throws(CheckError)
 }
@@ -6808,10 +6808,10 @@ extension GroupDemandRef where Self: ~Copyable {
 	@inlinable public func wanted() throws(CheckError) -> Swift.Bool
 }
 extension GroupDemandRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
+	nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
 }
 extension GroupDemandRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 public struct GroupDemand: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> GroupDemand
@@ -6857,13 +6857,13 @@ extension GroupConsumerRef where Self: ~Copyable {
 	@inlinable public func end() throws(CheckError) -> Swift.UInt64?
 }
 extension GroupConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func nextFrame() async throws -> FrameConsumer?
+	nonisolated(nonsending) public mutating func nextFrame() async throws -> FrameConsumer?
 }
 extension GroupConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func readFrame() async throws -> FrameFrame?
+	nonisolated(nonsending) public mutating func readFrame() async throws -> FrameFrame?
 }
 extension GroupConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func finished() async throws -> Swift.UInt64
+	nonisolated(nonsending) public mutating func finished() async throws -> Swift.UInt64
 }
 extension GroupConsumerRef where Self: ~Copyable {
 	@inlinable public var startGet: Swift.UInt64 { get }
@@ -6941,13 +6941,13 @@ extension MetaSubscriberRef where Self: ~Copyable {
 	@inlinable public func control() throws(CheckError) -> TrackControl
 }
 extension MetaSubscriberRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func recvGroup() async throws -> MetaGroup?
+	nonisolated(nonsending) public mutating func recvGroup() async throws -> MetaGroup?
 }
 extension MetaSubscriberRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
+	nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
 }
 extension MetaSubscriberRefMut where Self: ~Copyable {
-	@inlinable public mutating func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
+	public mutating func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
 }
 public struct MetaSubscriber: ~Copyable, @unchecked Sendable {}
 public protocol MetaGroupRef: ~Copyable {
@@ -6976,7 +6976,7 @@ extension MetaGroupRef where Self: ~Copyable {
 	@inlinable public func index() throws(CheckError) -> Swift.UInt64
 }
 extension MetaGroupRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func nextHeader() async throws -> FrameInfo?
+	nonisolated(nonsending) public mutating func nextHeader() async throws -> FrameInfo?
 }
 extension MetaGroupRef where Self: ~Copyable {
 	@inlinable public var startGet: Swift.UInt64 { get }
@@ -7013,7 +7013,7 @@ extension MetaConsumerRef where Self: ~Copyable {
 	@inlinable public func broadcast() throws(CheckError) -> Ref<BroadcastInfo>
 }
 extension MetaConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func subscribe(_ subscription: consuming TrackSubscription?) async throws -> MetaSubscriber
+	nonisolated(nonsending) public func subscribe(_ subscription: consuming TrackSubscription?) async throws -> MetaSubscriber
 }
 public struct MetaConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MetaConsumer
@@ -7050,7 +7050,7 @@ extension TrackFinishedRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 extension TrackFinishedRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension TrackFinishedRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackConsumer
@@ -7059,7 +7059,7 @@ extension TrackFinishedRef where Self: ~Copyable {
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws(CheckError) -> TrackSubscriber
 }
 public struct TrackFinished: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func abort(_ err: Error) throws(CallError<Error>)
+	public consuming func abort(_ err: Error) throws(CallError<Error>)
 }
 public protocol TrackRequestsRef: ~Copyable {
 	func _withTrackRequests<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_track_Requests_ref) throws -> R) throws -> R
@@ -7087,19 +7087,19 @@ extension TrackRequestsRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
 }
 extension TrackRequestsRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func requestedFill() async throws -> TrackFillGroups
+	nonisolated(nonsending) public func requestedFill() async throws -> TrackFillGroups
 }
 extension TrackRequestsRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension TrackRequestsRef where Self: ~Copyable {
-	@inlinable public func createGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func createGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension TrackRequestsRef where Self: ~Copyable {
-	@inlinable public func claimGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer?
+	public func claimGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer?
 }
 extension TrackRequestsRef where Self: ~Copyable {
-	@inlinable public func createFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func createFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension TrackRequestsRef where Self: ~Copyable {
 	@inlinable public func hasGroup(_ start: Swift.UInt64) throws(CheckError) -> Swift.Bool
@@ -7142,13 +7142,13 @@ extension TrackDemandRef where Self: ~Copyable {
 	@inlinable public func wanted() throws(CheckError) -> Swift.Bool
 }
 extension TrackDemandRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
+	nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
 }
 extension TrackDemandRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func refresh() async throws
+	nonisolated(nonsending) public func refresh() async throws
 }
 extension TrackDemandRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 public struct TrackDemand: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> TrackDemand
@@ -7188,7 +7188,7 @@ extension TrackSubscriberRef where Self: ~Copyable {
 	@inlinable public func control() throws(CheckError) -> TrackControl
 }
 extension TrackSubscriberRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func recvGroup() async throws -> GroupConsumer?
+	nonisolated(nonsending) public mutating func recvGroup() async throws -> GroupConsumer?
 }
 extension TrackSubscriberRef where Self: ~Copyable {
 	@inlinable public func isClone(_ other: borrowing some TrackSubscriberRef & ~Copyable) throws(CheckError) -> Swift.Bool
@@ -7200,22 +7200,22 @@ extension TrackSubscriberRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
 }
 extension TrackSubscriberRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
+	nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
 }
 extension TrackSubscriberRef where Self: ~Copyable {
 	@inlinable public func subscription() throws(CheckError) -> TrackSubscription
 }
 extension TrackSubscriberRefMut where Self: ~Copyable {
-	@inlinable public mutating func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
+	public mutating func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
 }
 extension TrackSubscriberRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
+	nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
 }
 extension TrackSubscriberRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func newestGroup() async throws -> GroupConsumer?
+	nonisolated(nonsending) public mutating func newestGroup() async throws -> GroupConsumer?
 }
 extension TrackSubscriberRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func refresh() async throws
+	nonisolated(nonsending) public func refresh() async throws
 }
 public struct TrackSubscriber: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func ordered() throws(CheckError) -> TrackOrdered
@@ -7250,28 +7250,28 @@ extension TrackOrderedRef where Self: ~Copyable {
 	@inlinable public func broadcast() throws(CheckError) -> Ref<BroadcastInfo>
 }
 extension TrackOrderedRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func nextGroup() async throws -> GroupConsumer?
+	nonisolated(nonsending) public mutating func nextGroup() async throws -> GroupConsumer?
 }
 extension TrackOrderedRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func nextItem() async throws -> TrackItem?
+	nonisolated(nonsending) public mutating func nextItem() async throws -> TrackItem?
 }
 extension TrackOrderedRef where Self: ~Copyable {
 	@inlinable public func control() throws(CheckError) -> TrackControl
 }
 extension TrackOrderedRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func refresh() async throws
+	nonisolated(nonsending) public func refresh() async throws
 }
 extension TrackOrderedRef where Self: ~Copyable {
 	@inlinable public func subscription() throws(CheckError) -> TrackSubscription
 }
 extension TrackOrderedRefMut where Self: ~Copyable {
-	@inlinable public mutating func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
+	public mutating func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
 }
 extension TrackOrderedRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
+	nonisolated(nonsending) public mutating func finished() async throws -> TrackPosition
 }
 extension TrackOrderedRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
+	nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
 }
 extension TrackOrderedRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
@@ -7335,7 +7335,7 @@ extension TrackRequestRef where Self: ~Copyable {
 	@inlinable public func subscription() throws(CheckError) -> TrackSubscription?
 }
 extension TrackRequestRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func subscriptionChanged() async throws -> TrackSubscription?
+	nonisolated(nonsending) public mutating func subscriptionChanged() async throws -> TrackSubscription?
 }
 public struct TrackRequest: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func accept(_ info: consuming TrackInfo?) throws(CheckError) -> TrackProducer
@@ -7397,10 +7397,10 @@ extension TrackInfoRefMut where Self: ~Copyable {
 	@inlinable public mutating func refreshSet(_ value: TrackRefresh) throws(CheckError)
 }
 extension TrackInfoRef where Self: ~Copyable {
-	@inlinable public func rescale(_ timestamp: Timestamp) throws(CallError<Error>) -> Timestamp
+	public func rescale(_ timestamp: Timestamp) throws(CallError<Error>) -> Timestamp
 }
 extension TrackInfoRef where Self: ~Copyable {
-	@inlinable public func rescaleIn(_ timestamp: Timestamp, _ key: Swift.UInt64) throws(CallError<Error>) -> Timestamp
+	public func rescaleIn(_ timestamp: Timestamp, _ key: Swift.UInt64) throws(CallError<Error>) -> Timestamp
 }
 public struct TrackInfo: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7461,22 +7461,22 @@ extension TrackProducerRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension TrackProducerRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension TrackProducerRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension TrackProducerRefMut where Self: ~Copyable {
-	@inlinable public mutating func writeFrame(_ frame: FrameFrame) throws(CallError<Error>)
+	public mutating func writeFrame(_ frame: FrameFrame) throws(CallError<Error>)
 }
 extension TrackProducerRefMut where Self: ~Copyable {
-	@inlinable public mutating func finishAt(_ end: TrackPosition) throws(CallError<Error>)
+	public mutating func finishAt(_ end: TrackPosition) throws(CallError<Error>)
 }
 extension TrackProducerRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension TrackProducerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension TrackProducerRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -7503,16 +7503,16 @@ extension TrackProducerRef where Self: ~Copyable {
 	@inlinable public func subscription() throws(CheckError) -> TrackSubscription?
 }
 extension TrackProducerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func subscriptionChanged() async throws -> TrackSubscription?
+	nonisolated(nonsending) public mutating func subscriptionChanged() async throws -> TrackSubscription?
 }
 extension TrackProducerRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct TrackProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> TrackProducer
-	@inlinable public consuming func finish() throws(CallError<Error>) -> TrackFinished
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<Error>) -> TrackFinished
-	@inlinable public consuming func abort(_ err: Error) throws(CallError<Error>)
+	public consuming func finish() throws(CallError<Error>) -> TrackFinished
+	public consuming func fail(_ err: Error) throws(CallError<Error>) -> TrackFinished
+	public consuming func abort(_ err: Error) throws(CallError<Error>)
 	@inlinable public consuming func abandon() throws(CheckError)
 }
 public protocol TrackAbortHandleRef: ~Copyable {
@@ -7541,7 +7541,7 @@ extension TrackAbortHandleRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
 }
 extension TrackAbortHandleRef where Self: ~Copyable {
-	@inlinable public func abort(_ err: Error) throws(CheckError)
+	public func abort(_ err: Error) throws(CheckError)
 }
 public struct TrackAbortHandle: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> TrackAbortHandle
@@ -7575,16 +7575,16 @@ extension TrackConsumerRef where Self: ~Copyable {
 	@inlinable public func broadcast() throws(CheckError) -> Ref<BroadcastInfo>
 }
 extension TrackConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func subscribe(_ subscription: consuming TrackSubscription?) async throws -> TrackSubscriber
+	nonisolated(nonsending) public func subscribe(_ subscription: consuming TrackSubscription?) async throws -> TrackSubscriber
 }
 extension TrackConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func fetchGroup(_ key: Swift.UInt64, _ options: consuming GroupFetch?) async throws -> GroupConsumer
+	nonisolated(nonsending) public func fetchGroup(_ key: Swift.UInt64, _ options: consuming GroupFetch?) async throws -> GroupConsumer
 }
 extension TrackConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func info() async throws -> TrackInfo
+	nonisolated(nonsending) public func info() async throws -> TrackInfo
 }
 extension TrackConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
+	nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
 }
 public struct TrackConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> TrackConsumer
@@ -7616,10 +7616,10 @@ extension TrackControlRef where Self: ~Copyable {
 	@inlinable public func subscription() throws(CheckError) -> TrackSubscription
 }
 extension TrackControlRef where Self: ~Copyable {
-	@inlinable public func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
+	public func update(_ subscription: consuming TrackSubscription) throws(CallError<Error>)
 }
 extension TrackControlRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func refresh() async throws
+	nonisolated(nonsending) public func refresh() async throws
 }
 public struct TrackControl: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> TrackControl
@@ -7653,14 +7653,14 @@ extension TrackSubscriptionRef where Self: ~Copyable {
 	@inlinable public var rangesGet: Ref<RustValue_moq_vec_track_Range> { get }
 }
 extension TrackSubscriptionRefMut where Self: ~Copyable {
-	@inlinable public mutating func rangesSet(_ value: [TrackRange]) throws(CheckError)
+	public mutating func rangesSet(_ value: [TrackRange]) throws(CheckError)
 }
 public struct TrackSubscription: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> TrackSubscription
 	@inlinable public static func == (a: borrowing TrackSubscription, b: borrowing TrackSubscription) -> Swift.Bool
 	@inlinable public static func `default`() -> TrackSubscription
-	@inlinable public consuming func withRanges(_ ranges: [TrackRange]) throws(CheckError) -> TrackSubscription
+	public consuming func withRanges(_ ranges: [TrackRange]) throws(CheckError) -> TrackSubscription
 }
 #if compiler(>=6.4)
 extension TrackSubscription: Equatable {}
@@ -7709,25 +7709,25 @@ extension TrackFillGroupsRef where Self: ~Copyable {
 	@inlinable public func order() throws(CheckError) -> TrackOrder
 }
 extension TrackFillGroupsRef where Self: ~Copyable {
-	@inlinable public func accept(_ key: Swift.UInt64, _ info: consuming TrackInfo?) throws(CallError<Error>) -> GroupProducer?
+	public func accept(_ key: Swift.UInt64, _ info: consuming TrackInfo?) throws(CallError<Error>) -> GroupProducer?
 }
 extension TrackFillGroupsRef where Self: ~Copyable {
 	@inlinable public func dropGroups(_ groups: RangeU64) throws(CheckError)
 }
 extension TrackFillGroupsRef where Self: ~Copyable {
-	@inlinable public func refuseGroups(_ groups: RangeU64, _ err: Error) throws(CheckError)
+	public func refuseGroups(_ groups: RangeU64, _ err: Error) throws(CheckError)
 }
 extension TrackFillGroupsRef where Self: ~Copyable {
 	@inlinable public func isWanted(_ key: Swift.UInt64) throws(CheckError) -> Swift.Bool
 }
 extension TrackFillGroupsRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func unwanted(_ key: Swift.UInt64) async throws
+	nonisolated(nonsending) public func unwanted(_ key: Swift.UInt64) async throws
 }
 extension TrackFillGroupsRef where Self: ~Copyable {
 	@inlinable public func wanted() throws(CheckError) -> Swift.UInt64?
 }
 extension TrackFillGroupsRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.UInt64?
+	nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.UInt64?
 }
 public struct TrackFillGroups: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> TrackFillGroups
@@ -7752,7 +7752,7 @@ extension RefMut: OriginFollowingRef, OriginFollowingRefMut where T == OriginFol
 extension OriginFollowingRef where Self: ~Copyable {}
 extension OriginFollowingRefMut where Self: ~Copyable {}
 extension OriginFollowingRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func available() async throws -> BroadcastConsumer?
+	nonisolated(nonsending) public mutating func available() async throws -> BroadcastConsumer?
 }
 public struct OriginFollowing: ~Copyable, @unchecked Sendable {}
 public protocol OriginClaimRef: ~Copyable {
@@ -7781,7 +7781,7 @@ extension OriginClaimRef where Self: ~Copyable {
 	@inlinable public func identity() throws(CheckError) -> Identity
 }
 extension OriginClaimRef where Self: ~Copyable {
-	@inlinable public func announce() throws(CallError<Error>)
+	public func announce() throws(CallError<Error>)
 }
 extension OriginClaimRef where Self: ~Copyable {
 	@inlinable public func withdraw() throws(CheckError)
@@ -7790,13 +7790,13 @@ extension OriginClaimRef where Self: ~Copyable {
 	@inlinable public func isAnnounced() throws(CheckError) -> Swift.Bool
 }
 extension OriginClaimRef where Self: ~Copyable {
-	@inlinable public func setCost(_ cost: OriginCost) throws(CallError<Error>)
+	public func setCost(_ cost: OriginCost) throws(CallError<Error>)
 }
 extension OriginClaimRef where Self: ~Copyable {
-	@inlinable public func setAuth(_ auth: consuming AuthCredential?) throws(CallError<Error>)
+	public func setAuth(_ auth: consuming AuthCredential?) throws(CallError<Error>)
 }
 extension OriginClaimRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func requested() async throws -> OriginRequest?
+	nonisolated(nonsending) public func requested() async throws -> OriginRequest?
 }
 public struct OriginClaim: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> OriginClaim
@@ -7881,7 +7881,7 @@ extension OriginConsumerRef where Self: ~Copyable {
 	@inlinable public func node() throws(CheckError) -> NonZero<Swift.UInt64>
 }
 extension OriginConsumerRef where Self: ~Copyable {
-	@inlinable public func exclude(_ prefix: Swift.String) throws(CallError<Error>) -> OriginConsumer
+	public func exclude(_ prefix: Swift.String) throws(CallError<Error>) -> OriginConsumer
 }
 extension OriginConsumerRef where Self: ~Copyable {
 	@inlinable public func announced() throws(CheckError) -> AnnounceConsumer
@@ -7893,13 +7893,13 @@ extension OriginConsumerRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> OriginConsumer
 }
 extension OriginConsumerRef where Self: ~Copyable {
-	@inlinable public func follow(_ path: Swift.String, _ identity: consuming Identity?) throws(CallError<Error>) -> OriginFollowing
+	public func follow(_ path: Swift.String, _ identity: consuming Identity?) throws(CallError<Error>) -> OriginFollowing
 }
 extension OriginConsumerRef where Self: ~Copyable {
 	@inlinable public func scope(_ root: Swift.String, _ prefixes: borrowing some PrefixesRef & ~Copyable) throws(CallError<Error>) -> OriginConsumer
 }
 extension OriginConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func request(_ path: Swift.String, _ identity: consuming Identity?) async throws -> BroadcastConsumer
+	nonisolated(nonsending) public func request(_ path: Swift.String, _ identity: consuming Identity?) async throws -> BroadcastConsumer
 }
 extension OriginConsumerRef where Self: ~Copyable {
 	@inlinable public func root() throws(CheckError) -> Ref<Path>
@@ -7908,7 +7908,7 @@ extension OriginConsumerRef where Self: ~Copyable {
 	@inlinable public func allowed() throws(CheckError) -> Prefixes
 }
 extension OriginConsumerRef where Self: ~Copyable {
-	@inlinable public func absolute(_ path: Swift.String) throws(CallError<Error>) -> Path
+	public func absolute(_ path: Swift.String) throws(CallError<Error>) -> Path
 }
 public struct OriginConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> OriginConsumer
@@ -7972,19 +7972,19 @@ extension OriginProducerRef where Self: ~Copyable {
 	@inlinable public func isOwn(_ id: NonZero<Swift.UInt64>) throws(CheckError) -> Swift.Bool
 }
 extension OriginProducerRef where Self: ~Copyable {
-	@inlinable public func route(_ path: Swift.String, _ options: consuming OriginRouteOptions) throws(CallError<Error>) -> OriginRoute
+	public func route(_ path: Swift.String, _ options: consuming OriginRouteOptions) throws(CallError<Error>) -> OriginRoute
 }
 extension OriginProducerRef where Self: ~Copyable {
-	@inlinable public func claim(_ prefix: Swift.String, _ options: consuming OriginRouteOptions) throws(CallError<Error>) -> OriginClaim
+	public func claim(_ prefix: Swift.String, _ options: consuming OriginRouteOptions) throws(CallError<Error>) -> OriginClaim
 }
 extension OriginProducerRef where Self: ~Copyable {
 	@inlinable public func scope(_ root: Swift.String, _ prefixes: borrowing some PrefixesRef & ~Copyable) throws(CallError<Error>) -> OriginProducer
 }
 extension OriginProducerRef where Self: ~Copyable {
-	@inlinable public func exclude(_ prefix: Swift.String) throws(CallError<Error>) -> OriginProducer
+	public func exclude(_ prefix: Swift.String) throws(CallError<Error>) -> OriginProducer
 }
 extension OriginProducerRef where Self: ~Copyable {
-	@inlinable public func mount(_ at: Swift.String, _ target: Swift.String) throws(CallError<Error>) -> OriginProducer
+	public func mount(_ at: Swift.String, _ target: Swift.String) throws(CallError<Error>) -> OriginProducer
 }
 extension OriginProducerRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> OriginConsumer
@@ -7996,7 +7996,7 @@ extension OriginProducerRef where Self: ~Copyable {
 	@inlinable public func allowed() throws(CheckError) -> Prefixes
 }
 extension OriginProducerRef where Self: ~Copyable {
-	@inlinable public func absolute(_ path: Swift.String) throws(CallError<Error>) -> Path
+	public func absolute(_ path: Swift.String) throws(CallError<Error>) -> Path
 }
 public struct OriginProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> OriginProducer
@@ -8028,10 +8028,10 @@ extension OriginRequestRef where Self: ~Copyable {
 	@inlinable public func path() throws(CheckError) -> Ref<Path>
 }
 extension OriginRequestRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func unwanted() async throws
+	nonisolated(nonsending) public func unwanted() async throws
 }
 public struct OriginRequest: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func route(_ options: consuming OriginRouteOptions) throws(CallError<Error>) -> OriginRoute
+	public consuming func route(_ options: consuming OriginRouteOptions) throws(CallError<Error>) -> OriginRoute
 	@inlinable public consuming func serveProducer(_ broadcast: borrowing some BroadcastProducerRef & ~Copyable) throws(CheckError)
 	@inlinable public consuming func serveConsumer(_ broadcast: borrowing some BroadcastConsumerRef & ~Copyable) throws(CheckError)
 	@inlinable public consuming func reject(_ err: Error) throws(CheckError)
@@ -8065,7 +8065,7 @@ extension OriginRouteRef where Self: ~Copyable {
 	@inlinable public func identity() throws(CheckError) -> Identity
 }
 extension OriginRouteRef where Self: ~Copyable {
-	@inlinable public func announce() throws(CallError<Error>)
+	public func announce() throws(CallError<Error>)
 }
 extension OriginRouteRef where Self: ~Copyable {
 	@inlinable public func withdraw() throws(CheckError)
@@ -8074,10 +8074,10 @@ extension OriginRouteRef where Self: ~Copyable {
 	@inlinable public func isAnnounced() throws(CheckError) -> Swift.Bool
 }
 extension OriginRouteRef where Self: ~Copyable {
-	@inlinable public func setCost(_ cost: OriginCost) throws(CallError<Error>)
+	public func setCost(_ cost: OriginCost) throws(CallError<Error>)
 }
 extension OriginRouteRef where Self: ~Copyable {
-	@inlinable public func setAuth(_ auth: consuming AuthCredential?) throws(CallError<Error>)
+	public func setAuth(_ auth: consuming AuthCredential?) throws(CallError<Error>)
 }
 public struct OriginRoute: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> OriginRoute
@@ -8222,7 +8222,7 @@ extension RefMut: OriginRoutesRef, OriginRoutesRefMut where T == OriginRoutes {
 extension OriginRoutesRef where Self: ~Copyable {}
 extension OriginRoutesRefMut where Self: ~Copyable {}
 extension OriginRoutesRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> OriginRouteEvent?
+	nonisolated(nonsending) public mutating func next() async throws -> OriginRouteEvent?
 }
 extension OriginRoutesRefMut where Self: ~Copyable {
 	@inlinable public mutating func tryNext() throws(CheckError) -> OriginRouteEvent?
@@ -8231,13 +8231,13 @@ extension OriginRoutesRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
 }
 extension OriginRoutesRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func pollSynced() async throws
+	nonisolated(nonsending) public func pollSynced() async throws
 }
 extension OriginRoutesRef where Self: ~Copyable {
 	@inlinable public func root() throws(CheckError) -> Ref<Path>
 }
 extension OriginRoutesRef where Self: ~Copyable {
-	@inlinable public func absolute(_ prefix: Swift.String) throws(CallError<Error>) -> Path
+	public func absolute(_ prefix: Swift.String) throws(CallError<Error>) -> Path
 }
 public struct OriginRoutes: ~Copyable, @unchecked Sendable {}
 public protocol AnnounceConsumerRef: ~Copyable {
@@ -8260,7 +8260,7 @@ extension RefMut: AnnounceConsumerRef, AnnounceConsumerRefMut where T == Announc
 extension AnnounceConsumerRef where Self: ~Copyable {}
 extension AnnounceConsumerRefMut where Self: ~Copyable {}
 extension AnnounceConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> AnnounceEvent?
+	nonisolated(nonsending) public mutating func next() async throws -> AnnounceEvent?
 }
 extension AnnounceConsumerRefMut where Self: ~Copyable {
 	@inlinable public mutating func tryNext() throws(CheckError) -> AnnounceEvent?
@@ -8269,13 +8269,13 @@ extension AnnounceConsumerRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
 }
 extension AnnounceConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func pollSynced() async throws
+	nonisolated(nonsending) public func pollSynced() async throws
 }
 extension AnnounceConsumerRef where Self: ~Copyable {
 	@inlinable public func root() throws(CheckError) -> Ref<Path>
 }
 extension AnnounceConsumerRef where Self: ~Copyable {
-	@inlinable public func absolute(_ prefix: Swift.String) throws(CallError<Error>) -> Path
+	public func absolute(_ prefix: Swift.String) throws(CallError<Error>) -> Path
 }
 public struct AnnounceConsumer: ~Copyable, @unchecked Sendable {}
 public protocol AnnounceEventRef: ~Copyable {
@@ -8383,7 +8383,7 @@ extension HangStatsSnapshotRef where Self: ~Copyable {
 	@inlinable public func renditionsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_stats_Rendition>
 }
 extension HangStatsSnapshotRefMut where Self: ~Copyable {
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws(CheckError)
+	public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws(CheckError)
 }
 public struct HangStatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -8429,7 +8429,7 @@ extension HangStatsSnapshotStringRef where Self: ~Copyable {
 	@inlinable public func renditionsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_stats_Rendition>
 }
 extension HangStatsSnapshotStringRefMut where Self: ~Copyable {
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws(CheckError)
+	public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws(CheckError)
 }
 extension HangStatsSnapshotStringRef where Self: ~Copyable {
 	@inlinable public var extGet: Ref<RustValue_moq_string> { get }
@@ -8621,7 +8621,7 @@ extension HangEchoSnapshotRef where Self: ~Copyable {
 	@inlinable public func renditionsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_echo_Rendition>
 }
 extension HangEchoSnapshotRefMut where Self: ~Copyable {
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws(CheckError)
+	public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws(CheckError)
 }
 public struct HangEchoSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -8667,7 +8667,7 @@ extension HangEchoSnapshotStringRef where Self: ~Copyable {
 	@inlinable public func renditionsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_echo_Rendition>
 }
 extension HangEchoSnapshotStringRefMut where Self: ~Copyable {
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws(CheckError)
+	public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws(CheckError)
 }
 extension HangEchoSnapshotStringRef where Self: ~Copyable {
 	@inlinable public var extGet: Ref<RustValue_moq_string> { get }
@@ -9241,7 +9241,7 @@ extension HangHealthConnectionRef where Self: ~Copyable {
 	@inlinable public func evidenceGet() throws(CheckError) -> Ref<RustValue_moq_vec_hang_health_Evidence>
 }
 extension HangHealthConnectionRefMut where Self: ~Copyable {
-	@inlinable public mutating func evidenceSet(_ value: consuming UniqueArray<HangHealthEvidence>) throws(CheckError)
+	public mutating func evidenceSet(_ value: consuming UniqueArray<HangHealthEvidence>) throws(CheckError)
 }
 extension HangHealthConnectionRef where Self: ~Copyable {
 	@inlinable public var staleGet: Swift.Bool { get }
@@ -9305,7 +9305,7 @@ extension HangHealthRenditionRef where Self: ~Copyable {
 	@inlinable public func evidenceGet() throws(CheckError) -> Ref<RustValue_moq_vec_hang_health_Evidence>
 }
 extension HangHealthRenditionRefMut where Self: ~Copyable {
-	@inlinable public mutating func evidenceSet(_ value: consuming UniqueArray<HangHealthEvidence>) throws(CheckError)
+	public mutating func evidenceSet(_ value: consuming UniqueArray<HangHealthEvidence>) throws(CheckError)
 }
 extension HangHealthRenditionRef where Self: ~Copyable {
 	@inlinable public var framesGet: Swift.UInt64? { get }
@@ -9372,7 +9372,7 @@ extension HangCatalog_Extra_Ref where Self: ~Copyable {
 	@inlinable public func isEmpty() throws(CheckError) -> Swift.Bool
 }
 extension HangCatalog_Extra_RefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ name: Swift.String, _ value: consuming Json) throws(CallError<HangError>)
+	public mutating func set(_ name: Swift.String, _ value: consuming Json) throws(CallError<HangError>)
 }
 extension HangCatalog_Extra_RefMut where Self: ~Copyable {
 	@inlinable public mutating func remove(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Json?
@@ -9415,37 +9415,37 @@ extension HangCatalogSkippedRef where Self: ~Copyable {
 	@inlinable public var videoGet: Ref<RustValue_moq_map_tuple_string_u64> { get }
 }
 extension HangCatalogSkippedRefMut where Self: ~Copyable {
-	@inlinable public mutating func videoSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
+	public mutating func videoSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
 }
 extension HangCatalogSkippedRef where Self: ~Copyable {
 	@inlinable public var audioGet: Ref<RustValue_moq_map_tuple_string_u64> { get }
 }
 extension HangCatalogSkippedRefMut where Self: ~Copyable {
-	@inlinable public mutating func audioSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
+	public mutating func audioSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
 }
 extension HangCatalogSkippedRef where Self: ~Copyable {
 	@inlinable public var textGet: Ref<RustValue_moq_map_tuple_string_u64> { get }
 }
 extension HangCatalogSkippedRefMut where Self: ~Copyable {
-	@inlinable public mutating func textSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
+	public mutating func textSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
 }
 extension HangCatalogSkippedRef where Self: ~Copyable {
 	@inlinable public var jsonGet: Ref<RustValue_moq_map_tuple_string_u64> { get }
 }
 extension HangCatalogSkippedRefMut where Self: ~Copyable {
-	@inlinable public mutating func jsonSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
+	public mutating func jsonSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
 }
 extension HangCatalogSkippedRef where Self: ~Copyable {
 	@inlinable public var binaryGet: Ref<RustValue_moq_map_tuple_string_u64> { get }
 }
 extension HangCatalogSkippedRefMut where Self: ~Copyable {
-	@inlinable public mutating func binarySet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
+	public mutating func binarySet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
 }
 extension HangCatalogSkippedRef where Self: ~Copyable {
 	@inlinable public var includeGet: Ref<RustValue_moq_map_tuple_string_u64> { get }
 }
 extension HangCatalogSkippedRefMut where Self: ~Copyable {
-	@inlinable public mutating func includeSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
+	public mutating func includeSet(_ value: [(Swift.String, Swift.UInt64)]) throws(CheckError)
 }
 extension HangCatalogSkippedRef where Self: ~Copyable {
 	@inlinable public func isEmpty() throws(CheckError) -> Swift.Bool
@@ -9482,10 +9482,10 @@ extension RefMut: HangCatalogConsumerRef, HangCatalogConsumerRefMut where T == H
 extension HangCatalogConsumerRef where Self: ~Copyable {}
 extension HangCatalogConsumerRefMut where Self: ~Copyable {}
 extension HangCatalogConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func pollInfo() async throws -> TrackInfo
+	nonisolated(nonsending) public mutating func pollInfo() async throws -> TrackInfo
 }
 extension HangCatalogConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func pollNext() async throws -> MoqJsonTimedCatalog?
+	nonisolated(nonsending) public mutating func pollNext() async throws -> MoqJsonTimedCatalog?
 }
 public struct HangCatalogConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer, _ delay: RustDuration) throws(CheckError) -> HangCatalogConsumer
@@ -9519,7 +9519,7 @@ extension HangCatalogAudioRef where Self: ~Copyable {
 	@inlinable public func renditionsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_AudioConfig>
 }
 extension HangCatalogAudioRefMut where Self: ~Copyable {
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>) throws(CheckError)
+	public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>) throws(CheckError)
 }
 extension HangCatalogAudioRefMut where Self: ~Copyable {
 	@inlinable public mutating func insert(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable, _ config: consuming HangCatalogAudioConfig) throws(CallError<HangError>)
@@ -9592,7 +9592,7 @@ extension HangCatalogAudioConfigRef where Self: ~Copyable {
 	@inlinable public var codecGet: Ref<HangCatalogAudioCodec> { get }
 }
 extension HangCatalogAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func codecSet(_ value: HangCatalogAudioCodec) throws(CheckError)
+	public mutating func codecSet(_ value: HangCatalogAudioCodec) throws(CheckError)
 }
 extension HangCatalogAudioConfigRef where Self: ~Copyable {
 	@inlinable public var sampleRateGet: Swift.UInt32 { get }
@@ -9610,7 +9610,7 @@ extension HangCatalogAudioConfigRef where Self: ~Copyable {
 	@inlinable public var layoutGet: Ref<RustValue_moq_option_hang_catalog_AudioLayout> { get }
 }
 extension HangCatalogAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func layoutSet(_ value: HangCatalogAudioLayout?) throws(CheckError)
+	public mutating func layoutSet(_ value: HangCatalogAudioLayout?) throws(CheckError)
 }
 extension HangCatalogAudioConfigRef where Self: ~Copyable {
 	@inlinable public var bitrateGet: Swift.UInt64? { get }
@@ -9661,7 +9661,7 @@ public struct HangCatalogAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> HangCatalogAudioConfig
 	@inlinable public static func == (a: borrowing HangCatalogAudioConfig, b: borrowing HangCatalogAudioConfig) -> Swift.Bool
-	@inlinable public static func new(_ codec: HangCatalogAudioCodec, _ sampleRate: Swift.UInt32, _ channelCount: Swift.UInt32) -> HangCatalogAudioConfig
+	public static func new(_ codec: HangCatalogAudioCodec, _ sampleRate: Swift.UInt32, _ channelCount: Swift.UInt32) -> HangCatalogAudioConfig
 }
 #if compiler(>=6.4)
 extension HangCatalogAudioConfig: Equatable {}
@@ -9695,7 +9695,7 @@ extension HangCatalogBinaryRef where Self: ~Copyable {
 	@inlinable public func tracksGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_BinaryConfig>
 }
 extension HangCatalogBinaryRefMut where Self: ~Copyable {
-	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogBinaryConfig>>) throws(CheckError)
+	public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogBinaryConfig>>) throws(CheckError)
 }
 extension HangCatalogBinaryRefMut where Self: ~Copyable {
 	@inlinable public mutating func insert(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable, _ config: consuming HangCatalogBinaryConfig) throws(CallError<HangError>)
@@ -9756,7 +9756,7 @@ extension HangCatalogBinaryConfigRef where Self: ~Copyable {
 	@inlinable public var modeGet: Ref<HangCatalogMode> { get }
 }
 extension HangCatalogBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
+	public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
 }
 extension HangCatalogBinaryConfigRef where Self: ~Copyable {
 	@inlinable public var mimeGet: Ref<RustValue_moq_option_string> { get }
@@ -9786,13 +9786,13 @@ extension HangCatalogBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func extraGet() throws(CheckError) -> Ref<RustValue_moq_json_map_tuple_string_Json>
 }
 extension HangCatalogBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
+	public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
 }
 public struct HangCatalogBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> HangCatalogBinaryConfig
 	@inlinable public static func == (a: borrowing HangCatalogBinaryConfig, b: borrowing HangCatalogBinaryConfig) -> Swift.Bool
-	@inlinable public static func new(_ mode: HangCatalogMode) -> HangCatalogBinaryConfig
+	public static func new(_ mode: HangCatalogMode) -> HangCatalogBinaryConfig
 }
 #if compiler(>=6.4)
 extension HangCatalogBinaryConfig: Equatable {}
@@ -9940,7 +9940,7 @@ extension HangCatalogJsonRef where Self: ~Copyable {
 	@inlinable public func tracksGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_JsonConfig>
 }
 extension HangCatalogJsonRefMut where Self: ~Copyable {
-	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogJsonConfig>>) throws(CheckError)
+	public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogJsonConfig>>) throws(CheckError)
 }
 extension HangCatalogJsonRefMut where Self: ~Copyable {
 	@inlinable public mutating func insert(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable, _ config: consuming HangCatalogJsonConfig) throws(CallError<HangError>)
@@ -10001,7 +10001,7 @@ extension HangCatalogJsonConfigRef where Self: ~Copyable {
 	@inlinable public var modeGet: Ref<HangCatalogMode> { get }
 }
 extension HangCatalogJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
+	public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
 }
 extension HangCatalogJsonConfigRef where Self: ~Copyable {
 	@inlinable public var schemaGet: Ref<RustValue_moq_option_string> { get }
@@ -10031,13 +10031,13 @@ extension HangCatalogJsonConfigRef where Self: ~Copyable {
 	@inlinable public func extraGet() throws(CheckError) -> Ref<RustValue_moq_json_map_tuple_string_Json>
 }
 extension HangCatalogJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
+	public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
 }
 public struct HangCatalogJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> HangCatalogJsonConfig
 	@inlinable public static func == (a: borrowing HangCatalogJsonConfig, b: borrowing HangCatalogJsonConfig) -> Swift.Bool
-	@inlinable public static func new(_ mode: HangCatalogMode) -> HangCatalogJsonConfig
+	public static func new(_ mode: HangCatalogMode) -> HangCatalogJsonConfig
 }
 #if compiler(>=6.4)
 extension HangCatalogJsonConfig: Equatable {}
@@ -10111,7 +10111,7 @@ extension HangCatalogTextRef where Self: ~Copyable {
 	@inlinable public func renditionsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_TextConfig>
 }
 extension HangCatalogTextRefMut where Self: ~Copyable {
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogTextConfig>>) throws(CheckError)
+	public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogTextConfig>>) throws(CheckError)
 }
 extension HangCatalogTextRefMut where Self: ~Copyable {
 	@inlinable public mutating func insert(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable, _ config: consuming HangCatalogTextConfig) throws(CallError<HangError>)
@@ -10172,13 +10172,13 @@ extension HangCatalogTextConfigRef where Self: ~Copyable {
 	@inlinable public var formatGet: Ref<HangCatalogTextFormat> { get }
 }
 extension HangCatalogTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func formatSet(_ value: HangCatalogTextFormat) throws(CheckError)
+	public mutating func formatSet(_ value: HangCatalogTextFormat) throws(CheckError)
 }
 extension HangCatalogTextConfigRef where Self: ~Copyable {
 	@inlinable public var roleGet: Ref<HangCatalogTextRole> { get }
 }
 extension HangCatalogTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func roleSet(_ value: HangCatalogTextRole) throws(CheckError)
+	public mutating func roleSet(_ value: HangCatalogTextRole) throws(CheckError)
 }
 extension HangCatalogTextConfigRef where Self: ~Copyable {
 	@inlinable public var langGet: Ref<RustValue_moq_option_string> { get }
@@ -10214,7 +10214,7 @@ public struct HangCatalogTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> HangCatalogTextConfig
 	@inlinable public static func == (a: borrowing HangCatalogTextConfig, b: borrowing HangCatalogTextConfig) -> Swift.Bool
-	@inlinable public static func new(_ format: HangCatalogTextFormat) -> HangCatalogTextConfig
+	public static func new(_ format: HangCatalogTextFormat) -> HangCatalogTextConfig
 }
 #if compiler(>=6.4)
 extension HangCatalogTextConfig: Equatable {}
@@ -10363,7 +10363,7 @@ extension HangCatalogVideoRef where Self: ~Copyable {
 	@inlinable public func renditionsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_hang_catalog_VideoConfig>
 }
 extension HangCatalogVideoRefMut where Self: ~Copyable {
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>) throws(CheckError)
+	public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>) throws(CheckError)
 }
 extension HangCatalogVideoRef where Self: ~Copyable {
 	@inlinable public var displayGet: Ref<RustValue_moq_option_hang_catalog_Display> { get }
@@ -10402,7 +10402,7 @@ extension HangCatalogVideoRef where Self: ~Copyable {
 	@inlinable public func orientation(_ config: borrowing some HangCatalogVideoConfigRef & ~Copyable) throws(CheckError) -> HangCatalogOrientation?
 }
 extension HangCatalogVideoRefMut where Self: ~Copyable {
-	@inlinable public mutating func setProperties(_ properties: consuming HangCatalogVideoProperties) throws(CallError<HangError>)
+	public mutating func setProperties(_ properties: consuming HangCatalogVideoProperties) throws(CallError<HangError>)
 }
 public struct HangCatalogVideo: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -10512,7 +10512,7 @@ extension HangCatalogVideoConfigRef where Self: ~Copyable {
 	@inlinable public var codecGet: Ref<HangCatalogVideoCodec> { get }
 }
 extension HangCatalogVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func codecSet(_ value: HangCatalogVideoCodec) throws(CheckError)
+	public mutating func codecSet(_ value: HangCatalogVideoCodec) throws(CheckError)
 }
 extension HangCatalogVideoConfigRef where Self: ~Copyable {
 	@inlinable public var descriptionGet: Ref<RustValue_moq_option_bytes> { get }
@@ -10560,7 +10560,7 @@ extension HangCatalogVideoConfigRef where Self: ~Copyable {
 	@inlinable public var stereoGet: Ref<RustValue_moq_option_hang_catalog_Stereo> { get }
 }
 extension HangCatalogVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func stereoSet(_ value: HangCatalogStereo?) throws(CheckError)
+	public mutating func stereoSet(_ value: HangCatalogStereo?) throws(CheckError)
 }
 extension HangCatalogVideoConfigRef where Self: ~Copyable {
 	@inlinable public var interlacedGet: Swift.Bool { get }
@@ -10629,7 +10629,7 @@ public struct HangCatalogVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> HangCatalogVideoConfig
 	@inlinable public static func == (a: borrowing HangCatalogVideoConfig, b: borrowing HangCatalogVideoConfig) -> Swift.Bool
-	@inlinable public static func new(_ codec: HangCatalogVideoCodec) -> HangCatalogVideoConfig
+	public static func new(_ codec: HangCatalogVideoCodec) -> HangCatalogVideoConfig
 }
 #if compiler(>=6.4)
 extension HangCatalogVideoConfig: Equatable {}
@@ -10654,7 +10654,7 @@ extension RefMut: MuxCatalogConsumerRef, MuxCatalogConsumerRefMut where T == Mux
 extension MuxCatalogConsumerRef where Self: ~Copyable {}
 extension MuxCatalogConsumerRefMut where Self: ~Copyable {}
 public struct MuxCatalogConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public static func new(_ broadcast: borrowing some BroadcastConsumerRef & ~Copyable, _ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumer
+	nonisolated(nonsending) public static func new(_ broadcast: borrowing some BroadcastConsumerRef & ~Copyable, _ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumer
 }
 public protocol MuxCatalogConsumerExtraRef: ~Copyable {
 	func _withMuxCatalogConsumerExtra<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_catalog_Consumer_Extra_ref) throws -> R) throws -> R
@@ -10676,7 +10676,7 @@ extension RefMut: MuxCatalogConsumerExtraRef, MuxCatalogConsumerExtraRefMut wher
 extension MuxCatalogConsumerExtraRef where Self: ~Copyable {}
 extension MuxCatalogConsumerExtraRefMut where Self: ~Copyable {}
 public struct MuxCatalogConsumerExtra: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public static func new(_ broadcast: borrowing some BroadcastConsumerRef & ~Copyable, _ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExtra
+	nonisolated(nonsending) public static func new(_ broadcast: borrowing some BroadcastConsumerRef & ~Copyable, _ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExtra
 }
 public protocol MuxCatalogConsumerExtRef: ~Copyable {
 	func _withMuxCatalogConsumerExt<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_catalog_Consumer_Ext_ref) throws -> R) throws -> R
@@ -10698,7 +10698,7 @@ extension RefMut: MuxCatalogConsumerExtRef, MuxCatalogConsumerExtRefMut where T 
 extension MuxCatalogConsumerExtRef where Self: ~Copyable {}
 extension MuxCatalogConsumerExtRefMut where Self: ~Copyable {}
 public struct MuxCatalogConsumerExt: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public static func new(_ broadcast: borrowing some BroadcastConsumerRef & ~Copyable, _ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExt
+	nonisolated(nonsending) public static func new(_ broadcast: borrowing some BroadcastConsumerRef & ~Copyable, _ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExt
 }
 public protocol MuxCatalogEstimateRef: ~Copyable {
 	func _withMuxCatalogEstimate<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_catalog_Estimate_ref) throws -> R) throws -> R
@@ -10857,7 +10857,7 @@ public struct MuxCatalogConfigExt: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withBandwidth(_ bandwidth: consuming BandwidthAllocator) throws(CheckError) -> MuxCatalogConfigExt
 }
 public struct MuxCatalogGuard: ~Copyable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 	@inlinable public func videoGet() throws(CheckError) -> HangCatalogVideo
 	@inlinable public mutating func videoSet(_ value: consuming HangCatalogVideo) throws(CheckError)
 	@inlinable public func audioGet() throws(CheckError) -> HangCatalogAudio
@@ -10875,18 +10875,18 @@ public struct MuxCatalogGuard: ~Copyable {
 	@inlinable public func echoGet() throws(CheckError) -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws(CheckError)
 	@inlinable public func includeGet() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
+	public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
 	@inlinable public func skippedGet() throws(CheckError) -> HangCatalogSkipped
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws(CheckError)
-	@inlinable public func checkRenditions() throws(CallError<HangError>)
+	public func checkRenditions() throws(CallError<HangError>)
 	@inlinable public func withoutExt() throws(CheckError) -> HangCatalog
-	@inlinable public func toJson() throws(CallError<HangError>) -> Swift.String
-	@inlinable public func toVec() throws(CallError<HangError>) -> Bytes
-	@inlinable public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
+	public func toJson() throws(CallError<HangError>) -> Swift.String
+	public func toVec() throws(CallError<HangError>) -> Bytes
+	public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
 }
 public struct MuxCatalogGuardExtra: ~Copyable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
-	@inlinable public mutating func setSection(_ name: Swift.String, _ value: consuming Json) throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
+	public mutating func setSection(_ name: Swift.String, _ value: consuming Json) throws(CallError<MuxError>)
 	@inlinable public mutating func removeSection(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Json?
 	@inlinable public func videoGet() throws(CheckError) -> HangCatalogVideo
 	@inlinable public mutating func videoSet(_ value: consuming HangCatalogVideo) throws(CheckError)
@@ -10905,19 +10905,19 @@ public struct MuxCatalogGuardExtra: ~Copyable {
 	@inlinable public func echoGet() throws(CheckError) -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws(CheckError)
 	@inlinable public func includeGet() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
+	public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
 	@inlinable public func extGet() throws(CheckError) -> HangCatalog_Extra_
 	@inlinable public mutating func extSet(_ value: consuming HangCatalog_Extra_) throws(CheckError)
 	@inlinable public func skippedGet() throws(CheckError) -> HangCatalogSkipped
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws(CheckError)
-	@inlinable public func checkRenditions() throws(CallError<HangError>)
+	public func checkRenditions() throws(CallError<HangError>)
 	@inlinable public func withoutExt() throws(CheckError) -> HangCatalog
-	@inlinable public func toJson() throws(CallError<HangError>) -> Swift.String
-	@inlinable public func toVec() throws(CallError<HangError>) -> Bytes
-	@inlinable public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
+	public func toJson() throws(CallError<HangError>) -> Swift.String
+	public func toVec() throws(CallError<HangError>) -> Bytes
+	public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
 }
 public struct MuxCatalogGuardExt: ~Copyable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 	@inlinable public func videoGet() throws(CheckError) -> HangCatalogVideo
 	@inlinable public mutating func videoSet(_ value: consuming HangCatalogVideo) throws(CheckError)
 	@inlinable public func audioGet() throws(CheckError) -> HangCatalogAudio
@@ -10935,16 +10935,16 @@ public struct MuxCatalogGuardExt: ~Copyable {
 	@inlinable public func echoGet() throws(CheckError) -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws(CheckError)
 	@inlinable public func includeGet() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
+	public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws(CheckError)
 	@inlinable public func extGet() throws(CheckError) -> MuxContainerTsExt
 	@inlinable public mutating func extSet(_ value: consuming MuxContainerTsExt) throws(CheckError)
 	@inlinable public func skippedGet() throws(CheckError) -> HangCatalogSkipped
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws(CheckError)
-	@inlinable public func checkRenditions() throws(CallError<HangError>)
+	public func checkRenditions() throws(CallError<HangError>)
 	@inlinable public func withoutExt() throws(CheckError) -> HangCatalog
-	@inlinable public func toJson() throws(CallError<HangError>) -> Swift.String
-	@inlinable public func toVec() throws(CallError<HangError>) -> Bytes
-	@inlinable public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
+	public func toJson() throws(CallError<HangError>) -> Swift.String
+	public func toVec() throws(CallError<HangError>) -> Bytes
+	public func toWriter(_ writer: Bytes) throws(CallError<HangError>)
 }
 public protocol MuxCatalogProducerRef: ~Copyable {
 	func _withMuxCatalogProducer<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_catalog_Producer_ref) throws -> R) throws -> R
@@ -10972,10 +10972,10 @@ extension MuxCatalogProducerRef where Self: ~Copyable {
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws(CheckError) -> TrackInfo
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxCatalogProducerRefMut where Self: ~Copyable {
-	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalog) -> Void, _ timestamp: Timestamp) throws(CallError<MuxError>)
+	public mutating func mutate(_ f: @Sendable (inout HangCatalog) -> Void, _ timestamp: Timestamp) throws(CallError<MuxError>)
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
 	@inlinable public func nextTimestamp() throws(CheckError) -> Timestamp
@@ -10993,148 +10993,148 @@ extension MuxCatalogProducerRef where Self: ~Copyable {
 	@inlinable public func reserve() throws(CheckError) -> MuxCatalogReserved
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
+	public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
+	public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
+	public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
+	public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
+	public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
+	public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
+	public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
+	public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
+	public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
+	public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
+	public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
+	public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
 	@inlinable public func isClaimedJsonConfig(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
@@ -11155,27 +11155,27 @@ extension MuxCatalogProducerRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
+	public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
+	public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
+	public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
+	public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
 }
 extension MuxCatalogProducerRef where Self: ~Copyable {
-	@inlinable public func consume() throws(CallError<Error>) -> MuxCatalogHangConsumer
+	public func consume() throws(CallError<Error>) -> MuxCatalogHangConsumer
 }
 extension MuxCatalogProducerRefMut where Self: ~Copyable {
-	@inlinable public mutating func finish() throws(CallError<MuxError>)
+	public mutating func finish() throws(CallError<MuxError>)
 }
 public struct MuxCatalogProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogProducer
 	@inlinable public static func new(_ broadcast: inout some BroadcastProducerRefMut & ~Copyable, _ config: consuming MuxCatalogConfig) throws(CallError<MuxError>) -> MuxCatalogProducer
-	@inlinable public mutating func modify(_ timestamp: Timestamp) throws(CallError<MuxError>) -> MuxCatalogGuard
+	public mutating func modify(_ timestamp: Timestamp) throws(CallError<MuxError>) -> MuxCatalogGuard
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCatalogProducerExtraRef: ~Copyable {
@@ -11204,10 +11204,10 @@ extension MuxCatalogProducerExtraRef where Self: ~Copyable {
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws(CheckError) -> TrackInfo
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxCatalogProducerExtraRefMut where Self: ~Copyable {
-	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalog_Extra) -> Void, _ timestamp: Timestamp) throws(CallError<MuxError>)
+	public mutating func mutate(_ f: @Sendable (inout HangCatalog_Extra) -> Void, _ timestamp: Timestamp) throws(CallError<MuxError>)
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
 	@inlinable public func nextTimestamp() throws(CheckError) -> Timestamp
@@ -11225,148 +11225,148 @@ extension MuxCatalogProducerExtraRef where Self: ~Copyable {
 	@inlinable public func reserve() throws(CheckError) -> MuxCatalogReservedExtra
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
+	public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
+	public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
+	public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
+	public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
+	public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
+	public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
+	public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
+	public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
+	public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
+	public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
+	public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
+	public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
 	@inlinable public func isClaimedJsonConfig(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
@@ -11387,27 +11387,27 @@ extension MuxCatalogProducerExtraRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
+	public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
+	public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
+	public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
+	public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
 }
 extension MuxCatalogProducerExtraRef where Self: ~Copyable {
-	@inlinable public func consume() throws(CallError<Error>) -> MuxCatalogHangConsumerExtra
+	public func consume() throws(CallError<Error>) -> MuxCatalogHangConsumerExtra
 }
 extension MuxCatalogProducerExtraRefMut where Self: ~Copyable {
-	@inlinable public mutating func finish() throws(CallError<MuxError>)
+	public mutating func finish() throws(CallError<MuxError>)
 }
 public struct MuxCatalogProducerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogProducerExtra
 	@inlinable public static func new(_ broadcast: inout some BroadcastProducerRefMut & ~Copyable, _ config: consuming MuxCatalogConfigExtra) throws(CallError<MuxError>) -> MuxCatalogProducerExtra
-	@inlinable public mutating func modify(_ timestamp: Timestamp) throws(CallError<MuxError>) -> MuxCatalogGuardExtra
+	public mutating func modify(_ timestamp: Timestamp) throws(CallError<MuxError>) -> MuxCatalogGuardExtra
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCatalogProducerExtRef: ~Copyable {
@@ -11436,10 +11436,10 @@ extension MuxCatalogProducerExtRef where Self: ~Copyable {
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws(CheckError) -> TrackInfo
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxCatalogProducerExtRefMut where Self: ~Copyable {
-	@inlinable public mutating func mutate(_ f: @Sendable (inout HangCatalogExt) -> Void, _ timestamp: Timestamp) throws(CallError<MuxError>)
+	public mutating func mutate(_ f: @Sendable (inout HangCatalogExt) -> Void, _ timestamp: Timestamp) throws(CallError<MuxError>)
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
 	@inlinable public func nextTimestamp() throws(CheckError) -> Timestamp
@@ -11457,148 +11457,148 @@ extension MuxCatalogProducerExtRef where Self: ~Copyable {
 	@inlinable public func reserve() throws(CheckError) -> MuxCatalogReservedExt
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
+	public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
+	public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
+	public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
+	public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
+	public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
+	public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
+	public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
+	public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
+	public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
+	public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
+	public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
+	public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
 	@inlinable public func isClaimedJsonConfig(_ name: borrowing some View_moq_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
@@ -11619,27 +11619,27 @@ extension MuxCatalogProducerExtRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
+	public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
+	public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws(CallError<MuxError>) -> MuxJsonSnapshotJson
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
+	public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
+	public func jsonStreamJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>) -> MuxJsonStreamJson
 }
 extension MuxCatalogProducerExtRef where Self: ~Copyable {
-	@inlinable public func consume() throws(CallError<Error>) -> MuxCatalogHangConsumerExt
+	public func consume() throws(CallError<Error>) -> MuxCatalogHangConsumerExt
 }
 extension MuxCatalogProducerExtRefMut where Self: ~Copyable {
-	@inlinable public mutating func finish() throws(CallError<MuxError>)
+	public mutating func finish() throws(CallError<MuxError>)
 }
 public struct MuxCatalogProducerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogProducerExt
 	@inlinable public static func new(_ broadcast: inout some BroadcastProducerRefMut & ~Copyable, _ config: consuming MuxCatalogConfigExt) throws(CallError<MuxError>) -> MuxCatalogProducerExt
-	@inlinable public mutating func modify(_ timestamp: Timestamp) throws(CallError<MuxError>) -> MuxCatalogGuardExt
+	public mutating func modify(_ timestamp: Timestamp) throws(CallError<MuxError>) -> MuxCatalogGuardExt
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCatalogTimebaseRef: ~Copyable {
@@ -11665,10 +11665,10 @@ extension Ref where T == MuxCatalogTimebase {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebase
 }
 extension MuxCatalogTimebaseRef where Self: ~Copyable {
-	@inlinable public func place(_ pts: Timestamp, _ wall: ClockWall) throws(CallError<MuxError>)
+	public func place(_ pts: Timestamp, _ wall: ClockWall) throws(CallError<MuxError>)
 }
 extension MuxCatalogTimebaseRef where Self: ~Copyable {
-	@inlinable public func shift(_ pts: Timestamp) throws(CallError<MuxError>) -> Timestamp
+	public func shift(_ pts: Timestamp) throws(CallError<MuxError>) -> Timestamp
 }
 public struct MuxCatalogTimebase: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebase
@@ -11696,10 +11696,10 @@ extension Ref where T == MuxCatalogTimebaseExtra {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebaseExtra
 }
 extension MuxCatalogTimebaseExtraRef where Self: ~Copyable {
-	@inlinable public func place(_ pts: Timestamp, _ wall: ClockWall) throws(CallError<MuxError>)
+	public func place(_ pts: Timestamp, _ wall: ClockWall) throws(CallError<MuxError>)
 }
 extension MuxCatalogTimebaseExtraRef where Self: ~Copyable {
-	@inlinable public func shift(_ pts: Timestamp) throws(CallError<MuxError>) -> Timestamp
+	public func shift(_ pts: Timestamp) throws(CallError<MuxError>) -> Timestamp
 }
 public struct MuxCatalogTimebaseExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebaseExtra
@@ -11727,10 +11727,10 @@ extension Ref where T == MuxCatalogTimebaseExt {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebaseExt
 }
 extension MuxCatalogTimebaseExtRef where Self: ~Copyable {
-	@inlinable public func place(_ pts: Timestamp, _ wall: ClockWall) throws(CallError<MuxError>)
+	public func place(_ pts: Timestamp, _ wall: ClockWall) throws(CallError<MuxError>)
 }
 extension MuxCatalogTimebaseExtRef where Self: ~Copyable {
-	@inlinable public func shift(_ pts: Timestamp) throws(CallError<MuxError>) -> Timestamp
+	public func shift(_ pts: Timestamp) throws(CallError<MuxError>) -> Timestamp
 }
 public struct MuxCatalogTimebaseExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogTimebaseExt
@@ -11761,151 +11761,151 @@ extension MuxCatalogReservedRef where Self: ~Copyable {
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws(CheckError) -> TrackInfo
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
+	public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
+	public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
+	public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
+	public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
+	public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
+	public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
+	public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
+	public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
+	public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
+	public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
+	public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
+	public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogReservedRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 public struct MuxCatalogReserved: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogReserved
@@ -11937,151 +11937,151 @@ extension MuxCatalogReservedExtraRef where Self: ~Copyable {
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws(CheckError) -> TrackInfo
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
+	public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
+	public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
+	public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
+	public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
+	public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
+	public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
+	public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
+	public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
+	public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
+	public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
+	public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
+	public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogReservedExtraRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 public struct MuxCatalogReservedExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogReservedExtra
@@ -12113,151 +12113,151 @@ extension MuxCatalogReservedExtRef where Self: ~Copyable {
 	@inlinable public func trackInfo(_ priority: Swift.Int8) throws(CheckError) -> TrackInfo
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func videoHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func videoCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func videoFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func videoLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func videoLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func videoRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func audioHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func audioCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func audioFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func audioLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func audioLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func audioRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func textHangWire(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func textCtsWire(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func textFmp4Wire(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func textLegacyWire(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func textLocWire(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func textRawWire(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
+	public func trackHangWireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireJsonConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
+	public func trackHangWireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireBinaryConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
+	public func trackHangWireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
+	public func trackHangWireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
+	public func trackHangWireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerHangWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
+	public func trackCtsWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireJsonConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
+	public func trackCtsWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireBinaryConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
+	public func trackCtsWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
+	public func trackCtsWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
+	public func trackCtsWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerCtsWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
+	public func trackFmp4WireJsonConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireJsonConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
+	public func trackFmp4WireBinaryConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireBinaryConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
+	public func trackFmp4WireVideoConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
+	public func trackFmp4WireAudioConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
+	public func trackFmp4WireTextConfig(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerFmp4WireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
+	public func trackLegacyWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireJsonConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
+	public func trackLegacyWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireBinaryConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
+	public func trackLegacyWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
+	public func trackLegacyWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
+	public func trackLegacyWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLegacyWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
+	public func trackLocWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireJsonConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
+	public func trackLocWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireBinaryConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
+	public func trackLocWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
+	public func trackLocWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
+	public func trackLocWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerLocWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerLocWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
+	public func trackRawWireJsonConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogJsonConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireJsonConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
+	public func trackRawWireBinaryConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogBinaryConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireBinaryConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
+	public func trackRawWireVideoConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogVideoConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireVideoConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
+	public func trackRawWireAudioConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogAudioConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireAudioConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
+	public func trackRawWireTextConfig(_ track: consuming TrackProducer, _ container: MuxContainerRawWire, _ config: consuming HangCatalogTextConfig?) throws(CallError<MuxError>) -> MuxContainerProducerRawWireTextConfig
 }
 extension MuxCatalogReservedExtRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 public struct MuxCatalogReservedExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxCatalogReservedExt
@@ -12292,7 +12292,7 @@ extension MuxCatalogVideoHintRef where Self: ~Copyable {
 	@inlinable public var codecGet: Ref<RustValue_moq_option_hang_catalog_VideoCodec> { get }
 }
 extension MuxCatalogVideoHintRefMut where Self: ~Copyable {
-	@inlinable public mutating func codecSet(_ value: HangCatalogVideoCodec?) throws(CheckError)
+	public mutating func codecSet(_ value: HangCatalogVideoCodec?) throws(CheckError)
 }
 extension MuxCatalogVideoHintRef where Self: ~Copyable {
 	@inlinable public var codedWidthGet: Swift.UInt32? { get }
@@ -12439,7 +12439,7 @@ extension MuxContainerConsumerHangWireRef where Self: ~Copyable {
 	@inlinable public func backlog() throws(CheckError) -> ClockInstant?
 }
 extension MuxContainerConsumerHangWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 }
 extension MuxContainerConsumerHangWireRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
@@ -12476,7 +12476,7 @@ extension MuxContainerConsumerCtsWireRef where Self: ~Copyable {
 	@inlinable public func backlog() throws(CheckError) -> ClockInstant?
 }
 extension MuxContainerConsumerCtsWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 }
 extension MuxContainerConsumerCtsWireRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
@@ -12513,7 +12513,7 @@ extension MuxContainerConsumerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func backlog() throws(CheckError) -> ClockInstant?
 }
 extension MuxContainerConsumerFmp4WireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 }
 extension MuxContainerConsumerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
@@ -12550,7 +12550,7 @@ extension MuxContainerConsumerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func backlog() throws(CheckError) -> ClockInstant?
 }
 extension MuxContainerConsumerLegacyWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 }
 extension MuxContainerConsumerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
@@ -12587,7 +12587,7 @@ extension MuxContainerConsumerLocWireRef where Self: ~Copyable {
 	@inlinable public func backlog() throws(CheckError) -> ClockInstant?
 }
 extension MuxContainerConsumerLocWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 }
 extension MuxContainerConsumerLocWireRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
@@ -12624,7 +12624,7 @@ extension MuxContainerConsumerRawWireRef where Self: ~Copyable {
 	@inlinable public func backlog() throws(CheckError) -> ClockInstant?
 }
 extension MuxContainerConsumerRawWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerRead?
 }
 extension MuxContainerConsumerRawWireRef where Self: ~Copyable {
 	@inlinable public func isSkipped(_ groups: RangeU64) throws(CheckError) -> Swift.Bool
@@ -12658,7 +12658,7 @@ extension MuxContainerGroupConsumerHangWireRef where Self: ~Copyable {
 	@inlinable public func start() throws(CheckError) -> Swift.UInt64
 }
 extension MuxContainerGroupConsumerHangWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
 public struct MuxContainerGroupConsumerHangWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: consuming MuxCatalogHangWire) throws(CheckError) -> MuxContainerGroupConsumerHangWire
@@ -12686,7 +12686,7 @@ extension MuxContainerGroupConsumerCtsWireRef where Self: ~Copyable {
 	@inlinable public func start() throws(CheckError) -> Swift.UInt64
 }
 extension MuxContainerGroupConsumerCtsWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
 public struct MuxContainerGroupConsumerCtsWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: MuxContainerCtsWire) throws(CheckError) -> MuxContainerGroupConsumerCtsWire
@@ -12714,7 +12714,7 @@ extension MuxContainerGroupConsumerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func start() throws(CheckError) -> Swift.UInt64
 }
 extension MuxContainerGroupConsumerFmp4WireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
 public struct MuxContainerGroupConsumerFmp4Wire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: consuming MuxContainerFmp4Wire) throws(CheckError) -> MuxContainerGroupConsumerFmp4Wire
@@ -12742,7 +12742,7 @@ extension MuxContainerGroupConsumerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func start() throws(CheckError) -> Swift.UInt64
 }
 extension MuxContainerGroupConsumerLegacyWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
 public struct MuxContainerGroupConsumerLegacyWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: MuxContainerLegacyWire) throws(CheckError) -> MuxContainerGroupConsumerLegacyWire
@@ -12770,7 +12770,7 @@ extension MuxContainerGroupConsumerLocWireRef where Self: ~Copyable {
 	@inlinable public func start() throws(CheckError) -> Swift.UInt64
 }
 extension MuxContainerGroupConsumerLocWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
 public struct MuxContainerGroupConsumerLocWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: MuxContainerLocWire) throws(CheckError) -> MuxContainerGroupConsumerLocWire
@@ -12798,7 +12798,7 @@ extension MuxContainerGroupConsumerRawWireRef where Self: ~Copyable {
 	@inlinable public func start() throws(CheckError) -> Swift.UInt64
 }
 extension MuxContainerGroupConsumerRawWireRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func read() async throws -> MuxContainerFrame?
 }
 public struct MuxContainerGroupConsumerRawWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ group: consuming GroupConsumer, _ format: MuxContainerRawWire) throws(CheckError) -> MuxContainerGroupConsumerRawWire
@@ -14147,10 +14147,10 @@ public struct MuxContainerFinishedRawWire: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public struct MuxContainerGuardUnit: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 }
 public struct MuxContainerGuardAudioConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 	@inlinable public func broadcastGet() throws(CheckError) -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws(CheckError)
 	@inlinable public var trackGet: Swift.String? { get }
@@ -14158,13 +14158,13 @@ public struct MuxContainerGuardAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var labelGet: Swift.String? { get }
 	@inlinable public mutating func labelSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var codecGet: HangCatalogAudioCodec { get }
-	@inlinable public mutating func codecSet(_ value: HangCatalogAudioCodec) throws(CheckError)
+	public mutating func codecSet(_ value: HangCatalogAudioCodec) throws(CheckError)
 	@inlinable public var sampleRateGet: Swift.UInt32 { get }
 	@inlinable public mutating func sampleRateSet(_ value: Swift.UInt32) throws(CheckError)
 	@inlinable public var channelCountGet: Swift.UInt32 { get }
 	@inlinable public mutating func channelCountSet(_ value: Swift.UInt32) throws(CheckError)
 	@inlinable public var layoutGet: HangCatalogAudioLayout? { get }
-	@inlinable public mutating func layoutSet(_ value: HangCatalogAudioLayout?) throws(CheckError)
+	public mutating func layoutSet(_ value: HangCatalogAudioLayout?) throws(CheckError)
 	@inlinable public var bitrateGet: Swift.UInt64? { get }
 	@inlinable public mutating func bitrateSet(_ value: Swift.UInt64?) throws(CheckError)
 	@inlinable public var enabledGet: Swift.Bool { get }
@@ -14182,13 +14182,13 @@ public struct MuxContainerGuardAudioConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func sameIdentity(_ other: borrowing some HangCatalogAudioConfigRef & ~Copyable) throws(CheckError) -> Swift.Bool
 }
 public struct MuxContainerGuardBinaryConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 	@inlinable public func broadcastGet() throws(CheckError) -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws(CheckError)
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var modeGet: HangCatalogMode { get }
-	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
+	public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
 	@inlinable public var mimeGet: Swift.String? { get }
 	@inlinable public mutating func mimeSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var bitrateGet: Swift.UInt64? { get }
@@ -14198,16 +14198,16 @@ public struct MuxContainerGuardBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var delayGet: RustDuration? { get }
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws(CheckError)
 	@inlinable public func extraGet() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, Json>>
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
+	public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
 }
 public struct MuxContainerGuardJsonConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 	@inlinable public func broadcastGet() throws(CheckError) -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws(CheckError)
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var modeGet: HangCatalogMode { get }
-	@inlinable public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
+	public mutating func modeSet(_ value: HangCatalogMode) throws(CheckError)
 	@inlinable public var schemaGet: Swift.String? { get }
 	@inlinable public mutating func schemaSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var bitrateGet: Swift.UInt64? { get }
@@ -14217,18 +14217,18 @@ public struct MuxContainerGuardJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var delayGet: RustDuration? { get }
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws(CheckError)
 	@inlinable public func extraGet() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, Json>>
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
+	public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError)
 }
 public struct MuxContainerGuardTextConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 	@inlinable public func broadcastGet() throws(CheckError) -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws(CheckError)
 	@inlinable public var trackGet: Swift.String? { get }
 	@inlinable public mutating func trackSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var formatGet: HangCatalogTextFormat { get }
-	@inlinable public mutating func formatSet(_ value: HangCatalogTextFormat) throws(CheckError)
+	public mutating func formatSet(_ value: HangCatalogTextFormat) throws(CheckError)
 	@inlinable public var roleGet: HangCatalogTextRole { get }
-	@inlinable public mutating func roleSet(_ value: HangCatalogTextRole) throws(CheckError)
+	public mutating func roleSet(_ value: HangCatalogTextRole) throws(CheckError)
 	@inlinable public var langGet: Swift.String? { get }
 	@inlinable public mutating func langSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var labelGet: Swift.String? { get }
@@ -14241,7 +14241,7 @@ public struct MuxContainerGuardTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws(CheckError)
 }
 public struct MuxContainerGuardVideoConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func commit() throws(CallError<MuxError>)
+	public consuming func commit() throws(CallError<MuxError>)
 	@inlinable public func broadcastGet() throws(CheckError) -> PathRelative?
 	@inlinable public mutating func broadcastSet(_ value: consuming PathRelative?) throws(CheckError)
 	@inlinable public var trackGet: Swift.String? { get }
@@ -14249,7 +14249,7 @@ public struct MuxContainerGuardVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var labelGet: Swift.String? { get }
 	@inlinable public mutating func labelSet(_ value: Swift.String?) throws(CheckError)
 	@inlinable public var codecGet: HangCatalogVideoCodec { get }
-	@inlinable public mutating func codecSet(_ value: HangCatalogVideoCodec) throws(CheckError)
+	public mutating func codecSet(_ value: HangCatalogVideoCodec) throws(CheckError)
 	@inlinable public var descriptionGet: Bytes? { get }
 	@inlinable public mutating func descriptionSet(_ value: Bytes?) throws(CheckError)
 	@inlinable public var codedWidthGet: Swift.UInt32? { get }
@@ -14265,7 +14265,7 @@ public struct MuxContainerGuardVideoConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public func projectionGet() throws(CheckError) -> HangCatalogProjection?
 	@inlinable public mutating func projectionSet(_ value: consuming HangCatalogProjection?) throws(CheckError)
 	@inlinable public var stereoGet: HangCatalogStereo? { get }
-	@inlinable public mutating func stereoSet(_ value: HangCatalogStereo?) throws(CheckError)
+	public mutating func stereoSet(_ value: HangCatalogStereo?) throws(CheckError)
 	@inlinable public var interlacedGet: Swift.Bool { get }
 	@inlinable public mutating func interlacedSet(_ value: Swift.Bool) throws(CheckError)
 	@inlinable public var bitrateGet: Swift.UInt64? { get }
@@ -14308,13 +14308,13 @@ extension RefMut: MuxContainerProducerHangWireAudioConfigRef, MuxContainerProduc
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerHangWireAudioConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerHangWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -14347,13 +14347,13 @@ extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerHangWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -14365,16 +14365,16 @@ extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -14398,11 +14398,11 @@ extension MuxContainerProducerHangWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerHangWireAudioConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerHangWireAudioConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerHangWireAudioConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerHangWireBinaryConfigRef: ~Copyable {
@@ -14425,13 +14425,13 @@ extension RefMut: MuxContainerProducerHangWireBinaryConfigRef, MuxContainerProdu
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerHangWireBinaryConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerHangWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -14464,13 +14464,13 @@ extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerHangWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -14482,16 +14482,16 @@ extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -14515,11 +14515,11 @@ extension MuxContainerProducerHangWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerHangWireBinaryConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerHangWireBinaryConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerHangWireBinaryConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireBinaryConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireBinaryConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireBinaryConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireBinaryConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerHangWireJsonConfigRef: ~Copyable {
@@ -14542,13 +14542,13 @@ extension RefMut: MuxContainerProducerHangWireJsonConfigRef, MuxContainerProduce
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerHangWireJsonConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerHangWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -14581,13 +14581,13 @@ extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerHangWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -14599,16 +14599,16 @@ extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -14632,11 +14632,11 @@ extension MuxContainerProducerHangWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerHangWireJsonConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerHangWireJsonConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerHangWireJsonConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireJsonConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireJsonConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireJsonConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireJsonConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerHangWireTextConfigRef: ~Copyable {
@@ -14659,13 +14659,13 @@ extension RefMut: MuxContainerProducerHangWireTextConfigRef, MuxContainerProduce
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerHangWireTextConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerHangWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -14698,13 +14698,13 @@ extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerHangWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -14716,16 +14716,16 @@ extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -14749,11 +14749,11 @@ extension MuxContainerProducerHangWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerHangWireTextConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerHangWireTextConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerHangWireTextConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireTextConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireTextConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireTextConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireTextConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerHangWireVideoConfigRef: ~Copyable {
@@ -14776,13 +14776,13 @@ extension RefMut: MuxContainerProducerHangWireVideoConfigRef, MuxContainerProduc
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerHangWireVideoConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerHangWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -14815,13 +14815,13 @@ extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerHangWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -14833,16 +14833,16 @@ extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -14866,11 +14866,11 @@ extension MuxContainerProducerHangWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerHangWireVideoConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerHangWireVideoConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerHangWireVideoConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerHangWireRef: ~Copyable {
@@ -14893,13 +14893,13 @@ extension RefMut: MuxContainerProducerHangWireRef, MuxContainerProducerHangWireR
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {}
 extension MuxContainerProducerHangWireRefMut where Self: ~Copyable {}
 extension MuxContainerProducerHangWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func set() throws(CallError<MuxError>)
+	public mutating func set() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -14932,13 +14932,13 @@ extension MuxContainerProducerHangWireRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerHangWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -14950,16 +14950,16 @@ extension MuxContainerProducerHangWireRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerHangWireRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -14984,11 +14984,11 @@ extension MuxContainerProducerHangWireRef where Self: ~Copyable {
 }
 public struct MuxContainerProducerHangWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackProducer, _ container: consuming MuxCatalogHangWire) throws(CheckError) -> MuxContainerProducerHangWire
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerHangWire
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerHangWire
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWire
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWire
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWire
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedHangWire
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerCtsWireAudioConfigRef: ~Copyable {
@@ -15011,13 +15011,13 @@ extension RefMut: MuxContainerProducerCtsWireAudioConfigRef, MuxContainerProduce
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireAudioConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15050,13 +15050,13 @@ extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerCtsWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15068,16 +15068,16 @@ extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15101,11 +15101,11 @@ extension MuxContainerProducerCtsWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerCtsWireAudioConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerCtsWireAudioConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerCtsWireAudioConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireAudioConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireAudioConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireAudioConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerCtsWireBinaryConfigRef: ~Copyable {
@@ -15128,13 +15128,13 @@ extension RefMut: MuxContainerProducerCtsWireBinaryConfigRef, MuxContainerProduc
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireBinaryConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15167,13 +15167,13 @@ extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerCtsWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15185,16 +15185,16 @@ extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15218,11 +15218,11 @@ extension MuxContainerProducerCtsWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerCtsWireBinaryConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerCtsWireBinaryConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerCtsWireBinaryConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireBinaryConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireBinaryConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireBinaryConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireBinaryConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerCtsWireJsonConfigRef: ~Copyable {
@@ -15245,13 +15245,13 @@ extension RefMut: MuxContainerProducerCtsWireJsonConfigRef, MuxContainerProducer
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireJsonConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15284,13 +15284,13 @@ extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerCtsWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15302,16 +15302,16 @@ extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15335,11 +15335,11 @@ extension MuxContainerProducerCtsWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerCtsWireJsonConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerCtsWireJsonConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerCtsWireJsonConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireJsonConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireJsonConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireJsonConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireJsonConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerCtsWireTextConfigRef: ~Copyable {
@@ -15362,13 +15362,13 @@ extension RefMut: MuxContainerProducerCtsWireTextConfigRef, MuxContainerProducer
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireTextConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15401,13 +15401,13 @@ extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerCtsWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15419,16 +15419,16 @@ extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15452,11 +15452,11 @@ extension MuxContainerProducerCtsWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerCtsWireTextConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerCtsWireTextConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerCtsWireTextConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireTextConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireTextConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireTextConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireTextConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerCtsWireVideoConfigRef: ~Copyable {
@@ -15479,13 +15479,13 @@ extension RefMut: MuxContainerProducerCtsWireVideoConfigRef, MuxContainerProduce
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireVideoConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15518,13 +15518,13 @@ extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerCtsWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15536,16 +15536,16 @@ extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15569,11 +15569,11 @@ extension MuxContainerProducerCtsWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerCtsWireVideoConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerCtsWireVideoConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerCtsWireVideoConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireVideoConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireVideoConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireVideoConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerCtsWireRef: ~Copyable {
@@ -15596,13 +15596,13 @@ extension RefMut: MuxContainerProducerCtsWireRef, MuxContainerProducerCtsWireRef
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireRefMut where Self: ~Copyable {}
 extension MuxContainerProducerCtsWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func set() throws(CallError<MuxError>)
+	public mutating func set() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15635,13 +15635,13 @@ extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerCtsWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15653,16 +15653,16 @@ extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15687,11 +15687,11 @@ extension MuxContainerProducerCtsWireRef where Self: ~Copyable {
 }
 public struct MuxContainerProducerCtsWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerCtsWire) throws(CheckError) -> MuxContainerProducerCtsWire
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerCtsWire
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerCtsWire
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWire
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWire
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedCtsWire
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedCtsWire
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerFmp4WireAudioConfigRef: ~Copyable {
@@ -15714,13 +15714,13 @@ extension RefMut: MuxContainerProducerFmp4WireAudioConfigRef, MuxContainerProduc
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireAudioConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15753,13 +15753,13 @@ extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerFmp4WireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15771,16 +15771,16 @@ extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15804,11 +15804,11 @@ extension MuxContainerProducerFmp4WireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerFmp4WireAudioConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerFmp4WireAudioConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerFmp4WireAudioConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireAudioConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireAudioConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireAudioConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerFmp4WireBinaryConfigRef: ~Copyable {
@@ -15831,13 +15831,13 @@ extension RefMut: MuxContainerProducerFmp4WireBinaryConfigRef, MuxContainerProdu
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireBinaryConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15870,13 +15870,13 @@ extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -15888,16 +15888,16 @@ extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -15921,11 +15921,11 @@ extension MuxContainerProducerFmp4WireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerFmp4WireBinaryConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerFmp4WireBinaryConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerFmp4WireBinaryConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireBinaryConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireBinaryConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireBinaryConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireBinaryConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerFmp4WireJsonConfigRef: ~Copyable {
@@ -15948,13 +15948,13 @@ extension RefMut: MuxContainerProducerFmp4WireJsonConfigRef, MuxContainerProduce
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireJsonConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -15987,13 +15987,13 @@ extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerFmp4WireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16005,16 +16005,16 @@ extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16038,11 +16038,11 @@ extension MuxContainerProducerFmp4WireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerFmp4WireJsonConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerFmp4WireJsonConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerFmp4WireJsonConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireJsonConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireJsonConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireJsonConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireJsonConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerFmp4WireTextConfigRef: ~Copyable {
@@ -16065,13 +16065,13 @@ extension RefMut: MuxContainerProducerFmp4WireTextConfigRef, MuxContainerProduce
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireTextConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16104,13 +16104,13 @@ extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerFmp4WireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16122,16 +16122,16 @@ extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16155,11 +16155,11 @@ extension MuxContainerProducerFmp4WireTextConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerFmp4WireTextConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerFmp4WireTextConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerFmp4WireTextConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireTextConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireTextConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireTextConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireTextConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerFmp4WireVideoConfigRef: ~Copyable {
@@ -16182,13 +16182,13 @@ extension RefMut: MuxContainerProducerFmp4WireVideoConfigRef, MuxContainerProduc
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireVideoConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16221,13 +16221,13 @@ extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerFmp4WireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16239,16 +16239,16 @@ extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16272,11 +16272,11 @@ extension MuxContainerProducerFmp4WireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerFmp4WireVideoConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerFmp4WireVideoConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerFmp4WireVideoConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireVideoConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireVideoConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireVideoConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4WireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerFmp4WireRef: ~Copyable {
@@ -16299,13 +16299,13 @@ extension RefMut: MuxContainerProducerFmp4WireRef, MuxContainerProducerFmp4WireR
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireRefMut where Self: ~Copyable {}
 extension MuxContainerProducerFmp4WireRefMut where Self: ~Copyable {
-	@inlinable public mutating func set() throws(CallError<MuxError>)
+	public mutating func set() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16338,13 +16338,13 @@ extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerFmp4WireRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16356,16 +16356,16 @@ extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16390,11 +16390,11 @@ extension MuxContainerProducerFmp4WireRef where Self: ~Copyable {
 }
 public struct MuxContainerProducerFmp4Wire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackProducer, _ container: consuming MuxContainerFmp4Wire) throws(CheckError) -> MuxContainerProducerFmp4Wire
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerFmp4Wire
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerFmp4Wire
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4Wire
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4Wire
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedFmp4Wire
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedFmp4Wire
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLegacyWireAudioConfigRef: ~Copyable {
@@ -16417,13 +16417,13 @@ extension RefMut: MuxContainerProducerLegacyWireAudioConfigRef, MuxContainerProd
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireAudioConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16456,13 +16456,13 @@ extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLegacyWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16474,16 +16474,16 @@ extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16507,11 +16507,11 @@ extension MuxContainerProducerLegacyWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLegacyWireAudioConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLegacyWireAudioConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLegacyWireAudioConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireAudioConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireAudioConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireAudioConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLegacyWireBinaryConfigRef: ~Copyable {
@@ -16534,13 +16534,13 @@ extension RefMut: MuxContainerProducerLegacyWireBinaryConfigRef, MuxContainerPro
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireBinaryConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16573,13 +16573,13 @@ extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16591,16 +16591,16 @@ extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16624,11 +16624,11 @@ extension MuxContainerProducerLegacyWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLegacyWireBinaryConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLegacyWireBinaryConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLegacyWireBinaryConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireBinaryConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireBinaryConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireBinaryConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireBinaryConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLegacyWireJsonConfigRef: ~Copyable {
@@ -16651,13 +16651,13 @@ extension RefMut: MuxContainerProducerLegacyWireJsonConfigRef, MuxContainerProdu
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireJsonConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16690,13 +16690,13 @@ extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLegacyWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16708,16 +16708,16 @@ extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16741,11 +16741,11 @@ extension MuxContainerProducerLegacyWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLegacyWireJsonConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLegacyWireJsonConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLegacyWireJsonConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireJsonConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireJsonConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireJsonConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireJsonConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLegacyWireTextConfigRef: ~Copyable {
@@ -16768,13 +16768,13 @@ extension RefMut: MuxContainerProducerLegacyWireTextConfigRef, MuxContainerProdu
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireTextConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16807,13 +16807,13 @@ extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLegacyWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16825,16 +16825,16 @@ extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16858,11 +16858,11 @@ extension MuxContainerProducerLegacyWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLegacyWireTextConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLegacyWireTextConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLegacyWireTextConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireTextConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireTextConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireTextConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireTextConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLegacyWireVideoConfigRef: ~Copyable {
@@ -16885,13 +16885,13 @@ extension RefMut: MuxContainerProducerLegacyWireVideoConfigRef, MuxContainerProd
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireVideoConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -16924,13 +16924,13 @@ extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLegacyWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -16942,16 +16942,16 @@ extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -16975,11 +16975,11 @@ extension MuxContainerProducerLegacyWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLegacyWireVideoConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLegacyWireVideoConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLegacyWireVideoConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireVideoConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireVideoConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireVideoConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLegacyWireRef: ~Copyable {
@@ -17002,13 +17002,13 @@ extension RefMut: MuxContainerProducerLegacyWireRef, MuxContainerProducerLegacyW
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLegacyWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func set() throws(CallError<MuxError>)
+	public mutating func set() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17041,13 +17041,13 @@ extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLegacyWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17059,16 +17059,16 @@ extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17093,11 +17093,11 @@ extension MuxContainerProducerLegacyWireRef where Self: ~Copyable {
 }
 public struct MuxContainerProducerLegacyWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerLegacyWire) throws(CheckError) -> MuxContainerProducerLegacyWire
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLegacyWire
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLegacyWire
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWire
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWire
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWire
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLegacyWire
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLocWireAudioConfigRef: ~Copyable {
@@ -17120,13 +17120,13 @@ extension RefMut: MuxContainerProducerLocWireAudioConfigRef, MuxContainerProduce
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLocWireAudioConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLocWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17159,13 +17159,13 @@ extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLocWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17177,16 +17177,16 @@ extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17210,11 +17210,11 @@ extension MuxContainerProducerLocWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLocWireAudioConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLocWireAudioConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLocWireAudioConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireAudioConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireAudioConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireAudioConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLocWireBinaryConfigRef: ~Copyable {
@@ -17237,13 +17237,13 @@ extension RefMut: MuxContainerProducerLocWireBinaryConfigRef, MuxContainerProduc
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLocWireBinaryConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLocWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17276,13 +17276,13 @@ extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLocWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17294,16 +17294,16 @@ extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17327,11 +17327,11 @@ extension MuxContainerProducerLocWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLocWireBinaryConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLocWireBinaryConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLocWireBinaryConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireBinaryConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireBinaryConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireBinaryConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireBinaryConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLocWireJsonConfigRef: ~Copyable {
@@ -17354,13 +17354,13 @@ extension RefMut: MuxContainerProducerLocWireJsonConfigRef, MuxContainerProducer
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLocWireJsonConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLocWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17393,13 +17393,13 @@ extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLocWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17411,16 +17411,16 @@ extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17444,11 +17444,11 @@ extension MuxContainerProducerLocWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLocWireJsonConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLocWireJsonConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLocWireJsonConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireJsonConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireJsonConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireJsonConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireJsonConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLocWireTextConfigRef: ~Copyable {
@@ -17471,13 +17471,13 @@ extension RefMut: MuxContainerProducerLocWireTextConfigRef, MuxContainerProducer
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLocWireTextConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLocWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17510,13 +17510,13 @@ extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLocWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17528,16 +17528,16 @@ extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17561,11 +17561,11 @@ extension MuxContainerProducerLocWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLocWireTextConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLocWireTextConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLocWireTextConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireTextConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireTextConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireTextConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireTextConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLocWireVideoConfigRef: ~Copyable {
@@ -17588,13 +17588,13 @@ extension RefMut: MuxContainerProducerLocWireVideoConfigRef, MuxContainerProduce
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerLocWireVideoConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLocWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17627,13 +17627,13 @@ extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLocWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17645,16 +17645,16 @@ extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17678,11 +17678,11 @@ extension MuxContainerProducerLocWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerLocWireVideoConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLocWireVideoConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLocWireVideoConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireVideoConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireVideoConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWireVideoConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerLocWireRef: ~Copyable {
@@ -17705,13 +17705,13 @@ extension RefMut: MuxContainerProducerLocWireRef, MuxContainerProducerLocWireRef
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {}
 extension MuxContainerProducerLocWireRefMut where Self: ~Copyable {}
 extension MuxContainerProducerLocWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func set() throws(CallError<MuxError>)
+	public mutating func set() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17744,13 +17744,13 @@ extension MuxContainerProducerLocWireRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerLocWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17762,16 +17762,16 @@ extension MuxContainerProducerLocWireRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerLocWireRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17796,11 +17796,11 @@ extension MuxContainerProducerLocWireRef where Self: ~Copyable {
 }
 public struct MuxContainerProducerLocWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerLocWire) throws(CheckError) -> MuxContainerProducerLocWire
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerLocWire
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerLocWire
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWire
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWire
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedLocWire
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedLocWire
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerRawWireAudioConfigRef: ~Copyable {
@@ -17823,13 +17823,13 @@ extension RefMut: MuxContainerProducerRawWireAudioConfigRef, MuxContainerProduce
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerRawWireAudioConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerRawWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17862,13 +17862,13 @@ extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerRawWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireAudioConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17880,16 +17880,16 @@ extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -17913,11 +17913,11 @@ extension MuxContainerProducerRawWireAudioConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerRawWireAudioConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardAudioConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerRawWireAudioConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerRawWireAudioConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireAudioConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireAudioConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireAudioConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerRawWireBinaryConfigRef: ~Copyable {
@@ -17940,13 +17940,13 @@ extension RefMut: MuxContainerProducerRawWireBinaryConfigRef, MuxContainerProduc
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerRawWireBinaryConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerRawWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogBinaryConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -17979,13 +17979,13 @@ extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerRawWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireBinaryConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -17997,16 +17997,16 @@ extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -18030,11 +18030,11 @@ extension MuxContainerProducerRawWireBinaryConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerRawWireBinaryConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardBinaryConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerRawWireBinaryConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerRawWireBinaryConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireBinaryConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireBinaryConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireBinaryConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireBinaryConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerRawWireJsonConfigRef: ~Copyable {
@@ -18057,13 +18057,13 @@ extension RefMut: MuxContainerProducerRawWireJsonConfigRef, MuxContainerProducer
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerRawWireJsonConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerRawWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogJsonConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -18096,13 +18096,13 @@ extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerRawWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireJsonConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -18114,16 +18114,16 @@ extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -18147,11 +18147,11 @@ extension MuxContainerProducerRawWireJsonConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerRawWireJsonConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardJsonConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerRawWireJsonConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerRawWireJsonConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireJsonConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireJsonConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireJsonConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireJsonConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerRawWireTextConfigRef: ~Copyable {
@@ -18174,13 +18174,13 @@ extension RefMut: MuxContainerProducerRawWireTextConfigRef, MuxContainerProducer
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerRawWireTextConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerRawWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogTextConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -18213,13 +18213,13 @@ extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerRawWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireTextConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -18231,16 +18231,16 @@ extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -18264,11 +18264,11 @@ extension MuxContainerProducerRawWireTextConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerRawWireTextConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardTextConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerRawWireTextConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerRawWireTextConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireTextConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireTextConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireTextConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireTextConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerRawWireVideoConfigRef: ~Copyable {
@@ -18291,13 +18291,13 @@ extension RefMut: MuxContainerProducerRawWireVideoConfigRef, MuxContainerProduce
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {}
 extension MuxContainerProducerRawWireVideoConfigRefMut where Self: ~Copyable {}
 extension MuxContainerProducerRawWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
+	public mutating func set(_ config: consuming HangCatalogVideoConfig) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -18330,13 +18330,13 @@ extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerRawWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireVideoConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -18348,16 +18348,16 @@ extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -18381,11 +18381,11 @@ extension MuxContainerProducerRawWireVideoConfigRef where Self: ~Copyable {
 	@inlinable public func requests() throws(CheckError) -> TrackRequests
 }
 public struct MuxContainerProducerRawWireVideoConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardVideoConfig
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerRawWireVideoConfig
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerRawWireVideoConfig
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireVideoConfig
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireVideoConfig
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWireVideoConfig
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerProducerRawWireRef: ~Copyable {
@@ -18408,13 +18408,13 @@ extension RefMut: MuxContainerProducerRawWireRef, MuxContainerProducerRawWireRef
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {}
 extension MuxContainerProducerRawWireRefMut where Self: ~Copyable {}
 extension MuxContainerProducerRawWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func set() throws(CallError<MuxError>)
+	public mutating func set() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
+	public mutating func setBitrate(_ bitrate: Swift.UInt64) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
-	@inlinable public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
+	public func timestamp(_ hint: Timestamp?) throws(CallError<MuxError>) -> Timestamp
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
@@ -18447,13 +18447,13 @@ extension MuxContainerProducerRawWireRef where Self: ~Copyable {
 	@inlinable public func liveEdge() throws(CheckError) -> Timestamp?
 }
 extension MuxContainerProducerRawWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
+	public mutating func write(_ frame: MuxContainerFrame) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
 	@inlinable public func consume() throws(CheckError) -> TrackSubscriber
@@ -18465,16 +18465,16 @@ extension MuxContainerProducerRawWireRef where Self: ~Copyable {
 	@inlinable public func info() throws(CheckError) -> Ref<TrackInfo>
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
-	@inlinable public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
+	public func appendGroup(_ frame: FrameFrame) throws(CallError<Error>) -> GroupProducer
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
-	@inlinable public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
+	public func appendFrame(_ frame: FrameInfo) throws(CallError<Error>) -> FrameProducer
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
 	@inlinable public func finished() throws(CheckError) -> TrackPosition?
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func closed() async throws
+	nonisolated(nonsending) public func closed() async throws
 }
 extension MuxContainerProducerRawWireRef where Self: ~Copyable {
 	@inlinable public func isClosed() throws(CheckError) -> Swift.Bool
@@ -18499,11 +18499,11 @@ extension MuxContainerProducerRawWireRef where Self: ~Copyable {
 }
 public struct MuxContainerProducerRawWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackProducer, _ container: MuxContainerRawWire) throws(CheckError) -> MuxContainerProducerRawWire
-	@inlinable public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
+	public mutating func modify() throws(CallError<MuxError>) -> MuxContainerGuardUnit
 	@inlinable public consuming func withBuffer(_ duration: RustDuration) throws(CheckError) -> MuxContainerProducerRawWire
 	@inlinable public consuming func withBandwidth(_ allocator: consuming BandwidthAllocator) throws(CheckError) -> MuxContainerProducerRawWire
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWire
-	@inlinable public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWire
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedRawWire
+	public consuming func fail(_ err: Error) throws(CallError<MuxError>) -> MuxContainerFinishedRawWire
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxFollowIdentitiesRef: ~Copyable {
@@ -18526,7 +18526,7 @@ extension RefMut: MuxFollowIdentitiesRef, MuxFollowIdentitiesRefMut where T == M
 extension MuxFollowIdentitiesRef where Self: ~Copyable {}
 extension MuxFollowIdentitiesRefMut where Self: ~Copyable {}
 extension MuxFollowIdentitiesRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> BroadcastConsumer?
+	nonisolated(nonsending) public mutating func next() async throws -> BroadcastConsumer?
 }
 public struct MuxFollowIdentities: ~Copyable, @unchecked Sendable {}
 public protocol MuxImportDemuxerRef: ~Copyable {
@@ -18552,11 +18552,11 @@ extension MuxImportDemuxerRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 extension MuxImportDemuxerRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut() throws(CallError<MuxError>)
+	public mutating func cut() throws(CallError<MuxError>)
 }
 public struct MuxImportDemuxer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved, _ `init`: borrowing some MuxImportContainerInitRef & ~Copyable) throws(CallError<MuxError>) -> MuxImportDemuxer
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxImportContainerFinished
+	public consuming func finish() throws(CallError<MuxError>) -> MuxImportContainerFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxImportDemuxerExtraRef: ~Copyable {
@@ -18582,11 +18582,11 @@ extension MuxImportDemuxerExtraRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 extension MuxImportDemuxerExtraRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut() throws(CallError<MuxError>)
+	public mutating func cut() throws(CallError<MuxError>)
 }
 public struct MuxImportDemuxerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: borrowing some MuxImportContainerInitExtraRef & ~Copyable) throws(CallError<MuxError>) -> MuxImportDemuxerExtra
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxImportContainerFinishedExtra
+	public consuming func finish() throws(CallError<MuxError>) -> MuxImportContainerFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxImportDemuxerExtRef: ~Copyable {
@@ -18612,11 +18612,11 @@ extension MuxImportDemuxerExtRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 extension MuxImportDemuxerExtRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut() throws(CallError<MuxError>)
+	public mutating func cut() throws(CallError<MuxError>)
 }
 public struct MuxImportDemuxerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt, _ `init`: borrowing some MuxImportContainerInitExtRef & ~Copyable) throws(CallError<MuxError>) -> MuxImportDemuxerExt
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxImportContainerFinishedExt
+	public consuming func finish() throws(CallError<MuxError>) -> MuxImportContainerFinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxImportAudioInitRef: ~Copyable {
@@ -18917,13 +18917,13 @@ extension MuxImportTrackRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ frame: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxImportTrackRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxImportTrackRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxImportTrackRefMut where Self: ~Copyable {
-	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
+	public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
 }
 extension MuxImportTrackRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
@@ -18932,13 +18932,13 @@ extension MuxImportTrackRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Swift.String
 }
 public struct MuxImportTrack: ~Copyable, @unchecked Sendable {
-	@inlinable public static func audioExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportAudioInit) throws(CallError<MuxError>) -> MuxImportTrack
-	@inlinable public static func audioExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportAudioInit) throws(CallError<MuxError>) -> MuxImportTrack
-	@inlinable public static func audioUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportAudioInit) throws(CallError<MuxError>) -> MuxImportTrack
-	@inlinable public static func videoExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrack
-	@inlinable public static func videoExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrack
-	@inlinable public static func videoUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrack
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxImportTrackFinished
+	public static func audioExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportAudioInit) throws(CallError<MuxError>) -> MuxImportTrack
+	public static func audioExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportAudioInit) throws(CallError<MuxError>) -> MuxImportTrack
+	public static func audioUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportAudioInit) throws(CallError<MuxError>) -> MuxImportTrack
+	public static func videoExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrack
+	public static func videoExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrack
+	public static func videoUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrack
+	public consuming func finish() throws(CallError<MuxError>) -> MuxImportTrackFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxImportTrackStreamRef: ~Copyable {
@@ -18967,10 +18967,10 @@ extension MuxImportTrackStreamRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 extension MuxImportTrackStreamRefMut where Self: ~Copyable {
-	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
+	public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
 }
 extension MuxImportTrackStreamRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxImportTrackStreamRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
@@ -18979,10 +18979,10 @@ extension MuxImportTrackStreamRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Swift.String
 }
 public struct MuxImportTrackStream: ~Copyable, @unchecked Sendable {
-	@inlinable public static func videoExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrackStream
-	@inlinable public static func videoExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrackStream
-	@inlinable public static func videoUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrackStream
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxImportTrackFinished
+	public static func videoExtra(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExtra, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrackStream
+	public static func videoExt(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReservedExt, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrackStream
+	public static func videoUnit(_ request: consuming TrackRequest, _ reserved: consuming MuxCatalogReserved, _ `init`: consuming MuxImportVideoInit) throws(CallError<MuxError>) -> MuxImportTrackStream
+	public consuming func finish() throws(CallError<MuxError>) -> MuxImportTrackFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxJsonSnapshotJsonRef: ~Copyable {
@@ -19014,14 +19014,14 @@ extension MuxJsonSnapshotJsonRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxJsonSnapshotJsonRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func refresh() async throws
+	nonisolated(nonsending) public func refresh() async throws
 }
 extension MuxJsonSnapshotJsonRefMut where Self: ~Copyable {
 	@inlinable public mutating func update(_ value: borrowing some JsonRef & ~Copyable, _ timestamp: Timestamp) throws(CallError<MuxError>)
 }
 public struct MuxJsonSnapshotJson: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func finish() throws(CallError<MuxError>)
-	@inlinable public consuming func abort(_ err: Error) throws(CallError<MuxError>)
+	public consuming func finish() throws(CallError<MuxError>)
+	public consuming func abort(_ err: Error) throws(CallError<MuxError>)
 }
 public protocol MuxJsonStreamJsonRef: ~Copyable {
 	func _withMuxJsonStreamJson<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_json_Stream_Json_ref) throws -> R) throws -> R
@@ -19055,8 +19055,8 @@ extension MuxJsonStreamJsonRefMut where Self: ~Copyable {
 	@inlinable public mutating func append(_ value: borrowing some JsonRef & ~Copyable, _ timestamp: Timestamp) throws(CallError<MuxError>)
 }
 public struct MuxJsonStreamJson: ~Copyable, @unchecked Sendable {
-	@inlinable public consuming func finish() throws(CallError<MuxError>)
-	@inlinable public consuming func abort(_ err: Error) throws(CallError<MuxError>)
+	public consuming func finish() throws(CallError<MuxError>)
+	public consuming func abort(_ err: Error) throws(CallError<MuxError>)
 }
 public protocol MuxJsonConsumerJsonRef: ~Copyable {
 	func _withMuxJsonConsumerJson<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_json_Consumer_Json_ref) throws -> R) throws -> R
@@ -19081,13 +19081,13 @@ extension MuxJsonConsumerJsonRef where Self: ~Copyable {
 	@inlinable public func mode() throws(CheckError) -> Ref<HangCatalogMode>
 }
 extension MuxJsonConsumerJsonRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedJson?
+	nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedJson?
 }
 extension MuxJsonConsumerJsonRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func latest() async throws -> MoqJsonTimedJson?
+	nonisolated(nonsending) public mutating func latest() async throws -> MoqJsonTimedJson?
 }
 public struct MuxJsonConsumerJson: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public static func fromTrack(_ track: consuming TrackConsumer, _ config: borrowing some HangCatalogJsonConfigRef & ~Copyable) async throws -> MuxJsonConsumerJson
+	nonisolated(nonsending) public static func fromTrack(_ track: consuming TrackConsumer, _ config: borrowing some HangCatalogJsonConfigRef & ~Copyable) async throws -> MuxJsonConsumerJson
 }
 public protocol MuxJsonConfigRef: ~Copyable {
 	func _withMuxJsonConfig<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_json_Config_ref) throws -> R) throws -> R
@@ -19192,7 +19192,7 @@ extension MuxRateGrantRefMut where Self: ~Copyable {
 	@inlinable public mutating func setPolicy(_ policy: consuming MuxRatePolicy) throws(CheckError)
 }
 extension MuxRateGrantRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxRateTarget
+	nonisolated(nonsending) public mutating func next() async throws -> MuxRateTarget
 }
 extension MuxRateGrantRefMut where Self: ~Copyable {
 	@inlinable public mutating func failed() throws(CheckError)
@@ -19431,7 +19431,7 @@ extension MuxSyncTrackRef where Self: ~Copyable {
 	@inlinable public func setTarget(_ target: RustDuration) throws(CheckError) -> Swift.Bool
 }
 extension MuxSyncTrackRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func delayChanged(_ seen: RustDuration) async throws -> RustDuration
+	nonisolated(nonsending) public func delayChanged(_ seen: RustDuration) async throws -> RustDuration
 }
 public struct MuxSyncTrack: ~Copyable, @unchecked Sendable {}
 public final class MuxSyncSchedule: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
@@ -19512,10 +19512,10 @@ extension MuxSyncConsumerRef where Self: ~Copyable {
 	@inlinable public func schedule() throws(CheckError) -> MuxSyncSchedule
 }
 extension MuxSyncConsumerRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func changed(_ seen: MuxSyncSchedule) async throws -> MuxSyncSchedule
+	nonisolated(nonsending) public func changed(_ seen: MuxSyncSchedule) async throws -> MuxSyncSchedule
 }
 extension MuxSyncConsumerRef where Self: ~Copyable {
-	@inlinable public func present(_ timestamps: [Timestamp], _ now: ClockInstant) throws(CheckError) -> Swift.UInt?
+	public func present(_ timestamps: [Timestamp], _ now: ClockInstant) throws(CheckError) -> Swift.UInt?
 }
 public struct MuxSyncConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxSyncConsumer
@@ -19580,7 +19580,7 @@ extension TokioTlsIdentityRef where Self: ~Copyable {
 public struct TokioTlsIdentity: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> TokioTlsIdentity
-	@inlinable public static func generate(_ hostnames: [Swift.String]) throws(TokioTlsError) -> TokioTlsIdentity
+	public static func generate(_ hostnames: [Swift.String]) throws(TokioTlsError) -> TokioTlsIdentity
 }
 public protocol TokioTlsConnectRef: ~Copyable {
 	func _withTokioTlsConnect<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_tls_Connect_ref) throws -> R) throws -> R
@@ -19611,7 +19611,7 @@ extension TokioTlsConnectRef where Self: ~Copyable {
 	@inlinable public var rootGet: Ref<RustValue_moq_vec_path> { get }
 }
 extension TokioTlsConnectRefMut where Self: ~Copyable {
-	@inlinable public mutating func rootSet(_ value: [PathBuf]) throws(CheckError)
+	public mutating func rootSet(_ value: [PathBuf]) throws(CheckError)
 }
 extension TokioTlsConnectRef where Self: ~Copyable {
 	@inlinable public var systemRootsGet: Swift.Bool? { get }
@@ -19623,7 +19623,7 @@ extension TokioTlsConnectRef where Self: ~Copyable {
 	@inlinable public var fingerprintGet: Ref<RustValue_moq_vec_string> { get }
 }
 extension TokioTlsConnectRefMut where Self: ~Copyable {
-	@inlinable public mutating func fingerprintSet(_ value: [Swift.String]) throws(CheckError)
+	public mutating func fingerprintSet(_ value: [Swift.String]) throws(CheckError)
 }
 extension TokioTlsConnectRef where Self: ~Copyable {
 	@inlinable public func identityGet() throws(CheckError) -> Ref<RustValue_moq_option_tokio_tls_Identity>
@@ -19659,7 +19659,7 @@ extension TokioTlsConnectRef where Self: ~Copyable {
 	@inlinable public func deprecated() throws(CheckError) -> MoqTokioCliDeprecated
 }
 extension TokioTlsConnectRef where Self: ~Copyable {
-	@inlinable public func build() throws(CallError<TokioTlsError>) -> RustlsClientConfig
+	public func build() throws(CallError<TokioTlsError>) -> RustlsClientConfig
 }
 public struct TokioTlsConnect: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -19695,19 +19695,19 @@ extension TokioTlsListenRef where Self: ~Copyable {
 	@inlinable public var certGet: Ref<RustValue_moq_vec_path> { get }
 }
 extension TokioTlsListenRefMut where Self: ~Copyable {
-	@inlinable public mutating func certSet(_ value: [PathBuf]) throws(CheckError)
+	public mutating func certSet(_ value: [PathBuf]) throws(CheckError)
 }
 extension TokioTlsListenRef where Self: ~Copyable {
 	@inlinable public var keyGet: Ref<RustValue_moq_vec_path> { get }
 }
 extension TokioTlsListenRefMut where Self: ~Copyable {
-	@inlinable public mutating func keySet(_ value: [PathBuf]) throws(CheckError)
+	public mutating func keySet(_ value: [PathBuf]) throws(CheckError)
 }
 extension TokioTlsListenRef where Self: ~Copyable {
 	@inlinable public var generateGet: Ref<RustValue_moq_vec_string> { get }
 }
 extension TokioTlsListenRefMut where Self: ~Copyable {
-	@inlinable public mutating func generateSet(_ value: [Swift.String]) throws(CheckError)
+	public mutating func generateSet(_ value: [Swift.String]) throws(CheckError)
 }
 extension TokioTlsListenRef where Self: ~Copyable {
 	@inlinable public func identityGet() throws(CheckError) -> Ref<RustValue_moq_option_tokio_tls_Identity>
@@ -19725,19 +19725,19 @@ extension TokioTlsListenRef where Self: ~Copyable {
 	@inlinable public var rootGet: Ref<RustValue_moq_vec_path> { get }
 }
 extension TokioTlsListenRefMut where Self: ~Copyable {
-	@inlinable public mutating func rootSet(_ value: [PathBuf]) throws(CheckError)
+	public mutating func rootSet(_ value: [PathBuf]) throws(CheckError)
 }
 extension TokioTlsListenRef where Self: ~Copyable {
-	@inlinable public func load() throws(CallError<TokioTlsError>) -> TokioTlsServe
+	public func load() throws(CallError<TokioTlsError>) -> TokioTlsServe
 }
 extension TokioTlsListenRef where Self: ~Copyable {
 	@inlinable public func deprecated() throws(CheckError) -> MoqTokioCliDeprecated
 }
 extension TokioTlsListenRef where Self: ~Copyable {
-	@inlinable public func loadRoots() throws(CallError<TokioTlsError>) -> RustlsRootCertStore
+	public func loadRoots() throws(CallError<TokioTlsError>) -> RustlsRootCertStore
 }
 extension TokioTlsListenRef where Self: ~Copyable {
-	@inlinable public func serverConfig(_ alpn: [Bytes]) throws(CallError<TokioTlsError>) -> RustlsServerConfig
+	public func serverConfig(_ alpn: [Bytes]) throws(CallError<TokioTlsError>) -> RustlsServerConfig
 }
 public struct TokioTlsListen: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -19773,10 +19773,10 @@ extension TokioTlsServeRef where Self: ~Copyable {
 	@inlinable public func certificates() throws(CheckError) -> TokioTlsCertificates
 }
 extension TokioTlsServeRef where Self: ~Copyable {
-	@inlinable public func config(_ alpn: [Bytes]) throws(CallError<TokioTlsError>) -> RustlsServerConfig
+	public func config(_ alpn: [Bytes]) throws(CallError<TokioTlsError>) -> RustlsServerConfig
 }
 extension TokioTlsServeRef where Self: ~Copyable {
-	@inlinable public func peer(_ chain: consuming UniqueArray<RustlsPkiTypesCertificateDer>) throws(CheckError) -> TokioTlsPeerIdentity
+	public func peer(_ chain: consuming UniqueArray<RustlsPkiTypesCertificateDer>) throws(CheckError) -> TokioTlsPeerIdentity
 }
 public struct TokioTlsServe: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -19817,7 +19817,7 @@ extension TokioTlsPeerIdentityRef where Self: ~Copyable {
 	@inlinable public func name() throws(CheckError) -> Swift.String?
 }
 extension TokioTlsPeerIdentityRef where Self: ~Copyable {
-	@inlinable public func lineage() throws(CallError<TokioTlsError>) -> [Swift.String]
+	public func lineage() throws(CallError<TokioTlsError>) -> [Swift.String]
 }
 extension TokioTlsPeerIdentityRef where Self: ~Copyable {
 	@inlinable public func issuer() throws(CheckError) -> Swift.String?
@@ -19886,7 +19886,7 @@ extension Ref where T == TokioTlsKeyLog {
 }
 public struct TokioTlsKeyLog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func `open`(_ path: PathBuf) throws(TokioTlsError) -> TokioTlsKeyLog
+	public static func `open`(_ path: PathBuf) throws(TokioTlsError) -> TokioTlsKeyLog
 }
 public protocol TokioClientConfigRef: ~Copyable {
 	func _withTokioClientConfig<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_client_Config_ref) throws -> R) throws -> R
@@ -19929,7 +19929,7 @@ public struct TokioClientConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> TokioClientConfig
 	@inlinable public static func `default`() -> TokioClientConfig
-	@inlinable public consuming func init_() throws(CallError<TokioError>) -> TokioClient
+	public consuming func init_() throws(CallError<TokioError>) -> TokioClient
 }
 public protocol TokioConnectConfigRef: ~Copyable {
 	func _withTokioConnectConfig<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_connect_Config_ref) throws -> R) throws -> R
@@ -19966,7 +19966,7 @@ extension TokioConnectConfigRef where Self: ~Copyable {
 	@inlinable public func tokensGet() throws(CheckError) -> Ref<RustValue_moq_vec_auth_Token>
 }
 extension TokioConnectConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func tokensSet(_ value: consuming UniqueArray<AuthToken>) throws(CheckError)
+	public mutating func tokensSet(_ value: consuming UniqueArray<AuthToken>) throws(CheckError)
 }
 extension TokioConnectConfigRef where Self: ~Copyable {
 	@inlinable public var bindGet: SocketAddr? { get }
@@ -19996,7 +19996,7 @@ extension TokioConnectConfigRef where Self: ~Copyable {
 	@inlinable public var versionGet: Ref<RustValue_moq_vec_Version> { get }
 }
 extension TokioConnectConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func versionSet(_ value: [Version]) throws(CheckError)
+	public mutating func versionSet(_ value: [Version]) throws(CheckError)
 }
 extension TokioConnectConfigRef where Self: ~Copyable {
 	@inlinable public var implementationGet: Ref<RustValue_moq_option_string> { get }
@@ -20041,7 +20041,7 @@ public struct TokioConnectConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> TokioConnectConfig
 	@inlinable public static func `default`() -> TokioConnectConfig
-	@inlinable public consuming func init_(_ quic: consuming TokioQuicConfig) throws(CallError<TokioError>) -> TokioClient
+	public consuming func init_(_ quic: consuming TokioQuicConfig) throws(CallError<TokioError>) -> TokioClient
 }
 public protocol TokioConnectionMonitorRef: ~Copyable {
 	func _withTokioConnectionMonitor<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_connection_Monitor_ref) throws -> R) throws -> R
@@ -20069,16 +20069,16 @@ extension TokioConnectionMonitorRef where Self: ~Copyable {
 	@inlinable public func state() throws(CheckError) -> MoqTokioConnectionObservation
 }
 extension TokioConnectionMonitorRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func stateChanged(_ after: Swift.UInt64) async throws -> MoqTokioConnectionObservation
+	nonisolated(nonsending) public func stateChanged(_ after: Swift.UInt64) async throws -> MoqTokioConnectionObservation
 }
 extension TokioConnectionMonitorRef where Self: ~Copyable {
 	@inlinable public func presence() throws(CheckError) -> StatsPresence
 }
 extension TokioConnectionMonitorRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func pollPresence() async throws -> StatsPresence
+	nonisolated(nonsending) public mutating func pollPresence() async throws -> StatsPresence
 }
 extension TokioConnectionMonitorRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func presenceChanged() async throws -> StatsPresence
+	nonisolated(nonsending) public mutating func presenceChanged() async throws -> StatsPresence
 }
 extension TokioConnectionMonitorRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> SessionStats?
@@ -20121,7 +20121,7 @@ extension TokioListenConfigRef where Self: ~Copyable {
 	@inlinable public var bindGet: Ref<RustValue_moq_option_tokio_listen_Bind> { get }
 }
 extension TokioListenConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func bindSet(_ value: TokioListenBind?) throws(CheckError)
+	public mutating func bindSet(_ value: TokioListenBind?) throws(CheckError)
 }
 extension TokioListenConfigRef where Self: ~Copyable {
 	@inlinable public func tcpGet() throws(CheckError) -> Ref<MoqTokioTcpConfig>
@@ -20139,7 +20139,7 @@ extension TokioListenConfigRef where Self: ~Copyable {
 	@inlinable public var versionGet: Ref<RustValue_moq_vec_Version> { get }
 }
 extension TokioListenConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func versionSet(_ value: [Version]) throws(CheckError)
+	public mutating func versionSet(_ value: [Version]) throws(CheckError)
 }
 extension TokioListenConfigRef where Self: ~Copyable {
 	@inlinable public var implementationGet: Ref<RustValue_moq_option_string> { get }
@@ -20187,16 +20187,16 @@ extension TokioListenConfigRef where Self: ~Copyable {
 	@inlinable public func deprecated() throws(CheckError) -> MoqTokioCliDeprecated
 }
 extension TokioListenConfigRef where Self: ~Copyable {
-	@inlinable public func resolvedTimeout() throws(CallError<TokioError>) -> RustDuration?
+	public func resolvedTimeout() throws(CallError<TokioError>) -> RustDuration?
 }
 extension TokioListenConfigRef where Self: ~Copyable {
-	@inlinable public func resolve() throws(CallError<TokioError>) -> MoqTokioListenResolved
+	public func resolve() throws(CallError<TokioError>) -> MoqTokioListenResolved
 }
 extension TokioListenConfigRef where Self: ~Copyable {
 	@inlinable public func versions() throws(CheckError) -> Versions
 }
 extension TokioListenConfigRef where Self: ~Copyable {
-	@inlinable public func server() throws(CallError<TokioError>) -> Server
+	public func server() throws(CallError<TokioError>) -> Server
 }
 extension TokioListenConfigRef where Self: ~Copyable {
 	@inlinable public func hasExplicitBind() throws(CheckError) -> Swift.Bool
@@ -20208,8 +20208,8 @@ public struct TokioListenConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws(CheckError) -> TokioListenConfig
 	@inlinable public static func `default`() -> TokioListenConfig
-	@inlinable public consuming func init_(_ quic: consuming TokioQuicConfig) throws(CallError<TokioError>) -> TokioServer
-	@inlinable public consuming func initStreams() throws(CallError<TokioError>) -> TokioServer
+	public consuming func init_(_ quic: consuming TokioQuicConfig) throws(CallError<TokioError>) -> TokioServer
+	public consuming func initStreams() throws(CallError<TokioError>) -> TokioServer
 }
 public protocol TokioQuicConfigRef: ~Copyable {
 	func _withTokioQuicConfig<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_quic_Config_ref) throws -> R) throws -> R
@@ -20306,7 +20306,7 @@ extension TokioQuicConfigRef where Self: ~Copyable {
 	@inlinable public func deprecated() throws(CheckError) -> MoqTokioCliDeprecated
 }
 extension TokioQuicConfigRef where Self: ~Copyable {
-	@inlinable public func validate() throws(CallError<TokioError>)
+	public func validate() throws(CallError<TokioError>)
 }
 extension TokioQuicConfigRef where Self: ~Copyable {
 	@inlinable public func resolve() throws(CheckError) -> MoqTokioQuicResolved
@@ -20397,8 +20397,8 @@ extension TokioServerConfigRefMut where Self: ~Copyable {
 }
 public struct TokioServerConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> TokioServerConfig
-	@inlinable public consuming func init_() throws(CallError<TokioError>) -> TokioServer
-	@inlinable public consuming func initStreams() throws(CallError<TokioError>) -> TokioServer
+	public consuming func init_() throws(CallError<TokioError>) -> TokioServer
+	public consuming func initStreams() throws(CallError<TokioError>) -> TokioServer
 }
 public protocol TokioServerListenerRef: ~Copyable {
 	func _withTokioServerListener<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_server_Listener_ref) throws -> R) throws -> R
@@ -20420,10 +20420,10 @@ extension RefMut: TokioServerListenerRef, TokioServerListenerRefMut where T == T
 extension TokioServerListenerRef where Self: ~Copyable {}
 extension TokioServerListenerRefMut where Self: ~Copyable {}
 extension TokioServerListenerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func accept() async throws -> TokioServerRequest
+	nonisolated(nonsending) public mutating func accept() async throws -> TokioServerRequest
 }
 extension TokioServerListenerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func closeStreams() async throws
+	nonisolated(nonsending) public mutating func closeStreams() async throws
 }
 extension TokioServerListenerRef where Self: ~Copyable {
 	@inlinable public func localAddr() throws(CheckError) -> SocketAddr?
@@ -20441,7 +20441,7 @@ extension TokioServerListenerRef where Self: ~Copyable {
 	@inlinable public func acceptHealth() throws(CheckError) -> UniqueArray<MoqTokioAcceptHealth>
 }
 public struct TokioServerListener: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public consuming func close() async throws
+	nonisolated(nonsending) public consuming func close() async throws
 }
 public protocol TokioServerRequestRef: ~Copyable {
 	func _withTokioServerRequest<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_tokio_server_Request_ref) throws -> R) throws -> R
@@ -20466,7 +20466,7 @@ extension TokioServerRequestRef where Self: ~Copyable {
 	@inlinable public func quicLimits() throws(CheckError) -> MoqTokioServerQuicLimits?
 }
 extension TokioServerRequestRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func expired() async throws
+	nonisolated(nonsending) public mutating func expired() async throws
 }
 extension TokioServerRequestRef where Self: ~Copyable {
 	@inlinable public func transport() throws(CheckError) -> TokioTransport
@@ -20524,8 +20524,8 @@ public struct TokioServerRequest: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withPeerNode(_ node: NonZero<Swift.UInt64>) throws(CheckError) -> TokioServerRequest
 	@inlinable public consuming func withStats(_ stats: consuming StatsSession) throws(CheckError) -> TokioServerRequest
 	@inlinable public consuming func withLimits(_ limits: SessionLimits) throws(CheckError) -> TokioServerRequest
-	@inlinable public consuming func withQuicLimits(_ limits: KuicLimits) throws(CallError<StringError>) -> TokioServerRequest
-	@inlinable nonisolated(nonsending) public consuming func ok() async throws -> Session
+	public consuming func withQuicLimits(_ limits: KuicLimits) throws(CallError<StringError>) -> TokioServerRequest
+	nonisolated(nonsending) public consuming func ok() async throws -> Session
 }
 public protocol TransportMemoryConfigRef: ~Copyable {
 	func _withTransportMemoryConfig<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_transport_memory_Config_ref) throws -> R) throws -> R
@@ -20666,10 +20666,10 @@ extension RefMut: MuxCatalogHangConsumerRef, MuxCatalogHangConsumerRefMut where 
 extension MuxCatalogHangConsumerRef where Self: ~Copyable {}
 extension MuxCatalogHangConsumerRefMut where Self: ~Copyable {}
 extension MuxCatalogHangConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
+	nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
 }
 extension MuxCatalogHangConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalog?
+	nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalog?
 }
 public struct MuxCatalogHangConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws(CheckError) -> MuxCatalogHangConsumer
@@ -20694,10 +20694,10 @@ extension RefMut: MuxCatalogHangConsumerExtraRef, MuxCatalogHangConsumerExtraRef
 extension MuxCatalogHangConsumerExtraRef where Self: ~Copyable {}
 extension MuxCatalogHangConsumerExtraRefMut where Self: ~Copyable {}
 extension MuxCatalogHangConsumerExtraRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
+	nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
 }
 extension MuxCatalogHangConsumerExtraRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExtra?
+	nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExtra?
 }
 public struct MuxCatalogHangConsumerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws(CheckError) -> MuxCatalogHangConsumerExtra
@@ -20722,10 +20722,10 @@ extension RefMut: MuxCatalogHangConsumerExtRef, MuxCatalogHangConsumerExtRefMut 
 extension MuxCatalogHangConsumerExtRef where Self: ~Copyable {}
 extension MuxCatalogHangConsumerExtRefMut where Self: ~Copyable {}
 extension MuxCatalogHangConsumerExtRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
+	nonisolated(nonsending) public mutating func info() async throws -> TrackInfo
 }
 extension MuxCatalogHangConsumerExtRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExt?
+	nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExt?
 }
 public struct MuxCatalogHangConsumerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws(CheckError) -> MuxCatalogHangConsumerExt
@@ -20777,7 +20777,7 @@ extension RefMut: MuxCatalogMsfConsumerRef, MuxCatalogMsfConsumerRefMut where T 
 extension MuxCatalogMsfConsumerRef where Self: ~Copyable {}
 extension MuxCatalogMsfConsumerRefMut where Self: ~Copyable {}
 extension MuxCatalogMsfConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalog?
+	nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalog?
 }
 public struct MuxCatalogMsfConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber) throws(CheckError) -> MuxCatalogMsfConsumer
@@ -20802,7 +20802,7 @@ extension RefMut: MuxCatalogMsfConsumerExtraRef, MuxCatalogMsfConsumerExtraRefMu
 extension MuxCatalogMsfConsumerExtraRef where Self: ~Copyable {}
 extension MuxCatalogMsfConsumerExtraRefMut where Self: ~Copyable {}
 extension MuxCatalogMsfConsumerExtraRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExtra?
+	nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExtra?
 }
 public struct MuxCatalogMsfConsumerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber) throws(CheckError) -> MuxCatalogMsfConsumerExtra
@@ -20827,7 +20827,7 @@ extension RefMut: MuxCatalogMsfConsumerExtRef, MuxCatalogMsfConsumerExtRefMut wh
 extension MuxCatalogMsfConsumerExtRef where Self: ~Copyable {}
 extension MuxCatalogMsfConsumerExtRefMut where Self: ~Copyable {}
 extension MuxCatalogMsfConsumerExtRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExt?
+	nonisolated(nonsending) public mutating func next() async throws -> MoqJsonTimedCatalogExt?
 }
 public struct MuxCatalogMsfConsumerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber) throws(CheckError) -> MuxCatalogMsfConsumerExt
@@ -20870,11 +20870,11 @@ extension MuxCodecAacConfigRefMut where Self: ~Copyable {
 	@inlinable public mutating func channelCountSet(_ value: Swift.UInt32) throws(CheckError)
 }
 extension MuxCodecAacConfigRef where Self: ~Copyable {
-	@inlinable public func encode() throws(CallError<MuxCodecAacError>) -> Bytes
+	public func encode() throws(CallError<MuxCodecAacError>) -> Bytes
 }
 public struct MuxCodecAacConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ profile: Swift.UInt8, _ sampleRate: Swift.UInt32, _ channelCount: Swift.UInt32) -> MuxCodecAacConfig
-	@inlinable public static func parse(_ buf: inout Bytes) throws(MuxCodecAacError) -> MuxCodecAacConfig
+	public static func parse(_ buf: inout Bytes) throws(MuxCodecAacError) -> MuxCodecAacConfig
 }
 public protocol MuxCodecAacErrorRef: ~Copyable {
 	func _withMuxCodecAacError<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_codec_aac_Error_ref) throws -> R) throws -> R
@@ -20935,19 +20935,19 @@ extension MuxCodecAacImportRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxCodecAacImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecAacImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecAacImportRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ frame: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>)
 }
 public struct MuxCodecAacImport: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecAacImport
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecAacImport
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecAacImport
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecAacImport
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecAacImport
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecAacImport
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCodecAnnexbErrorRef: ~Copyable {
@@ -21009,22 +21009,22 @@ extension MuxCodecAv1ImportRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxCodecAv1ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecAv1ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecAv1ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
+	public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
 }
 extension MuxCodecAv1ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func decode(_ frames: [MuxContainerFrame]) throws(CallError<MuxError>)
+	public mutating func decode(_ frames: [MuxContainerFrame]) throws(CallError<MuxError>)
 }
 public struct MuxCodecAv1Import: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecAv1Import
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecAv1Import
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecAv1Import
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecAv1Import
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecAv1Import
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecAv1Import
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCodecAv1SplitRef: ~Copyable {
@@ -21050,7 +21050,7 @@ extension MuxCodecAv1SplitRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
 }
 extension MuxCodecAv1SplitRefMut where Self: ~Copyable {
-	@inlinable public mutating func flush(_ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
+	public mutating func flush(_ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
 }
 extension MuxCodecAv1SplitRefMut where Self: ~Copyable {
 	@inlinable public mutating func reset() throws(CheckError)
@@ -21082,19 +21082,19 @@ extension MuxCodecFlacImportRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxCodecFlacImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecFlacImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecFlacImportRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ frame: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>)
 }
 public struct MuxCodecFlacImport: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecFlacImport
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecFlacImport
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecFlacImport
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecFlacImport
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecFlacImport
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecFlacImport
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCodecH264Avc1Ref: ~Copyable {
@@ -21120,7 +21120,7 @@ extension MuxCodecH264Avc1Ref where Self: ~Copyable {
 	@inlinable public func avcc() throws(CheckError) -> Ref<RustSliceU8>?
 }
 extension MuxCodecH264Avc1RefMut where Self: ~Copyable {
-	@inlinable public mutating func transform(_ payload: Bytes) throws(CallError<MuxCodecH264Error>) -> Bytes?
+	public mutating func transform(_ payload: Bytes) throws(CallError<MuxCodecH264Error>) -> Bytes?
 }
 public struct MuxCodecH264Avc1: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> MuxCodecH264Avc1
@@ -21212,13 +21212,13 @@ extension MuxCodecH264AvccRef where Self: ~Copyable {
 	@inlinable public var spsGet: Ref<RustValue_moq_vec_bytes> { get }
 }
 extension MuxCodecH264AvccRefMut where Self: ~Copyable {
-	@inlinable public mutating func spsSet(_ value: [Bytes]) throws(CheckError)
+	public mutating func spsSet(_ value: [Bytes]) throws(CheckError)
 }
 extension MuxCodecH264AvccRef where Self: ~Copyable {
 	@inlinable public var ppsGet: Ref<RustValue_moq_vec_bytes> { get }
 }
 extension MuxCodecH264AvccRefMut where Self: ~Copyable {
-	@inlinable public mutating func ppsSet(_ value: [Bytes]) throws(CheckError)
+	public mutating func ppsSet(_ value: [Bytes]) throws(CheckError)
 }
 extension MuxCodecH264AvccRef where Self: ~Copyable {
 	@inlinable public var codedWidthGet: Swift.UInt32? { get }
@@ -21269,13 +21269,13 @@ extension MuxCodecH264ImportRef where Self: ~Copyable {
 	@inlinable public func track() throws(CheckError) -> Ref<TrackProducer>
 }
 extension MuxCodecH264ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecH264ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecH264ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
+	public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
 }
 extension MuxCodecH264ImportRef where Self: ~Copyable {
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws(CheckError)
@@ -21284,16 +21284,16 @@ extension MuxCodecH264ImportRef where Self: ~Copyable {
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws(CheckError)
 }
 extension MuxCodecH264ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func observeReorder(_ reorder: RustDuration) throws(CallError<MuxError>)
+	public mutating func observeReorder(_ reorder: RustDuration) throws(CallError<MuxError>)
 }
 extension MuxCodecH264ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func decode(_ frames: [MuxContainerFrame]) throws(CallError<MuxError>)
+	public mutating func decode(_ frames: [MuxContainerFrame]) throws(CallError<MuxError>)
 }
 public struct MuxCodecH264Import: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH264Import
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH264Import
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH264Import
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH264Import
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH264Import
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH264Import
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCodecH264SplitRef: ~Copyable {
@@ -21319,7 +21319,7 @@ extension MuxCodecH264SplitRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
 }
 extension MuxCodecH264SplitRefMut where Self: ~Copyable {
-	@inlinable public mutating func flush(_ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
+	public mutating func flush(_ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
 }
 extension MuxCodecH264SplitRefMut where Self: ~Copyable {
 	@inlinable public mutating func reset() throws(CheckError)
@@ -21351,7 +21351,7 @@ extension MuxCodecH265Hvc1Ref where Self: ~Copyable {
 	@inlinable public func hvcc() throws(CheckError) -> Ref<RustSliceU8>?
 }
 extension MuxCodecH265Hvc1RefMut where Self: ~Copyable {
-	@inlinable public mutating func transform(_ payload: Bytes) throws(CallError<MuxCodecH265Error>) -> Bytes?
+	public mutating func transform(_ payload: Bytes) throws(CallError<MuxCodecH265Error>) -> Bytes?
 }
 public struct MuxCodecH265Hvc1: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> MuxCodecH265Hvc1
@@ -21425,19 +21425,19 @@ extension MuxCodecH265HvccRef where Self: ~Copyable {
 	@inlinable public var vpsGet: Ref<RustValue_moq_vec_bytes> { get }
 }
 extension MuxCodecH265HvccRefMut where Self: ~Copyable {
-	@inlinable public mutating func vpsSet(_ value: [Bytes]) throws(CheckError)
+	public mutating func vpsSet(_ value: [Bytes]) throws(CheckError)
 }
 extension MuxCodecH265HvccRef where Self: ~Copyable {
 	@inlinable public var spsGet: Ref<RustValue_moq_vec_bytes> { get }
 }
 extension MuxCodecH265HvccRefMut where Self: ~Copyable {
-	@inlinable public mutating func spsSet(_ value: [Bytes]) throws(CheckError)
+	public mutating func spsSet(_ value: [Bytes]) throws(CheckError)
 }
 extension MuxCodecH265HvccRef where Self: ~Copyable {
 	@inlinable public var ppsGet: Ref<RustValue_moq_vec_bytes> { get }
 }
 extension MuxCodecH265HvccRefMut where Self: ~Copyable {
-	@inlinable public mutating func ppsSet(_ value: [Bytes]) throws(CheckError)
+	public mutating func ppsSet(_ value: [Bytes]) throws(CheckError)
 }
 public struct MuxCodecH265Hvcc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -21476,13 +21476,13 @@ extension MuxCodecH265ImportRef where Self: ~Copyable {
 	@inlinable public func track() throws(CheckError) -> Ref<TrackProducer>
 }
 extension MuxCodecH265ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecH265ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecH265ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
+	public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
 }
 extension MuxCodecH265ImportRef where Self: ~Copyable {
 	@inlinable public func reportSkipped(_ frames: Swift.UInt64) throws(CheckError)
@@ -21491,16 +21491,16 @@ extension MuxCodecH265ImportRef where Self: ~Copyable {
 	@inlinable public func reportBitrate(_ bitrate: BandwidthRate) throws(CheckError)
 }
 extension MuxCodecH265ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func observeReorder(_ reorder: RustDuration) throws(CallError<MuxError>)
+	public mutating func observeReorder(_ reorder: RustDuration) throws(CallError<MuxError>)
 }
 extension MuxCodecH265ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func decode(_ frames: [MuxContainerFrame]) throws(CallError<MuxError>)
+	public mutating func decode(_ frames: [MuxContainerFrame]) throws(CallError<MuxError>)
 }
 public struct MuxCodecH265Import: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH265Import
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH265Import
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH265Import
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH265Import
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH265Import
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecH265Import
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCodecH265SplitRef: ~Copyable {
@@ -21526,7 +21526,7 @@ extension MuxCodecH265SplitRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
 }
 extension MuxCodecH265SplitRefMut where Self: ~Copyable {
-	@inlinable public mutating func flush(_ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
+	public mutating func flush(_ pts: Timestamp?) throws(CallError<MuxError>) -> [MuxContainerFrame]
 }
 extension MuxCodecH265SplitRefMut where Self: ~Copyable {
 	@inlinable public mutating func reset() throws(CheckError)
@@ -21558,19 +21558,19 @@ extension MuxCodecMp3ImportRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxCodecMp3ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecMp3ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecMp3ImportRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ frame: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>)
 }
 public struct MuxCodecMp3Import: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecMp3Import
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecMp3Import
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecMp3Import
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecMp3Import
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecMp3Import
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecMp3Import
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public final class MuxCodecOpusConfig: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
@@ -21589,8 +21589,8 @@ public final class MuxCodecOpusConfig: @unchecked Sendable, CustomDebugStringCon
 	@inlinable public func mappingSet(_ value: MuxCodecOpusMapping?) throws(CheckError)
 	@inlinable public static func new(_ sampleRate: Swift.UInt32, _ channelCount: Swift.UInt32) -> MuxCodecOpusConfig
 	@inlinable public func withPreSkip(_ preSkip: Swift.UInt16) throws(CheckError) -> MuxCodecOpusConfig
-	@inlinable public static func parse(_ buf: inout Bytes) throws(MuxCodecOpusError) -> MuxCodecOpusConfig
-	@inlinable public func encode() throws(CallError<MuxCodecOpusError>) -> Bytes
+	public static func parse(_ buf: inout Bytes) throws(MuxCodecOpusError) -> MuxCodecOpusConfig
+	public func encode() throws(CallError<MuxCodecOpusError>) -> Bytes
 }
 public protocol MuxCodecOpusImportRef: ~Copyable {
 	func _withMuxCodecOpusImport<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_codec_opus_Import_ref) throws -> R) throws -> R
@@ -21618,19 +21618,19 @@ extension MuxCodecOpusImportRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxCodecOpusImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecOpusImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecOpusImportRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ frame: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable, _ pts: Timestamp?) throws(CallError<MuxError>)
 }
 public struct MuxCodecOpusImport: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecOpusImport
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecOpusImport
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecOpusImport
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecOpusImport
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecOpusImport
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ config: consuming HangCatalogAudioConfig) throws(CallError<MuxError>) -> MuxCodecOpusImport
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireAudioConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCodecVp8ImportRef: ~Copyable {
@@ -21662,19 +21662,19 @@ extension MuxCodecVp8ImportRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxCodecVp8ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecVp8ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecVp8ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
+	public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
 }
 public struct MuxCodecVp8Import: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp8Import
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp8Import
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp8Import
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp8Import
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp8Import
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp8Import
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxCodecVp9ImportRef: ~Copyable {
@@ -21706,19 +21706,19 @@ extension MuxCodecVp9ImportRef where Self: ~Copyable {
 	@inlinable public func demand() throws(CheckError) -> TrackDemand
 }
 extension MuxCodecVp9ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
+	public mutating func cut(_ end: Timestamp?) throws(CallError<MuxError>)
 }
 extension MuxCodecVp9ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 extension MuxCodecVp9ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
+	public mutating func setEnabled(_ enabled: Swift.Bool) throws(CallError<MuxError>)
 }
 public struct MuxCodecVp9Import: ~Copyable, @unchecked Sendable {
-	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp9Import
-	@inlinable public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp9Import
-	@inlinable public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp9Import
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
+	public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp9Import
+	public static func newExt(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExt, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp9Import
+	public static func newUnit(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReserved, _ hint: consuming MuxCatalogVideoHint) throws(CallError<MuxError>) -> MuxCodecVp9Import
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFinishedHangWireVideoConfig
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerFlvImportRef: ~Copyable {
@@ -21747,7 +21747,7 @@ public struct MuxContainerFlvImport: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws(CheckError) -> MuxContainerFlvImport
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws(CheckError) -> MuxContainerFlvImport
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerFlvImport
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFlvFinished
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFlvFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerFlvImportExtraRef: ~Copyable {
@@ -21776,7 +21776,7 @@ public struct MuxContainerFlvImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws(CheckError) -> MuxContainerFlvImportExtra
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws(CheckError) -> MuxContainerFlvImportExtra
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerFlvImportExtra
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFlvFinishedExtra
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFlvFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerFlvImportExtRef: ~Copyable {
@@ -21805,7 +21805,7 @@ public struct MuxContainerFlvImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws(CheckError) -> MuxContainerFlvImportExt
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws(CheckError) -> MuxContainerFlvImportExt
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerFlvImportExt
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFlvFinishedExt
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFlvFinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerFlvFinishedRef: ~Copyable {
@@ -21949,23 +21949,23 @@ extension RefMut: MuxContainerFmp4ImportRef, MuxContainerFmp4ImportRefMut where 
 extension MuxContainerFmp4ImportRef where Self: ~Copyable {}
 extension MuxContainerFmp4ImportRefMut where Self: ~Copyable {}
 extension MuxContainerFmp4ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut() throws(CallError<MuxError>)
+	public mutating func cut() throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func rejoin() throws(CallError<MuxError>)
+	public mutating func rejoin() throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 public struct MuxContainerFmp4Import: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws(CheckError) -> MuxContainerFmp4Import
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws(CheckError) -> MuxContainerFmp4Import
 	@inlinable public consuming func withSelect(_ select: consuming MuxSelectBroadcast) throws(CheckError) -> MuxContainerFmp4Import
 	@inlinable public consuming func withCmaf(_ cmaf: Swift.Bool) throws(CheckError) -> MuxContainerFmp4Import
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFmp4Finished
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFmp4Finished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerFmp4ImportExtraRef: ~Copyable {
@@ -21988,23 +21988,23 @@ extension RefMut: MuxContainerFmp4ImportExtraRef, MuxContainerFmp4ImportExtraRef
 extension MuxContainerFmp4ImportExtraRef where Self: ~Copyable {}
 extension MuxContainerFmp4ImportExtraRefMut where Self: ~Copyable {}
 extension MuxContainerFmp4ImportExtraRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut() throws(CallError<MuxError>)
+	public mutating func cut() throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportExtraRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportExtraRefMut where Self: ~Copyable {
-	@inlinable public mutating func rejoin() throws(CallError<MuxError>)
+	public mutating func rejoin() throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportExtraRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 public struct MuxContainerFmp4ImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws(CheckError) -> MuxContainerFmp4ImportExtra
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws(CheckError) -> MuxContainerFmp4ImportExtra
 	@inlinable public consuming func withSelect(_ select: consuming MuxSelectBroadcast) throws(CheckError) -> MuxContainerFmp4ImportExtra
 	@inlinable public consuming func withCmaf(_ cmaf: Swift.Bool) throws(CheckError) -> MuxContainerFmp4ImportExtra
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFmp4FinishedExtra
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFmp4FinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerFmp4ImportExtRef: ~Copyable {
@@ -22027,23 +22027,23 @@ extension RefMut: MuxContainerFmp4ImportExtRef, MuxContainerFmp4ImportExtRefMut 
 extension MuxContainerFmp4ImportExtRef where Self: ~Copyable {}
 extension MuxContainerFmp4ImportExtRefMut where Self: ~Copyable {}
 extension MuxContainerFmp4ImportExtRefMut where Self: ~Copyable {
-	@inlinable public mutating func cut() throws(CallError<MuxError>)
+	public mutating func cut() throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportExtRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportExtRefMut where Self: ~Copyable {
-	@inlinable public mutating func rejoin() throws(CallError<MuxError>)
+	public mutating func rejoin() throws(CallError<MuxError>)
 }
 extension MuxContainerFmp4ImportExtRefMut where Self: ~Copyable {
-	@inlinable public mutating func discontinuity() throws(CallError<MuxError>)
+	public mutating func discontinuity() throws(CallError<MuxError>)
 }
 public struct MuxContainerFmp4ImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws(CheckError) -> MuxContainerFmp4ImportExt
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws(CheckError) -> MuxContainerFmp4ImportExt
 	@inlinable public consuming func withSelect(_ select: consuming MuxSelectBroadcast) throws(CheckError) -> MuxContainerFmp4ImportExt
 	@inlinable public consuming func withCmaf(_ cmaf: Swift.Bool) throws(CheckError) -> MuxContainerFmp4ImportExt
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFmp4FinishedExt
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerFmp4FinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerFmp4FinishedRef: ~Copyable {
@@ -22135,13 +22135,13 @@ extension MuxContainerFmp4MuxerRef where Self: ~Copyable {
 	@inlinable public func timescale() throws(CheckError) -> Timescale
 }
 extension MuxContainerFmp4MuxerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func read(_ group: inout some GroupConsumerRefMut & ~Copyable) async throws -> [MuxContainerFrame]
+	nonisolated(nonsending) public mutating func read(_ group: inout some GroupConsumerRefMut & ~Copyable) async throws -> [MuxContainerFrame]
 }
 extension MuxContainerFmp4MuxerRefMut where Self: ~Copyable {
 	@inlinable public mutating func pictureSize(_ keyframe: borrowing some View_moq_mux_container_Frame_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>) -> (Swift.UInt32, Swift.UInt32)?
 }
 extension MuxContainerFmp4MuxerRef where Self: ~Copyable {
-	@inlinable public func init_() throws(CallError<MuxError>) -> Bytes?
+	public func init_() throws(CallError<MuxError>) -> Bytes?
 }
 extension MuxContainerFmp4MuxerRef where Self: ~Copyable {
 	@inlinable public func fragment(_ sequence: Swift.UInt32, _ frames: borrowing some View_moq_slice_mux_container_Frame_arg & ~Copyable & ~Escapable, _ end: Timestamp?) throws(CallError<MuxError>) -> Bytes
@@ -22149,7 +22149,7 @@ extension MuxContainerFmp4MuxerRef where Self: ~Copyable {
 public struct MuxContainerFmp4Muxer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func video(_ config: borrowing some HangCatalogVideoConfigRef & ~Copyable) throws(CallError<MuxError>) -> MuxContainerFmp4Muxer
 	@inlinable public static func audio(_ config: borrowing some HangCatalogAudioConfigRef & ~Copyable) throws(CallError<MuxError>) -> MuxContainerFmp4Muxer
-	@inlinable public consuming func withTimescale(_ timescale: Timescale) throws(CallError<MuxError>) -> MuxContainerFmp4Muxer
+	public consuming func withTimescale(_ timescale: Timescale) throws(CallError<MuxError>) -> MuxContainerFmp4Muxer
 }
 public protocol MuxContainerMkvImportRef: ~Copyable {
 	func _withMuxContainerMkvImport<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_container_mkv_Import_ref) throws -> R) throws -> R
@@ -22177,7 +22177,7 @@ public struct MuxContainerMkvImport: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws(CheckError) -> MuxContainerMkvImport
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws(CheckError) -> MuxContainerMkvImport
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerMkvImport
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerMkvFinished
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerMkvFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerMkvImportExtraRef: ~Copyable {
@@ -22206,7 +22206,7 @@ public struct MuxContainerMkvImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws(CheckError) -> MuxContainerMkvImportExtra
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws(CheckError) -> MuxContainerMkvImportExtra
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerMkvImportExtra
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerMkvFinishedExtra
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerMkvFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerMkvImportExtRef: ~Copyable {
@@ -22235,7 +22235,7 @@ public struct MuxContainerMkvImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws(CheckError) -> MuxContainerMkvImportExt
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws(CheckError) -> MuxContainerMkvImportExt
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerMkvImportExt
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerMkvFinishedExt
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerMkvFinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerMkvFinishedRef: ~Copyable {
@@ -22402,13 +22402,13 @@ extension MuxContainerTsMpegtsRef where Self: ~Copyable {
 	@inlinable public func tracksGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_string_mux_container_ts_Track>
 }
 extension MuxContainerTsMpegtsRefMut where Self: ~Copyable {
-	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, MuxContainerTsTrack>>) throws(CheckError)
+	public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, MuxContainerTsTrack>>) throws(CheckError)
 }
 extension MuxContainerTsMpegtsRef where Self: ~Copyable {
 	@inlinable public var programDescriptorsGet: Ref<RustValue_moq_vec_mux_container_ts_Descriptor> { get }
 }
 extension MuxContainerTsMpegtsRefMut where Self: ~Copyable {
-	@inlinable public mutating func programDescriptorsSet(_ value: [MuxContainerTsDescriptor]) throws(CheckError)
+	public mutating func programDescriptorsSet(_ value: [MuxContainerTsDescriptor]) throws(CheckError)
 }
 extension MuxContainerTsMpegtsRef where Self: ~Copyable {
 	@inlinable public func programGet() throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_Program>
@@ -22420,7 +22420,7 @@ extension MuxContainerTsMpegtsRef where Self: ~Copyable {
 	@inlinable public func siGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry>
 }
 extension MuxContainerTsMpegtsRefMut where Self: ~Copyable {
-	@inlinable public mutating func siSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, UniqueArray<Tuple2<Swift.UInt8, MuxContainerTsSiEntry>>>>) throws(CheckError)
+	public mutating func siSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, UniqueArray<Tuple2<Swift.UInt8, MuxContainerTsSiEntry>>>>) throws(CheckError)
 }
 extension MuxContainerTsMpegtsRef where Self: ~Copyable {
 	@inlinable public var muxRateGet: Swift.UInt64? { get }
@@ -22442,7 +22442,7 @@ public struct MuxContainerTsMpegts: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MuxContainerTsMpegts
 	@inlinable public static func == (a: borrowing MuxContainerTsMpegts, b: borrowing MuxContainerTsMpegts) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsMpegts
-	@inlinable public static func deserialize(_ deserializer: consuming Json) throws(CallError<StringError>) -> MuxContainerTsMpegts
+	public static func deserialize(_ deserializer: consuming Json) throws(CallError<StringError>) -> MuxContainerTsMpegts
 }
 #if compiler(>=6.4)
 extension MuxContainerTsMpegts: Equatable {}
@@ -22673,7 +22673,7 @@ extension MuxContainerTsTrackRef where Self: ~Copyable {
 	@inlinable public var descriptorsGet: Ref<RustValue_moq_vec_mux_container_ts_Descriptor> { get }
 }
 extension MuxContainerTsTrackRefMut where Self: ~Copyable {
-	@inlinable public mutating func descriptorsSet(_ value: [MuxContainerTsDescriptor]) throws(CheckError)
+	public mutating func descriptorsSet(_ value: [MuxContainerTsDescriptor]) throws(CheckError)
 }
 extension MuxContainerTsTrackRef where Self: ~Copyable {
 	@inlinable public func verbatimGet() throws(CheckError) -> Ref<RustValue_moq_option_mux_container_ts_Verbatim>
@@ -22797,7 +22797,7 @@ extension RefMut: MuxContainerTsExportConsumerRef, MuxContainerTsExportConsumerR
 extension MuxContainerTsExportConsumerRef where Self: ~Copyable {}
 extension MuxContainerTsExportConsumerRefMut where Self: ~Copyable {}
 extension MuxContainerTsExportConsumerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
 }
 extension MuxContainerTsExportConsumerRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> MuxContainerTsStatsExport
@@ -22818,7 +22818,7 @@ public final class MuxContainerTsExportConsumerStream: Swift.AsyncSequence {
 public struct MuxContainerTsExportConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ source: consuming MuxSource, _ catalog: consuming MuxCatalogConsumer, _ delay: RustDuration) throws(CheckError) -> MuxContainerTsExportConsumer
 	@inlinable public consuming func withMuxRate(_ muxRate: Swift.UInt64) throws(CheckError) -> MuxContainerTsExportConsumer
-	@inlinable public consuming func follow(_ broadcast: consuming BroadcastConsumer, _ catalog: consuming MuxCatalogConsumer) throws(CallError<MuxError>) -> MuxContainerTsExportConsumer
+	public consuming func follow(_ broadcast: consuming BroadcastConsumer, _ catalog: consuming MuxCatalogConsumer) throws(CallError<MuxError>) -> MuxContainerTsExportConsumer
 	@inlinable public consuming func stream() -> MuxContainerTsExportConsumerStream
 }
 public protocol MuxContainerTsFollowerRef: ~Copyable {
@@ -22844,7 +22844,7 @@ extension MuxContainerTsFollowerRef where Self: ~Copyable {
 	@inlinable public func export() throws(CheckError) -> Ref<MuxContainerTsExportConsumer>
 }
 extension MuxContainerTsFollowerRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
 }
 public final class MuxContainerTsFollowerStream: Swift.AsyncSequence {
 	public typealias Element = MuxContainerFrame
@@ -22857,7 +22857,7 @@ public final class MuxContainerTsFollowerStream: Swift.AsyncSequence {
 	}
 }
 public struct MuxContainerTsFollower: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ export: consuming MuxContainerTsExportConsumer) throws(CallError<MuxError>) -> MuxContainerTsFollower
+	public static func new(_ export: consuming MuxContainerTsExportConsumer) throws(CallError<MuxError>) -> MuxContainerTsFollower
 	@inlinable public consuming func withFollow(_ follow: RustDuration) throws(CheckError) -> MuxContainerTsFollower
 	@inlinable public consuming func withStitch(_ stitch: Swift.Bool) throws(CheckError) -> MuxContainerTsFollower
 	@inlinable public consuming func stream() -> MuxContainerTsFollowerStream
@@ -22885,7 +22885,7 @@ extension MuxContainerTsFollowerReleaseRef where Self: ~Copyable {
 	@inlinable public func export() throws(CheckError) -> Ref<MuxContainerTsRelease>
 }
 extension MuxContainerTsFollowerReleaseRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
 }
 public final class MuxContainerTsFollowerReleaseStream: Swift.AsyncSequence {
 	public typealias Element = MuxContainerFrame
@@ -22898,7 +22898,7 @@ public final class MuxContainerTsFollowerReleaseStream: Swift.AsyncSequence {
 	}
 }
 public struct MuxContainerTsFollowerRelease: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ export: consuming MuxContainerTsRelease) throws(CallError<MuxError>) -> MuxContainerTsFollowerRelease
+	public static func new(_ export: consuming MuxContainerTsRelease) throws(CallError<MuxError>) -> MuxContainerTsFollowerRelease
 	@inlinable public consuming func withFollow(_ follow: RustDuration) throws(CheckError) -> MuxContainerTsFollowerRelease
 	@inlinable public consuming func withStitch(_ stitch: Swift.Bool) throws(CheckError) -> MuxContainerTsFollowerRelease
 	@inlinable public consuming func stream() -> MuxContainerTsFollowerReleaseStream
@@ -22929,10 +22929,10 @@ extension MuxContainerTsPassthroughRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 public struct MuxContainerTsPassthrough: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws(CallError<MuxError>) -> MuxContainerTsPassthrough
+	public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExt) throws(CallError<MuxError>) -> MuxContainerTsPassthrough
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws(CheckError) -> MuxContainerTsPassthrough
 	@inlinable public consuming func withPcrPid(_ pid: Swift.UInt16) throws(CheckError) -> MuxContainerTsPassthrough
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerTsPassthroughFinished
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerTsPassthroughFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsPassthroughUnitRef: ~Copyable {
@@ -22961,10 +22961,10 @@ extension MuxContainerTsPassthroughUnitRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 public struct MuxContainerTsPassthroughUnit: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws(CallError<MuxError>) -> MuxContainerTsPassthroughUnit
+	public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws(CallError<MuxError>) -> MuxContainerTsPassthroughUnit
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws(CheckError) -> MuxContainerTsPassthroughUnit
 	@inlinable public consuming func withPcrPid(_ pid: Swift.UInt16) throws(CheckError) -> MuxContainerTsPassthroughUnit
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerTsPassthroughFinishedUnit
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerTsPassthroughFinishedUnit
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsPassthroughExtraRef: ~Copyable {
@@ -22993,10 +22993,10 @@ extension MuxContainerTsPassthroughExtraRefMut where Self: ~Copyable {
 	@inlinable public mutating func decode(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxError>)
 }
 public struct MuxContainerTsPassthroughExtra: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws(CallError<MuxError>) -> MuxContainerTsPassthroughExtra
+	public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReservedExtra) throws(CallError<MuxError>) -> MuxContainerTsPassthroughExtra
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws(CheckError) -> MuxContainerTsPassthroughExtra
 	@inlinable public consuming func withPcrPid(_ pid: Swift.UInt16) throws(CheckError) -> MuxContainerTsPassthroughExtra
-	@inlinable public consuming func finish() throws(CallError<MuxError>) -> MuxContainerTsPassthroughFinishedExtra
+	public consuming func finish() throws(CallError<MuxError>) -> MuxContainerTsPassthroughFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsProgramsRef: ~Copyable {
@@ -23026,7 +23026,7 @@ extension MuxContainerTsProgramsRef where Self: ~Copyable {
 }
 public struct MuxContainerTsPrograms: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ origin: consuming OriginProducer, _ name: consuming Path, _ config: consuming MuxCatalogConfig) throws(CheckError) -> MuxContainerTsPrograms
-	@inlinable public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsProgramsFinished
+	public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsProgramsFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsReleaseRef: ~Copyable {
@@ -23061,7 +23061,7 @@ extension MuxContainerTsReleaseRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> MuxContainerTsStatsRelease
 }
 extension MuxContainerTsReleaseRefMut where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
+	nonisolated(nonsending) public mutating func next() async throws -> MuxContainerFrame?
 }
 public final class MuxContainerTsReleaseStream: Swift.AsyncSequence {
 	public typealias Element = MuxContainerFrame
@@ -23074,7 +23074,7 @@ public final class MuxContainerTsReleaseStream: Swift.AsyncSequence {
 	}
 }
 public struct MuxContainerTsRelease: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public static func new(_ source: consuming MuxSource, _ catalogFormat: MuxCatalogCatalogFormat, _ delay: RustDuration) async throws -> MuxContainerTsRelease
+	nonisolated(nonsending) public static func new(_ source: consuming MuxSource, _ catalogFormat: MuxCatalogCatalogFormat, _ delay: RustDuration) async throws -> MuxContainerTsRelease
 	@inlinable public consuming func stream() -> MuxContainerTsReleaseStream
 }
 public protocol MuxContainerTsRepublishRef: ~Copyable {
@@ -23112,9 +23112,9 @@ extension MuxContainerTsRepublishRef where Self: ~Copyable {
 	@inlinable public func stats() throws(CheckError) -> MuxContainerTsStatsSnapshot
 }
 public struct MuxContainerTsRepublish: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ origin: consuming OriginProducer, _ name: consuming Path, _ identity: consuming Identity, _ config: consuming MuxCatalogConfig) throws(CallError<MuxContainerTsError>) -> MuxContainerTsRepublish
+	public static func new(_ origin: consuming OriginProducer, _ name: consuming Path, _ identity: consuming Identity, _ config: consuming MuxCatalogConfig) throws(CallError<MuxContainerTsError>) -> MuxContainerTsRepublish
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws(CheckError) -> MuxContainerTsRepublish
-	@inlinable public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsRepublishFinished
+	public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsRepublishFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsRepublishedRef: ~Copyable {
@@ -23188,7 +23188,7 @@ public struct MuxContainerTsImport: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebase) throws(CheckError) -> MuxContainerTsImport
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws(CheckError) -> MuxContainerTsImport
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerTsImport
-	@inlinable public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsFinished
+	public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsFinished
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsImportExtraRef: ~Copyable {
@@ -23221,7 +23221,7 @@ public struct MuxContainerTsImportExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExtra) throws(CheckError) -> MuxContainerTsImportExtra
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws(CheckError) -> MuxContainerTsImportExtra
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerTsImportExtra
-	@inlinable public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsFinishedExtra
+	public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsFinishedExtra
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsImportExtRef: ~Copyable {
@@ -23254,7 +23254,7 @@ public struct MuxContainerTsImportExt: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withTimebase(_ timebase: consuming MuxCatalogTimebaseExt) throws(CheckError) -> MuxContainerTsImportExt
 	@inlinable public consuming func withProgram(_ program: Swift.UInt16) throws(CheckError) -> MuxContainerTsImportExt
 	@inlinable public consuming func withContainer(_ container: consuming HangCatalogContainer) throws(CheckError) -> MuxContainerTsImportExt
-	@inlinable public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsFinishedExt
+	public consuming func finish() throws(CallError<MuxContainerTsError>) -> MuxContainerTsFinishedExt
 	@inlinable public consuming func abort(_ err: Error) throws(CheckError)
 }
 public protocol MuxContainerTsFinishedRef: ~Copyable {
@@ -23435,7 +23435,7 @@ public final class MuxCodecAacAdtsHeader: @unchecked Sendable, CustomDebugString
 	@inlinable public var blocksGet: Swift.UInt8 { get }
 	@inlinable public func blocksSet(_ value: Swift.UInt8) throws(CheckError)
 	@inlinable public static func parse(_ data: borrowing some View_moq_bytes_arg & ~Copyable & ~Escapable) throws(CallError<MuxCodecAacAdtsError>) -> MuxCodecAacAdtsHeader
-	@inlinable public func payload(_ packet: borrowing Ref<RustSliceU8>) throws(CallError<MuxCodecAacAdtsError>) -> Ref<RustSliceU8>
+	public func payload(_ packet: borrowing Ref<RustSliceU8>) throws(CallError<MuxCodecAacAdtsError>) -> Ref<RustSliceU8>
 }
 public protocol MuxContainerTsPassthroughFinishedRef: ~Copyable {
 	func _withMuxContainerTsPassthroughFinished<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_mux_container_ts_passthrough_Finished_ref) throws -> R) throws -> R
@@ -23643,7 +23643,7 @@ extension MuxContainerTsStatsSnapshotRef where Self: ~Copyable {
 	@inlinable public func streamsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_u16_mux_container_ts_stats_Stream>
 }
 extension MuxContainerTsStatsSnapshotRefMut where Self: ~Copyable {
-	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws(CheckError)
+	public mutating func streamsSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws(CheckError)
 }
 extension MuxContainerTsStatsSnapshotRef where Self: ~Copyable {
 	@inlinable public var crcErrorGet: Swift.UInt64 { get }
@@ -23858,7 +23858,7 @@ extension MuxContainerTsStatsExportRef where Self: ~Copyable {
 	@inlinable public func streamsGet() throws(CheckError) -> Ref<RustValue_moq_map_tuple_u16_mux_container_ts_stats_Stream>
 }
 extension MuxContainerTsStatsExportRefMut where Self: ~Copyable {
-	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws(CheckError)
+	public mutating func streamsSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws(CheckError)
 }
 extension MuxContainerTsStatsExportRef where Self: ~Copyable {
 	@inlinable public func releaseGet() throws(CheckError) -> Ref<MuxContainerTsStatsRelease>
@@ -24014,7 +24014,7 @@ public struct MoqTokioAddrs: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing MoqTokioAddrs, b: borrowing MoqTokioAddrs) -> Swift.Bool
 	@inlinable public static func new(_ addr: consuming MoqTokioConnectAddr) throws(CheckError) -> MoqTokioAddrs
 	@inlinable public consuming func or(_ addr: consuming MoqTokioConnectAddr) throws(CheckError) -> MoqTokioAddrs
-	@inlinable public static func collect(_ urls: consuming UniqueArray<MoqTokioConnectAddr>) throws(CheckError) -> MoqTokioAddrs?
+	public static func collect(_ urls: consuming UniqueArray<MoqTokioConnectAddr>) throws(CheckError) -> MoqTokioAddrs?
 }
 #if compiler(>=6.4)
 extension MoqTokioAddrs: Equatable {}
@@ -24125,7 +24125,7 @@ extension MoqTokioTcpTlsAcceptorRef where Self: ~Copyable {
 	@inlinable public func config() throws(CheckError) -> RustlsServerConfig
 }
 extension MoqTokioTcpTlsAcceptorRef where Self: ~Copyable {
-	@inlinable public func offered(_ alpns: [Bytes]) throws(CheckError) -> Swift.Bool
+	public func offered(_ alpns: [Bytes]) throws(CheckError) -> Swift.Bool
 }
 public struct MoqTokioTcpTlsAcceptor: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MoqTokioTcpTlsAcceptor
@@ -24388,7 +24388,7 @@ extension RustlsClientConfigRef where Self: ~Copyable {
 	@inlinable public var alpnProtocolsGet: Ref<RustValue_moq_vec_vec_u8> { get }
 }
 extension RustlsClientConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func alpnProtocolsSet(_ value: [Bytes]) throws(CheckError)
+	public mutating func alpnProtocolsSet(_ value: [Bytes]) throws(CheckError)
 }
 extension RustlsClientConfigRef where Self: ~Copyable {
 	@inlinable public var checkSelectedAlpnGet: Swift.Bool { get }
@@ -24454,13 +24454,13 @@ extension RustlsClientConfigRef where Self: ~Copyable {
 	@inlinable public func certDecompressorsGet() throws(CheckError) -> UniqueArray<RustlsCertDecompressor>
 }
 extension RustlsClientConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func certDecompressorsSet(_ value: consuming UniqueArray<RustlsCertDecompressor>) throws(CheckError)
+	public mutating func certDecompressorsSet(_ value: consuming UniqueArray<RustlsCertDecompressor>) throws(CheckError)
 }
 extension RustlsClientConfigRef where Self: ~Copyable {
 	@inlinable public func certCompressorsGet() throws(CheckError) -> UniqueArray<RustlsCertCompressor>
 }
 extension RustlsClientConfigRefMut where Self: ~Copyable {
-	@inlinable public mutating func certCompressorsSet(_ value: consuming UniqueArray<RustlsCertCompressor>) throws(CheckError)
+	public mutating func certCompressorsSet(_ value: consuming UniqueArray<RustlsCertCompressor>) throws(CheckError)
 }
 extension RustlsClientConfigRef where Self: ~Copyable {
 	@inlinable public func certCompressionCacheGet() throws(CheckError) -> RustlsCompressionCache
@@ -24514,13 +24514,13 @@ extension RustlsRootCertStoreRef where Self: ~Copyable {
 	@inlinable public func rootsGet() throws(CheckError) -> Ref<RustValue_moq_vec_rustls_pki_types_TrustAnchor>
 }
 extension RustlsRootCertStoreRefMut where Self: ~Copyable {
-	@inlinable public mutating func rootsSet(_ value: consuming UniqueArray<RustlsPkiTypesTrustAnchor>) throws(CheckError)
+	public mutating func rootsSet(_ value: consuming UniqueArray<RustlsPkiTypesTrustAnchor>) throws(CheckError)
 }
 extension RustlsRootCertStoreRefMut where Self: ~Copyable {
-	@inlinable public mutating func addParsableCertificates(_ derCerts: consuming UniqueArray<RustlsPkiTypesCertificateDer>) throws(CheckError) -> (Swift.UInt, Swift.UInt)
+	public mutating func addParsableCertificates(_ derCerts: consuming UniqueArray<RustlsPkiTypesCertificateDer>) throws(CheckError) -> (Swift.UInt, Swift.UInt)
 }
 extension RustlsRootCertStoreRefMut where Self: ~Copyable {
-	@inlinable public mutating func add(_ der: consuming RustlsPkiTypesCertificateDer) throws(CallError<StringError>)
+	public mutating func add(_ der: consuming RustlsPkiTypesCertificateDer) throws(CallError<StringError>)
 }
 extension RustlsRootCertStoreRef where Self: ~Copyable {
 	@inlinable public func subjects() throws(CheckError) -> UniqueArray<RustlsDistinguishedName>
@@ -24826,7 +24826,7 @@ extension MoqTokioListenResolvedRef where Self: ~Copyable {
 	@inlinable public var bindGet: Ref<RustValue_moq_option_tokio_listen_Bind> { get }
 }
 extension MoqTokioListenResolvedRefMut where Self: ~Copyable {
-	@inlinable public mutating func bindSet(_ value: TokioListenBind?) throws(CheckError)
+	public mutating func bindSet(_ value: TokioListenBind?) throws(CheckError)
 }
 extension MoqTokioListenResolvedRef where Self: ~Copyable {
 	@inlinable public func versionsGet() throws(CheckError) -> Ref<Versions>
@@ -25179,7 +25179,7 @@ extension KuicSockAdmissionAdmissionRef where Self: ~Copyable {
 	@inlinable public func drain() throws(CheckError)
 }
 extension KuicSockAdmissionAdmissionRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func close() async throws -> ClockInstant
+	nonisolated(nonsending) public func close() async throws -> ClockInstant
 }
 public struct KuicSockAdmissionAdmission: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -25206,14 +25206,14 @@ extension RefMut: MoqTokioWebsocketListenerRef, MoqTokioWebsocketListenerRefMut 
 extension MoqTokioWebsocketListenerRef where Self: ~Copyable {}
 extension MoqTokioWebsocketListenerRefMut where Self: ~Copyable {}
 extension MoqTokioWebsocketListenerRef where Self: ~Copyable {
-	@inlinable public func localAddr() throws(CallError<MoqTokioWebsocketError>) -> SocketAddr
+	public func localAddr() throws(CallError<MoqTokioWebsocketError>) -> SocketAddr
 }
 extension MoqTokioWebsocketListenerRef where Self: ~Copyable {
 	@inlinable public func acceptHealth() throws(CheckError) -> MoqTokioAcceptHealth
 }
 public struct MoqTokioWebsocketListener: ~Copyable, @unchecked Sendable {
-	@inlinable nonisolated(nonsending) public static func bind(_ addr: SocketAddr) async throws -> MoqTokioWebsocketListener
-	@inlinable public consuming func withProtocols(_ protocols: [Swift.String]) throws(CallError<MoqTokioWebsocketError>) -> MoqTokioWebsocketListener
+	nonisolated(nonsending) public static func bind(_ addr: SocketAddr) async throws -> MoqTokioWebsocketListener
+	public consuming func withProtocols(_ protocols: [Swift.String]) throws(CallError<MoqTokioWebsocketError>) -> MoqTokioWebsocketListener
 	@inlinable public consuming func withQuic(_ quic: borrowing some MoqTokioQuicResolvedRef & ~Copyable) throws(CheckError) -> MoqTokioWebsocketListener
 }
 public protocol MoqTokioQuicDemuxDemuxRef: ~Copyable {
@@ -25304,7 +25304,7 @@ extension Ref where T == MoqTokioServerQuicLimits {
 	@inlinable public func clone() throws(CheckError) -> MoqTokioServerQuicLimits
 }
 extension MoqTokioServerQuicLimitsRef where Self: ~Copyable {
-	@inlinable public func set(_ limits: KuicLimits) throws(CallError<StringError>)
+	public func set(_ limits: KuicLimits) throws(CallError<StringError>)
 }
 public struct MoqTokioServerQuicLimits: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -25329,7 +25329,7 @@ public final class KuicLimits: @unchecked Sendable, CustomDebugStringConvertible
 	@inlinable public func sendRateSet(_ value: KuicRate?) throws(CheckError)
 	@inlinable public var pingIntervalGet: RustDuration? { get }
 	@inlinable public func pingIntervalSet(_ value: RustDuration?) throws(CheckError)
-	@inlinable public func validate() throws(CallError<StringError>)
+	public func validate() throws(CallError<StringError>)
 }
 public protocol MoqTokioConnectAddrRef: ~Copyable {
 	func _withMoqTokioConnectAddr<R: ~Copyable>(_ what: Swift.StaticString, _ body: (moq_moq_tokio_connect_Addr_ref) throws -> R) throws -> R
@@ -25367,7 +25367,7 @@ public struct MoqTokioConnectAddr: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws(CheckError) -> MoqTokioConnectAddr
 	@inlinable public static func == (a: borrowing MoqTokioConnectAddr, b: borrowing MoqTokioConnectAddr) -> Swift.Bool
 	@inlinable public static func new(_ url: consuming Url) throws(CheckError) -> MoqTokioConnectAddr
-	@inlinable public static func pinned(_ url: consuming Url, _ addrs: [SocketAddr]) throws(CallError<MoqTokioConnectError>) -> MoqTokioConnectAddr
+	public static func pinned(_ url: consuming Url, _ addrs: [SocketAddr]) throws(CallError<MoqTokioConnectError>) -> MoqTokioConnectAddr
 }
 #if compiler(>=6.4)
 extension MoqTokioConnectAddr: Equatable {}
@@ -25807,7 +25807,7 @@ extension Ref where T == MoqTokioQuicDemuxWebRtc {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension MoqTokioQuicDemuxWebRtcRef where Self: ~Copyable {
-	@inlinable nonisolated(nonsending) public func recv() async throws -> MoqTokioQuicDemuxDatagram?
+	nonisolated(nonsending) public func recv() async throws -> MoqTokioQuicDemuxDatagram?
 }
 extension MoqTokioQuicDemuxWebRtcRef where Self: ~Copyable {
 	@inlinable public func pin(_ remote: SocketAddr) throws(CheckError) -> KuicSockDemuxPin
@@ -26099,18 +26099,18 @@ public let HANG_CATALOG_MAX_SAFE_INTEGER: Swift.UInt64
 @inlinable public func clockRng() -> ClockRng
 @inlinable public func clockSeed() -> Swift.UInt64
 @inlinable public func clockHostTime()
-@inlinable nonisolated(nonsending) public func clockDrive(_ poll: @escaping @Sendable (ClockInstant, borrowing Waiter) throws -> ClockInstant?) async throws -> Swift.String
+nonisolated(nonsending) public func clockDrive(_ poll: @escaping @Sendable (ClockInstant, borrowing Waiter) throws -> ClockInstant?) async throws -> Swift.String
 @inlinable public func clockInterval(_ period: RustDuration) -> ClockInterval
 @inlinable public func clockIntervalAt(_ start: ClockInstant, _ period: RustDuration) -> ClockInterval
-@inlinable nonisolated(nonsending) public func clockSleep(_ duration: RustDuration) async throws
-@inlinable nonisolated(nonsending) public func clockSleepUntil(_ at: ClockInstant) async throws
-@inlinable nonisolated(nonsending) public func clockTimeout<T: Sendable>(_ duration: RustDuration, _ future: @escaping @Sendable () async throws -> T) async throws -> T
-@inlinable nonisolated(nonsending) public func clockTimeoutAt<T: Sendable>(_ deadline: ClockInstant, _ future: @escaping @Sendable () async throws -> T) async throws -> T
+nonisolated(nonsending) public func clockSleep(_ duration: RustDuration) async throws
+nonisolated(nonsending) public func clockSleepUntil(_ at: ClockInstant) async throws
+nonisolated(nonsending) public func clockTimeout<T: Sendable>(_ duration: RustDuration, _ future: @escaping @Sendable () async throws -> T) async throws -> T
+nonisolated(nonsending) public func clockTimeoutAt<T: Sendable>(_ deadline: ClockInstant, _ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func pathEscape(_ content: borrowing Ref<RustStr>) throws(CheckError) -> Swift.String
 @inlinable public func pathUnescape(_ segment: borrowing Ref<RustStr>) throws(CheckError) -> Swift.String
 @inlinable public var SERVERDEFAULTTIMEOUT: RustDuration { get }
-@inlinable public func varintDecodeQuic(_ r: inout Bytes) throws(DecodeError) -> Swift.UInt64
-@inlinable public func varintEncodeQuic(_ value: Swift.UInt64, _ w: inout Bytes) throws(EncodeError)
+public func varintDecodeQuic(_ r: inout Bytes) throws(DecodeError) -> Swift.UInt64
+public func varintEncodeQuic(_ value: Swift.UInt64, _ w: inout Bytes) throws(EncodeError)
 @inlinable public var CACHEDEFAULTEXPIRY: RustDuration { get }
 @inlinable public var HANGECHOSUFFIX: Swift.String { get }
 @inlinable public var HANGECHOTRACK: Swift.String { get }

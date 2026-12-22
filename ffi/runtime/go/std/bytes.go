@@ -205,21 +205,17 @@ func freeLent_(b *lentBatch_) {
 	lentFreeing_.Unlock()
 }
 
-// LiftBytes_ is the bytes of the std_buf at p, which Rust returned: copied, with Rust's
-// buffer freed at once, unless it lends_ them in place until the GC frees their batch. A
+// LiftBytes_ is the bytes of the std_buf at p, which Rust returned: copied, and whether the
+// caller now frees Rust's buffer, unless it lends_ them in place until the GC frees their batch. A
 // buffer with no owner is a view Rust lent a callback for its call, such as bytes inside
 // an option inside another, which it frees once the call returns: always copied. For the
 // generated packages, whose std_buf is each package's C type.
-func LiftBytes_(p unsafe.Pointer) Bytes {
+func LiftBytes_(p unsafe.Pointer) (Bytes, bool) {
 	buf := *(*buf_)(p)
 	if buf.owner == nil || !lends_(int64(buf.len)) {
-		b := NewBytes(append([]byte(nil), view_(buf)...))
-		if buf.owner != nil {
-			owners().free(unsafe.Pointer(&buf), 1)
-		}
-		return b
+		return NewBytes(append([]byte(nil), view_(buf)...)), buf.owner != nil
 	}
-	return Bytes{owner: lend_(buf), ptr: buf.ptr, len: int(buf.len)}
+	return Bytes{owner: lend_(buf), ptr: buf.ptr, len: int(buf.len)}, false
 }
 
 // BytesTake_ is what b reads as a buffer Rust takes: a second owner of Rust's buffer,
@@ -229,18 +225,33 @@ func BytesTake_(b Bytes) (unsafe.Pointer, int, unsafe.Pointer) {
 	if b.owner == nil {
 		return b.ptr, b.len, nil
 	}
+	owner := owners().share(b.raw())
+	runtime.KeepAlive(b.owner)
+	return b.ptr, b.len, owner
+}
+
+// raw is the owner of the buffer of Rust's that b reads, which b.owner keeps.
+func (b Bytes) raw() unsafe.Pointer {
 	// A Bytes of Rust's is one of its batch's buffers, or a range of one.
 	batch := b.owner.batch
 	p := uintptr(b.ptr)
 	for _, buf := range batch.bufs[:batch.n.Load()] {
 		start := uintptr(buf.ptr)
 		if p >= start && p+uintptr(b.len) <= start+uintptr(buf.len) {
-			owner := owners().share(buf.owner)
-			runtime.KeepAlive(b.owner)
-			return b.ptr, b.len, owner
+			return buf.owner
 		}
 	}
 	panic("a Bytes of Rust's is in none of its batch's buffers")
+}
+
+// BytesLend_ is what b reads as a buffer Rust only reads during the call, sharing the owner
+// it finds there itself, and what keeps that owner alive: both nil for Go's memory, which
+// a call pins instead. For the generated packages.
+func BytesLend_(b Bytes) (unsafe.Pointer, int, unsafe.Pointer, any) {
+	if b.owner == nil {
+		return b.ptr, b.len, nil, nil
+	}
+	return b.ptr, b.len, b.raw(), b.owner
 }
 
 // BytesBuf_ is what b reads, and what keeps it alive, nil for Go's memory, which a call

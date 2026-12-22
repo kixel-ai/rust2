@@ -3566,6 +3566,7 @@ var ErrUnit = errors.New("()")
 
 FUNCTIONS
 func BytesBuf_(b Bytes) (unsafe.Pointer, int, any)
+func BytesLend_(b Bytes) (unsafe.Pointer, int, unsafe.Pointer, any)
 func BytesTake_(b Bytes) (unsafe.Pointer, int, unsafe.Pointer)
 func Check_(what, message string, status int32) error
 func Closed_(name string) error
@@ -3575,7 +3576,7 @@ func Owners_(free func(bufs unsafe.Pointer, n int), share func(owner unsafe.Poin
 TYPES
 type Bytes struct {
 }
-func LiftBytes_(p unsafe.Pointer) Bytes
+func LiftBytes_(p unsafe.Pointer) (Bytes, bool)
 func NewBytes(b []byte) Bytes
 func (b Bytes) At(i int) byte
 func (b Bytes) Copy() []byte

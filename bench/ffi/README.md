@@ -611,7 +611,8 @@ handle call 6.4.
 4. **The cost is in the Swift module's build.** moq's module, 90,000 lines of Swift, takes
    81 to 89 s to build with `-O` against 66, its `.swiftmodule` 19.1 MB against 3.6, and its
    library 11.6 to 11.8 MB against 11.5; the bench program's own build is unchanged, 1.2 to
-   2.1 s.
+   2.1 s. The module has since grown, and bodies a direct call saves nothing on are no longer
+   inlinable: [Systems binding allocations](#systems-binding-allocations-2026-12-22).
 
 ## Browser frame delivery (Linux arm64)
 
@@ -1935,6 +1936,63 @@ The remaining allocation belongs to the source string. Copy-only returns skip bo
 the boxed owner and, for spare capacity, the shared storage metadata in `Bytes`.
 These counts cover Rust construction through release and exclude host allocations.
 C and mixed builds keep the retaining constructor.
+
+## Systems binding allocations, 2026-12-22
+
+Measured on **fedora** against the same `libmoq.a`, the bindings before and after
+alternating in fresh processes, 5 to 11 rounds a row. Each cell is the median (the fastest
+to the slowest round), or the median alone, in wall nanoseconds a call unless it says
+otherwise. A small program
+a language loops over one path; `just ffi bench`'s own programs take few of them, and their
+rows moved within their spread.
+
+| C++ path | before | after | allocations |
+|---|---:|---:|---:|
+| `read_frame().get()`, ready | 123.8 (121.9 to 228.7) | 87.9 (87.1 to 88.9) | 2 → 0 |
+| copying 64 bytes for Rust to own | 11.8 | 7.8 | 3 → 1 |
+| sharing those bytes again | 10.6 | 11.3 | 1 → 0 |
+| lowering a list of 4 | 14.2 | 3.5 | 3 → 1 |
+| lowering a list of 64 | 29.2 | 24.9 | 3 → 1 |
+| lifting a `[T; 4]` | 3.9 | 0.6 | 1 → 0 |
+
+| Go path | before | after | cgo crossings |
+|---|---:|---:|---:|
+| a list of 9 strings, `net.ALPNS()` | 509 (465 to 543) | 274 (258 to 296) | 10 → 2 |
+| writing a 1,024-byte payload Rust lent | 628 (330 to 915) | 191 (175 to 861) | 3 → 1 |
+| writing a 100-byte payload Rust lent | 269 (220 to 547) | 178 (161 to 216), one allocation fewer | |
+| reading a 100-byte frame | 239 | 237, one allocation fewer | |
+
+| Swift path | before | after |
+|---|---:|---:|
+| `==` of two `[u8; 32]` | 36.5 (36.4 to 36.5) | 6.8 (6.4 to 7.3) |
+| `==` of two `[u8; 2]` | 0.56 (0.56 to 0.57) | 0.69 (0.65 to 1.07) |
+| passing no `u32`s | 89.1 (88.5 to 89.3) | 22.0 (21.9 to 24.3) |
+| passing 4 `u32`s | 92.9 (92.5 to 93.3) | 23.8 (23.6 to 24.0) |
+| passing 1,024 `u32`s | 151.1 (150.8 to 151.9) | 46.2 (46.1 to 46.3) |
+| passing an empty list of tuples | 94.3 (93.8 to 94.9) | 54.7 (54.6 to 55.6) |
+| moq's `.swiftmodule` | 33.5 MB | 25.7 MB |
+| moq's module, built with `-O` | 103.7 s (103.0 to 123.6) | 100.7 s (95.5 to 102.4) |
+
+- **A future that is ready parks nothing.** `get()` polls once with a waker that does
+  nothing, and makes its mutex and condition variable only for one still pending, which it
+  polls again with a real waker.
+- **Go frees a list's texts with the list.** A list, map, or set holding only text, paths,
+  and numbers is copied, then freed in one crossing. An element Rust lent is lent back
+  rather than shared and freed.
+- **Cutting Swift's inlinable bodies at 12 lines keeps every getter, record, and object
+  inline.** At 6 lines the module is 17.6 MB, but a call and a getter cost 3 to 5 ns more;
+  at 2 lines, keeping scalar results, it is 15.0 MB, but the record goes from 39.8 to 49.2
+  and the object from 27.1 to 42.7. At 12, `track.info()` measured 31.6 against 27.0 in one
+  build with the same instructions a call, 645 against 647: where the linker put its code.
+- **Tried and dropped.** Trimming `std.hpp`'s includes moved its compile from 0.62 (0.60 to
+  0.70) to 0.59 s (0.55 to 0.69). Go freeing small buffers in batches took a ready read from
+  618 to 593 but a lone string from 133 to 162, and held buffers its contract frees at once.
+- **Left as they were, too small to show.** The word a Swift class handle allocates for its
+  state costs 5.6 ns (5.1 to 6.4) of a 100 ns clone, and storing it inline needs macOS 15's
+  `Atomic`. Boxing the waker of each poll of a Swift future costs 13.2 ns (13.0 to 13.2), where
+  a woken read takes about 4,900, and reusing the box would need a lock against the task that
+  takes it. Go's `Close` still spins while another decides, which no benchmark shows a cost
+  for, and a call still frees or shares one buffer in a crossing of its own.
 
 ## Glue size levers
 

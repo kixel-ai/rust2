@@ -143,6 +143,20 @@ extension Native {
 		}
 	}
 
+	/// As the span's, of an array's items.
+	@inline(__always)
+	static func view<T, L, R: ~Copyable>(
+		_ items: [T], _ make: (UnsafePointer<T>?, Int, UnsafeMutableRawPointer?) -> L,
+		_ body: (L) throws -> R
+	) rethrows -> R {
+		var result: R? = nil
+		try items.withUnsafeBufferPointer { items in
+			let ptr = items.baseAddress ?? UnsafePointer(bitPattern: Swift.MemoryLayout<T>.alignment)!
+			result = try body(make(ptr, items.count, nil))
+		}
+		return result.take()!
+	}
+
 	/// `text`'s UTF-8 as a view C reads during `body`, without a copy for a native string.
 	@inline(__always)
 	static func view<R: ~Copyable>(_ text: Swift.String, _ body: (Buf) throws -> R) rethrows -> R {
@@ -804,13 +818,23 @@ extension Native {
 			try handle.map { try held($0) } ?? nil
 		}
 
+		/// Memory for `count` items, freed once the call returns: none for no items, whose
+		/// pointer is aligned and never null.
+		private func room<T>(_ count: Int) -> UnsafeMutablePointer<T> {
+			guard count > 0 else {
+				return UnsafeMutablePointer(bitPattern: Swift.MemoryLayout<T>.alignment)!
+			}
+			let array = UnsafeMutablePointer<T>.allocate(capacity: count)
+			blocks.append(UnsafeMutableRawPointer(array))
+			return array
+		}
+
 		/// `items` as a C array, each lowered by `lower`: never null, so an empty one is
 		/// told apart from a missing one. A `Dictionary`'s are its pairs, and a `Set`'s its keys.
 		func list<Items: Swift.Collection, C>(
 			_ items: Items, _ lower: (Items.Element) throws -> C
 		) rethrows -> (UnsafePointer<C>, Int) {
-			let array = UnsafeMutablePointer<C>.allocate(capacity: Swift.max(items.count, 1))
-			blocks.append(UnsafeMutableRawPointer(array))
+			let array: UnsafeMutablePointer<C> = room(items.count)
 			// Rust only reads an array's items.
 			let previous = mode
 			mode = .element
@@ -823,8 +847,7 @@ extension Native {
 
 		/// `items`, numbers, as a C array copied whole: never null, as `list`'s.
 		func block<T>(_ items: [T]) -> (UnsafePointer<T>, Int) {
-			let array = UnsafeMutablePointer<T>.allocate(capacity: Swift.max(items.count, 1))
-			blocks.append(UnsafeMutableRawPointer(array))
+			let array: UnsafeMutablePointer<T> = room(items.count)
 			_ = UnsafeMutableBufferPointer(start: array, count: items.count).initialize(from: items)
 			return (UnsafePointer(array), items.count)
 		}
@@ -833,8 +856,7 @@ extension Native {
 		func unique<T: ~Copyable, C>(
 			_ items: borrowing UniqueArray<T>, _ lower: (borrowing T) throws -> C
 		) rethrows -> (UnsafePointer<C>, Int) {
-			let array = UnsafeMutablePointer<C>.allocate(capacity: Swift.max(items.count, 1))
-			blocks.append(UnsafeMutableRawPointer(array))
+			let array: UnsafeMutablePointer<C> = room(items.count)
 			// Rust only reads an array's items.
 			let previous = mode
 			mode = .element
