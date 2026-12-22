@@ -13,3 +13,4 @@ good = { path = "../good" }
 [features]
 linear = ["good/linear"]
 broken = ["linear"]
+guard = []

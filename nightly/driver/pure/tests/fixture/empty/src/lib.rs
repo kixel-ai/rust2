@@ -218,3 +218,21 @@ pub trait Sink {
 	#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "no body to audit"))]
 	fn consume(self);
 }
+
+#[cfg(feature = "guard")]
+#[inline]
+pub fn hinted(bytes: &[u8]) -> Option<u8> {
+	if bytes.is_empty() { None } else { Some(bytes[0]) }
+}
+
+#[cfg(feature = "guard")]
+#[inline(always)]
+pub fn forced(bytes: &[u8]) -> Option<u8> {
+	if bytes.is_empty() { None } else { Some(bytes[0]) }
+}
+
+// Small enough for rustc to inline across crates by itself once optimizing.
+#[cfg(feature = "guard")]
+pub fn leaf(bytes: &[u8]) -> Option<u8> {
+	if bytes.is_empty() { None } else { Some(bytes[0]) }
+}

@@ -18,8 +18,7 @@ pub(super) fn compile(tcx: TyCtxt<'_>, args: &[String]) -> Result<Module, String
 			"--emit=llvm-ir=-",
 			"-Copt-level=3",
 			"-Cdebuginfo=line-tables-only",
-			// With link-dead-code, automatic cross-crate inlining adds an
-			// instantiating crate suffix absent from the checked symbol.
+			// This and link-dead-code shape symbol names, so `Check::config` sets both too.
 			"-Zcross-crate-inline-threshold=never",
 			"-Cpanic=abort",
 			"-Ccodegen-units=1",

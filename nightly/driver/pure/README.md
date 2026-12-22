@@ -292,10 +292,9 @@ No malformed input was shown to panic a decoder.
   [Caller checks](https://github.com/kixel-ai/rust2/issues/2076) would need
   to establish it upstream. All seven other LLVM trap classes were absent.
   `Decoder::bytes` keeps the same `overflow` twice, through `varint` and
-  `slice`. `Decoder::varint` has three MIR overflow witnesses, and its LLVM
-  proof stays incomplete because the driver misses the symbol of an
-  [`#[inline]` root](https://github.com/kixel-ai/rust2/issues/2129). The concrete QUIC reader also reached dynamic formatting
-  and deferred calls (38 MIR witnesses). `AnnounceDecoder::start` reached
+  `slice`, and `Decoder::varint` keeps it once through its own call to `short`.
+  The concrete QUIC reader also reached dynamic formatting and deferred calls
+  (38 MIR witnesses). `AnnounceDecoder::start` reached
   allocation, indirect hash table calls, formatting and deferred calls (134).
   Its counter increment has no demonstrated overflowing input sequence.
 - **kuic** — `TransportParameters::read` on a byte slice reached dynamic
@@ -309,8 +308,8 @@ No malformed input was shown to panic a decoder.
   remain MIR witnesses. None of the three crates reported an incomplete LLVM
   call graph after entering LLVM. Skipped roots give no evidence of folding.
 
-Reproduce on x86_64 Linux with [rust2](https://github.com/kixel-ai/rust2/pull/2116)
-(nightly-2026-11-12), [moq](https://github.com/moq-dev/moq/commit/cc7d1ea1a758290418434211d15690075eb46394)
+Reproduce on x86_64 Linux with this checkout (nightly-2026-11-12),
+[moq](https://github.com/moq-dev/moq/commit/cc7d1ea1a758290418434211d15690075eb46394)
 and [rind](https://github.com/kixel-ai/rind/commit/20ae287287f82478f2df6fced0480c5aa0133f4d).
 Use fresh disposable consumer copies under `.tmp` in rust2. The full
 `--allow-impure` moq-net run was interrupted after

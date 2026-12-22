@@ -184,7 +184,30 @@ fn panic_paths() {
 	run(&["--annotated-only"], "parsers", true, &[]);
 	run(&["--annotated-only"], "item", true, &[]);
 	run(&["--no-llvm-proof"], "guard", false, &["guarded", "MIR", "slice"]);
-	run(&[], "guard", true, &[]);
+	// Inline hints and the optimization level both shape the symbol the proof looks up.
+	for release in [&[][..], &["--release"]] {
+		check(
+			&[
+				&["--"],
+				release,
+				&["--locked", "-p", "empty", "--lib", "--features", "guard"],
+			]
+			.concat(),
+			true,
+			&[],
+		);
+		// The proof must also compile a workspace dependency's body to fold its trap.
+		check(
+			&[
+				&["--annotated-only", "--"],
+				release,
+				&["--locked", "-p", "mixed", "--features", "guard"],
+			]
+			.concat(),
+			true,
+			&[],
+		);
+	}
 	run(
 		&["--annotated-only", "--no-llvm-proof"],
 		"item",

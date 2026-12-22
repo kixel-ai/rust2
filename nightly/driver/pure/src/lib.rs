@@ -28,7 +28,7 @@ use rust2_driver::{cargo, launch::sysroot, reach, rustc::Invocation};
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::ty::TyCtxt;
-use rustc_session::config::host_tuple;
+use rustc_session::config::{InliningThreshold, host_tuple};
 use rustc_span::Symbol;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::process::ExitCode;
@@ -223,6 +223,10 @@ impl Callbacks for Check {
 		// Every body must pass the pre-drop linearity sweep, including green
 		// incremental units whose summaries feed downstream consumers.
 		config.opts.incremental = None;
+		// Both decide whether a symbol carries its instantiating crate, so
+		// match the LLVM proof compilation to find each root there by name.
+		config.opts.cg.link_dead_code = Some(true);
+		config.opts.unstable_opts.cross_crate_inline_threshold = InliningThreshold::Never;
 		config.override_queries = Some(|_, providers| {
 			reach::configure_queries(providers);
 			providers.queries.hir_attr_map = audit::attributes;

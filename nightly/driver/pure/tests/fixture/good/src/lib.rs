@@ -182,3 +182,7 @@ pub fn retire(t:Token){finish(t)}
 pub fn broken(_:Token){}
 #[cfg(feature="linear")]
 pub fn forward(t:Token){broken(t)}
+
+pub fn at(bytes: &[u8], i: usize) -> u8 {
+	bytes[i]
+}

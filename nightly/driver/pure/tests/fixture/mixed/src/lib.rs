@@ -32,3 +32,9 @@ pub fn forwarded(bytes: &[u8]) -> u8 {
 pub fn ok(t:good::Token){good::retire(t)}
 #[cfg(feature="broken")]
 pub fn bad(t:good::Token){good::forward(t)}
+
+#[cfg(feature = "guard")]
+#[cfg_attr(rust_pure, rust_pure::no_panic)]
+pub fn first(bytes: &[u8]) -> Option<u8> {
+	if bytes.is_empty() { None } else { Some(good::at(bytes, 0)) }
+}
