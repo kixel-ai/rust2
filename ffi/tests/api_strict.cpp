@@ -92,7 +92,7 @@ void broken() {
 	api::counters(texts{});
 #elif CASE == 9
 	// Handles lent rather than moved in: the call would empty the caller's vector unasked.
-	std::vector<std::tuple<api::buf, api::Counter>> counters;
+	std::vector<std::tuple<api::str, api::Counter>> counters;
 	api::Board::new_(counters);
 #elif CASE == 10
 	// A task dropped at once, which cancels its future before the callback runs.
@@ -113,9 +113,39 @@ void broken() {
 	// A view of a buffer kept past the buffer, across statements.
 	api::view name;
 	{
-		api::buf bytes = api::Counter::new_("c", 0).name().clone();
+		api::str bytes = api::Counter::new_("c", 0).name().clone();
 		name = bytes;
 	}
 	(void)name.size();
+#elif CASE == 15
+	// A constant no Rust type holds, refused where it is written: text that is not UTF-8.
+	api::str_view text = "\xff";
+	(void)text;
+#elif CASE == 16
+	// An argument's text that is not UTF-8.
+	api::same_string("\xff");
+#elif CASE == 17
+	// Permanent text that is not UTF-8.
+	api::static_str text = "\xff";
+	(void)text;
+#elif CASE == 18
+	// A zero `NonZero`.
+	api::non_zero<std::uint16_t> hop = 0;
+	(void)hop;
+#elif CASE == 19
+	// A `NonZero` past its integer.
+	api::non_zero<std::uint16_t> hop = 65536;
+	(void)hop;
+#elif CASE == 20
+	// A surrogate for a char.
+	api::scalar c = 0xd800;
+	(void)c;
+#elif CASE == 21
+	// A duration of a second or more in nanoseconds.
+	api::duration d(0, 1000000000);
+	(void)d;
+#elif CASE == 22
+	// Unchecked text for a parameter, which `str_view::try_from` checks once.
+	api::same_string(std::string("x"));
 #endif
 }

@@ -218,7 +218,7 @@ func FailureMessage(error_ p_rt.Ref[p_core.IoError]) (p_std.Str, error)
 func Fallen() p_std.Str
 func FartherHop(hops PairNonZeroU16) p_std.NonZero[uint16]
 func FeedNextRef(self p_rt.RefMut[Feed], ctx context.Context) (*p_std.Bytes, error)
-func File(dir string, name p_rt.Arg[p_std.Str]) (string, error)
+func File(dir p_std.Path, name p_rt.Arg[p_std.Str]) (p_std.Path, error)
 func Fill2(ctx context.Context, batch p_rt.RefMut[Batch2], v uint32) ([]uint32, error)
 func Fill4(ctx context.Context, batch p_rt.RefMut[Batch], v uint32) ([]uint32, error)
 func Filter(lines p_std.Bytes, keep func(uint8, p_std.Str) bool) uint32
@@ -265,7 +265,7 @@ func HandleCountRef(self p_rt.Ref[Handle]) (uint32, error)
 func HasEntry(keys p_rt.Ref[p_rt.Target_api_hash_set_PathEntry], key PathEntry) (bool, error)
 func HasInstant(at *p_std_.Instant) (bool, error)
 func HasText(note Note) bool
-func HashSetPathEntryAsRef(v []PathEntry) (p_rt.Ref[p_rt.Target_api_hash_set_PathEntry], error)
+func HashSetPathEntryAsRef(v []PathEntry) p_rt.Ref[p_rt.Target_api_hash_set_PathEntry]
 func HaspSetRef(self p_rt.Ref[Hasp]) (bool, error)
 func Head(bytes p_rt.Ref[p_std.Bytes], n uint32) (p_rt.Ref[p_std.Bytes], error)
 func HeavierCounter(a p_rt.Ref[Counter], b p_rt.Ref[Counter]) (p_rt.Ref[Counter], error)
@@ -306,7 +306,7 @@ func KeptPoint(from Point) uint64
 func KeptPolarPoint(from PolarPoint) uint64
 func KeptSize(from p_dep.Size) uint64
 func KeptWrapU32(from WrapU32) uint64
-func KeyArrays(keys [][]uint32) ([][]uint32, error)
+func KeyArrays(keys [][2]uint32) [][2]uint32
 func KeyBagKeyGetRef(self p_rt.Ref[KeyBag]) (p_rt.Ref[Key], error)
 func KeyBagKeySetRef(self p_rt.RefMut[KeyBag], value *Key) error
 func KeyBlocks(keys [][]uint32) [][]uint32
@@ -320,9 +320,9 @@ func KeyHashOfRef(self p_rt.Ref[Key]) (uint64, error)
 func KeyIndexContainsRef(self p_rt.Ref[KeyIndex], key p_rt.Ref[Key]) (bool, error)
 func KeyIps(keys []p_std.IpAddr) []p_std.IpAddr
 func KeyLimits(keys []p_rt.BoundsU64) []p_rt.BoundsU64
-func KeyNested(keys [][][]p_rt.Tuple2[[]uint32, string]) ([][][]p_rt.Tuple2[[]uint32, string], error)
+func KeyNested(keys [][][]p_rt.Tuple2[[2]uint32, p_std.Path]) [][][]p_rt.Tuple2[[2]uint32, p_std.Path]
 func KeyNumbers(keys []p_rt.Tuple4[p_std.Duration, p_std.NonZero[uint32], p_std.U128, p_std.I128]) []p_rt.Tuple4[p_std.Duration, p_std.NonZero[uint32], p_std.U128, p_std.I128]
-func KeyPoints(keys [][]*[]uint32) ([][]*[]uint32, error)
+func KeyPoints(keys [][]*[2]uint32) [][]*[2]uint32
 func KeyRanges(keys []p_rt.RangeU32) []p_rt.RangeU32
 func KeySequences(keys []p_rt.Tuple2[[]p_std.Str, []p_std.Str]) []p_rt.Tuple2[[]p_std.Str, []p_std.Str]
 func KeySockets(keys []p_std.SocketAddr) []p_std.SocketAddr
@@ -432,7 +432,7 @@ func OnFirstThread() bool
 func OptionReadingAsMut(v *Reading) p_rt.RefMut[p_rt.Target_api_option_Reading]
 func OptionReadingAsRef(v *Reading) p_rt.Ref[p_rt.Target_api_option_Reading]
 func OuterInnerU8GetRef(self p_rt.Ref[OuterInnerU8]) (uint8, error)
-func PRIMES() []uint32
+func PRIMES() [3]uint32
 func PacketAdvanceRef(self p_rt.RefMut[Packet]) error
 func PacketAsMut(v Packet) p_rt.RefMut[Packet]
 func PacketAsRef(v Packet) p_rt.Ref[Packet]
@@ -448,16 +448,16 @@ func PairMut(shelf p_rt.RefMut[Shelf]) (p_rt.RefMut[Book], p_rt.RefMut[Book], er
 func Paired(f func() uint8, fUnwind func() uint8) uint8
 func ParcelIntoMut(v Parcel) (p_rt.RefMut[Parcel], error)
 func ParcelIntoRef(v Parcel) (p_rt.Ref[Parcel], error)
-func Parents(paths []string) ([]*string, error)
+func Parents(paths []p_std.Path) []*p_std.Path
 func ParseCert(text p_rt.Ref[p_std.Str]) (uint32, error)
 func ParseLater(ctx context.Context, text p_rt.Ref[p_std.Str]) (uint32, error)
 func PartValueGetRef(self p_rt.Ref[Part]) (uint64, error)
 func PartValueSetRef(self p_rt.RefMut[Part], value uint64) error
-func PathKeys(keys []string) ([]string, error)
-func PathMaps(keys [][]p_rt.Tuple2[string, uint32]) ([][]p_rt.Tuple2[string, uint32], error)
-func PathMembers(keys []string) ([]string, error)
-func PathSets(keys [][]string) ([][]string, error)
-func PathTree(keys []p_rt.Tuple2[string, uint32]) ([]p_rt.Tuple2[string, uint32], error)
+func PathKeys(keys []p_std.Path) []p_std.Path
+func PathMaps(keys [][]p_rt.Tuple2[p_std.Path, uint32]) [][]p_rt.Tuple2[p_std.Path, uint32]
+func PathMembers(keys []p_std.Path) []p_std.Path
+func PathSets(keys [][]p_std.Path) [][]p_std.Path
+func PathTree(keys []p_rt.Tuple2[p_std.Path, uint32]) []p_rt.Tuple2[p_std.Path, uint32]
 func Peek(tally p_rt.Ref[Tally], peek func(*Tally) uint32) (uint32, error)
 func PeerAliasesRef(self p_rt.Ref[Peer]) ([]p_std.Str, error)
 func PeerAsMut(v Peer) p_rt.RefMut[Peer]
@@ -545,7 +545,7 @@ func SameDuration(v p_std.Duration) p_std.Duration
 func SameGrid(a Grid, b Grid) bool
 func SameIpAddr(v p_std.IpAddr) p_std.IpAddr
 func SameIsize(v int) int
-func SamePath(v string) (string, error)
+func SamePath(v p_std.Path) p_std.Path
 func SameSocketAddr(v p_std.SocketAddr) p_std.SocketAddr
 func SameSocketAddrV4(v p_std.SocketAddrV4) p_std.SocketAddrV4
 func SameSocketAddrV6(v p_std.SocketAddrV6) p_std.SocketAddrV6
@@ -654,7 +654,7 @@ func Stored(receipt *Receipt) (uint32, error)
 func StoredText(stored p_rt.Arg[p_std.Str]) (p_std.Str, error)
 func StrAsRef(v p_std.Str) p_rt.Ref[p_std.Str]
 func StrCloneRef(r p_rt.Ref[p_std.Str]) (p_std.Str, error)
-func Stray() string
+func Stray() p_std.Path
 func StretchVtable_() unsafe.Pointer
 func Stretched(stretch Stretch) uint
 func StringAsRef(v p_std.Str) p_rt.Ref[p_rt.Target_api_string]
@@ -662,14 +662,14 @@ func StringCloneRef(r p_rt.Ref[p_rt.Target_api_string]) (p_std.Str, error)
 func Suffix(points p_rt.Ref[[]Point]) (p_rt.Ref[[]Point], error)
 func SumAll(items []uint32) uint32
 func SumLists(a []int32, b *[]int32, c *[]int32) int32
-func SumPairs(v [][]uint32) (uint64, error)
-func SumThree(v []uint16) (uint32, error)
-func SumTriples(v [][]uint32) (uint64, error)
+func SumPairs(v [][2]uint32) uint64
+func SumThree(v [3]uint16) uint32
+func SumTriples(v [][3]uint32) uint64
 func SumU32(items p_rt.Arg[[]uint32]) (uint64, error)
 func SummedUpReceipt(totaled *Receipt) (uint32, error)
 func Sums(rows [][]uint32) []uint32
 func Swapped(pair p_rt.Tuple2[p_std.Str, uint32]) (uint32, p_std.Str)
-func TagPairs(keys []p_rt.Tuple2[*Tagged, []Tagged]) ([]p_rt.Tuple2[*Tagged, []Tagged], error)
+func TagPairs(keys []p_rt.Tuple2[*Tagged, [2]Tagged]) []p_rt.Tuple2[*Tagged, [2]Tagged]
 func TagTaggedRef(self p_rt.RefMut[Tag], n p_rt.RefMut[uint32], f func() p_std.Scalar) (p_rt.Ref[p_std.Str], error)
 func TaggedKeys(keys [][]Tagged) [][]Tagged
 func TaggedMap(keys []p_rt.Tuple2[Tagged, uint32]) []p_rt.Tuple2[Tagged, uint32]
@@ -734,7 +734,7 @@ func VerbosityLevelSetRef(self p_rt.RefMut[Verbosity], value p_tracingcore.Level
 func Verified(ctx context.Context, future func(context.Context) error) (uint32, error)
 func Verify(cert *p_tls.Cert) (uint32, error)
 func VisitChunks(payload p_rt.Arg[p_std.Bytes], size uint, visit func(*[]byte) uint64) ([]uint64, error)
-func VisitStray(visit func(string))
+func VisitStray(visit func(p_std.Path))
 func WaiterContextRef(self p_rt.Ref[Waiter]) (func(), error)
 func WaiterPollFuture(ctx context.Context, future func(context.Context)) error
 func WaiterWakerRef(self p_rt.Ref[Waiter]) (func(), error)
@@ -1504,7 +1504,7 @@ func (self *Counter) Close() error
 func (self *Counter) Edited() (bool, error)
 func (self *Counter) Get() (uint64, error)
 func (self *Counter) GoString() string
-func (self *Counter) Halves() (*Counter, []uint32, error)
+func (self *Counter) Halves() (*Counter, [2]uint32, error)
 func (self *Counter) HalvesListed() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
@@ -1811,7 +1811,7 @@ func (self *Hooked) NSet(value uint64) error
 type IdKey struct {
 	Id      uint32
 	Ignored float64
-	Kotlin  string
+	Kotlin  p_std.Path
 	Handle  *CopyKey
 }
 func IdKeys(keys []IdKey) ([]IdKey, error)
@@ -1866,16 +1866,16 @@ func (self *KeyBag) Equal(other *KeyBag) (bool, error)
 func (self *KeyBag) KeyGet() (p_rt.Ref[Key], error)
 func (self *KeyBag) KeySet(value *Key) error
 type KeyFields struct {
-	Paths   []string
-	Names   []p_rt.Tuple2[string, uint32]
-	Point   []uint32
+	Paths   []p_std.Path
+	Names   []p_rt.Tuple2[p_std.Path, uint32]
+	Point   [2]uint32
 	Tags    []Tagged
 	Address p_std.SocketAddr
 	Bytes   p_std.Bytes
 	Elapsed p_std.Duration
 }
-func KeyFields_(keys []KeyFields) ([]KeyFields, error)
-func (self KeyFields) Equal(other KeyFields) (bool, error)
+func KeyFields_(keys []KeyFields) []KeyFields
+func (self KeyFields) Equal(other KeyFields) bool
 type KeyIndex struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2314,7 +2314,7 @@ func PacketCloneRef(r p_rt.Ref[Packet]) (Packet, error)
 type PacketBatch struct {
 	Packet Packet
 	Parts  []p_std.Str
-	Tail   []uint16
+	Tail   [3]uint16
 }
 type PadU16 struct {
 	Handle_ *p_rt.Handle_
@@ -2405,11 +2405,11 @@ func (self *Pass) GoString() string
 func (self *Pass) PartialCompare(other *Pass) (int, bool, error)
 func (self *Pass) Redeem() (uint32, error)
 type PathEntry struct {
-	Path  string
+	Path  p_std.Path
 	Count uint32
 }
-func PathEntries(keys []PathEntry) ([]PathEntry, error)
-func (self PathEntry) Equal(other PathEntry) (bool, error)
+func PathEntries(keys []PathEntry) []PathEntry
+func (self PathEntry) Equal(other PathEntry) bool
 type Peer struct {
 	Addr  p_std.SocketAddr
 	Names []p_std.Str
@@ -2722,7 +2722,7 @@ const (
 	ShapeSquare Shape = 4
 )
 func ShapeALL() []Shape
-func ShapeBOTH() []Shape
+func ShapeBOTH() [2]Shape
 func ShapeValueOf(name p_rt.Arg[p_std.Str]) (*Shape, error)
 func (self Shape) Equal(other Shape) bool
 func (self Shape) GoString() string
@@ -3551,6 +3551,11 @@ func None[T any]() Option[T]
 func Some[T any](v T) Option[T]
 func (o Option[T]) Get() (T, bool)
 func (o Option[T]) IsSome() bool
+type Path struct {
+}
+func PathOf(s string) (Path, error)
+func Path_(s string) Path
+func (p Path) String() string
 type Result[T, E any] struct {
 }
 func Err[T, E any](e E) Result[T, E]

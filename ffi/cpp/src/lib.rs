@@ -350,19 +350,20 @@ impl<'a> Header<'a> {
 			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("::std::array<::std::uint8_t, {n}>"),
 			Type::I128 => format!("::{}::i128", self.ns),
-			Type::NonZeroU128 => format!("::{}::non_zero_u128", self.ns),
-			Type::NonZeroI128 => format!("::{}::non_zero_i128", self.ns),
+			Type::NonZero(int) => format!("::{}::non_zero<{}>", self.ns, cpp_int(*int)),
+			Type::NonZeroU128 => format!("::{ns}::non_zero<::{ns}::u128>", ns = self.ns),
+			Type::NonZeroI128 => format!("::{ns}::non_zero<::{ns}::i128>", ns = self.ns),
 			Type::Result(ok, err) => format!("::{}::result<{}, {}>", self.ns, self.owned(ok), self.error(err)),
 			// An object's handle, as the object.
 			Type::Arc(inner) => self.owned(inner),
 			Type::Unit => "void".to_string(),
 			Type::Bool => "bool".to_string(),
-			Type::Int(int) | Type::NonZero(int) => cpp_int(*int).to_string(),
+			Type::Int(int) => cpp_int(*int).to_string(),
 			Type::F32 => "float".to_string(),
 			Type::F64 => "double".to_string(),
-			Type::Char => "char32_t".to_string(),
+			Type::Char => format!("::{}::scalar", self.ns),
 			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf => {
-				format!("::{}::buf", self.ns)
+				format!("::{}::{}", self.ns, buffer(ty).owned)
 			}
 			Type::U128 => format!("::{}::u128", self.ns),
 			Type::Duration => format!("::{}::duration", self.ns),
@@ -429,10 +430,12 @@ impl<'a> Header<'a> {
 		}
 		// Passed by value, so a `buf` Rust made moves back without a copy.
 		if Abi::is_buf(ty) {
-			return format!("::{}::input", self.ns);
+			return format!("::{}::{}", self.ns, buffer(ty).input);
 		}
 		match ty {
-			Type::Option(inner) if Abi::is_buf(inner) => format!("::std::optional<::{}::input>", self.ns),
+			Type::Option(inner) if Abi::is_buf(inner) => {
+				format!("::std::optional<::{}::{}>", self.ns, buffer(inner).input)
+			}
 			// Numbers lent in place, which Rust copies if it keeps them; an array's by its type,
 			// whose length C++ checks as it compiles.
 			Type::Option(inner) if inner.base().block().is_some() && !is_array(inner.base()) => {
@@ -518,7 +521,7 @@ impl<'a> Header<'a> {
 	/// The C++ type a parameter's `Vec`, `Option`, or tuple holds a `ty` as: bytes as a view.
 	fn held(&self, ty: &Type) -> String {
 		match ty {
-			ty if Abi::is_buf(ty) => format!("::{}::view", self.ns),
+			ty if Abi::is_buf(ty) => format!("::{}::{}", self.ns, buffer(ty).view),
 			Type::Tuple(elements) => {
 				let elements: Vec<String> = elements.iter().map(|e| self.held(e)).collect();
 				format!("::std::tuple<{}>", elements.join(", "))
@@ -678,7 +681,7 @@ impl<'a> Header<'a> {
 			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("{d}::lower_array<::{}>({e})", abi.array(*n)),
 			Type::I128 => format!("{d}::lower_i128({e})"),
-			Type::NonZeroU128 => format!("{e}.get()"),
+			Type::NonZero(_) | Type::NonZeroU128 => format!("{e}.get()"),
 			Type::NonZeroI128 => format!("{d}::lower_i128({e}.get())"),
 			// Lent, as a `&T` is, or as a clone when other copies share its handle, since Rust
 			// moves an owned handle's value into the `Arc`.
@@ -703,15 +706,12 @@ impl<'a> Header<'a> {
 				format!("({e}.has_value() ? {held} : {failed})")
 			}
 			Type::Unit => unreachable!("no value is unit"),
-			Type::Bool | Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64 => e.to_string(),
-			Type::Char => format!("static_cast<uint32_t>({e})"),
-			Type::U128
-			| Type::Duration
-			| Type::SocketAddr(_)
-			| Type::IpAddr(_)
-			| Type::Range(_)
-			| Type::Bound(_)
-			| Type::Bounds(_) => e.to_string(),
+			Type::Bool | Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
+			Type::Char => format!("static_cast<uint32_t>({e}.get())"),
+			Type::Duration => format!("{d}::access::raw({e})"),
+			Type::U128 | Type::SocketAddr(_) | Type::IpAddr(_) | Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => {
+				e.to_string()
+			}
 			Type::Waker => format!("{d}::give({d}::access::raw({e}))"),
 			Type::List(_, inner) if ty.block().is_some() => format!("{d}::block<::{}>({e})", abi.list(inner)),
 			Type::List(c, inner) => {
@@ -776,22 +776,19 @@ impl<'a> Header<'a> {
 		let abi = self.abi;
 		let d = self.d();
 		if Abi::is_buf(ty) {
-			return format!("{d}::access::adopt({e})");
+			return format!("{d}::access::adopt<{}>({e})", self.owned(ty));
 		}
 		match ty {
-			Type::Bool | Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64 => e.to_string(),
-			Type::Char => format!("static_cast<char32_t>({e})"),
-			Type::U128
-			| Type::Duration
-			| Type::SocketAddr(_)
-			| Type::IpAddr(_)
-			| Type::Range(_)
-			| Type::Bound(_)
-			| Type::Bounds(_) => e.to_string(),
+			Type::Bool | Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
+			// Rust's, so what each checks holds.
+			Type::NonZero(_) | Type::NonZeroU128 => format!("{d}::access::made<{}>({e})", self.owned(ty)),
+			Type::NonZeroI128 => format!("{d}::access::made<{}>({d}::lift_i128({e}))", self.owned(ty)),
+			Type::Char => format!("{d}::access::made<{}>(static_cast<char32_t>({e}))", self.owned(ty)),
+			Type::Duration => format!("{d}::access::made<{}>({e}.secs, {e}.nanos)", self.owned(ty)),
+			Type::U128 | Type::SocketAddr(_) | Type::IpAddr(_) | Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => {
+				e.to_string()
+			}
 			Type::I128 => format!("{d}::lift_i128({e})"),
-			// Rust's, never zero, so the check passes.
-			Type::NonZeroU128 => format!("{}({e})", self.owned(ty)),
-			Type::NonZeroI128 => format!("{}({d}::lift_i128({e}))", self.owned(ty)),
 			// Marked as sharing its `Arc`, which a call taking one shares in turn.
 			Type::Arc(inner) if self.shared_arc(ty) => format!("{d}::access::wrap_arc<{}>({e})", self.owned(inner)),
 			Type::Arc(inner) => self.lift(inner, e),
@@ -856,7 +853,7 @@ impl<'a> Header<'a> {
 						"({e}.ptr ? ::std::optional<{owned}>({}) : ::std::nullopt)",
 						self.lift(inner, e)
 					),
-					_ if Abi::is_buf(inner) => format!("{d}::access::adopt_option({e})"),
+					_ if Abi::is_buf(inner) => format!("{d}::access::adopt_option<{owned}>({e})"),
 					// An inner `std::optional`, as the runtime's `option`.
 					Type::Option(_) => format!(
 						"({e}.some ? ::std::optional<{owned}>({owned}({})) : ::std::nullopt)",
@@ -890,7 +887,7 @@ impl<'a> Header<'a> {
 	/// The C++ type of a callback's parameter of type `ty`, lent for the call.
 	fn lent(&self, ty: &Type) -> String {
 		match ty {
-			ty if Abi::is_buf(ty) => format!("::{}::view", self.ns),
+			ty if Abi::is_buf(ty) => format!("::{}::{}", self.ns, buffer(ty).view),
 			Type::Option(inner) => format!("::std::optional<{}>", self.lent_nested(inner)),
 			ty => self.owned(ty),
 		}
@@ -907,10 +904,11 @@ impl<'a> Header<'a> {
 	/// The C++ value of a callback's C parameter `e` of type `ty`, lent for the call.
 	fn lift_lent(&self, ty: &Type, e: &str) -> String {
 		match ty {
-			ty if Abi::is_buf(ty) => format!("::{}::view({e}.ptr, {e}.len)", self.ns),
+			ty if Abi::is_buf(ty) => format!("{}::access::view_of<{}>({e})", self.d(), self.lent(ty)),
 			Type::Option(inner) if Abi::is_buf(inner) => format!(
-				"({e}.ptr ? ::std::optional<::{ns}::view>(::{ns}::view({e}.ptr, {e}.len)) : ::std::nullopt)",
-				ns = self.ns
+				"({e}.ptr ? ::std::optional<{}>({}) : ::std::nullopt)",
+				self.lent(inner),
+				self.lift_lent(inner, e)
 			),
 			Type::Option(inner) => {
 				let lent = self.lent_nested(inner);
@@ -939,7 +937,7 @@ impl<'a> Header<'a> {
 
 	fn view(&self, ty: &Type) -> String {
 		match ty {
-			_ if Abi::is_buf(ty) => "::rs::view".to_owned(),
+			_ if Abi::is_buf(ty) => format!("::rs::{}", buffer(ty).view),
 			Type::List(_, item) if self.held(item) != self.owned(item) => self.items(ty),
 			_ => self.param(ty),
 		}
@@ -967,7 +965,11 @@ impl<'a> Header<'a> {
 		let d = self.d();
 		let mut classes = Vec::new();
 		if self.krate.is_empty() {
-			for (name, lend, field) in [("str", "str", "bytes.raw"), ("slice_u8", "buf", "raw")] {
+			for (ty, name, lend, field) in [
+				(Type::Str, "str", "str", "bytes.raw"),
+				(Type::Slice, "slice_u8", "buf", "raw"),
+			] {
+				let Buffer { owned, view, .. } = buffer(&ty);
 				let status = self.status(name);
 				classes.push(format!(
 					r#"class {name} {{
@@ -975,18 +977,18 @@ impl<'a> Header<'a> {
 	::std_ref loan_;
 	friend class ::rs::ref<{name}>;
 	static ::std_ref reborrow_(::std_ref r) {{ return ::{p}_reborrow(r{status}); }}
-	static ::rs::buf clone_ref_(::std_ref r) {{
-		return {d}::access::adopt(::{p}_ref_bytes(::std_bytes_ref{{r}}{status}));
+	static ::rs::{owned} clone_ref_(::std_ref r) {{
+		return {d}::access::adopt<::rs::{owned}>(::{p}_ref_bytes(::std_bytes_ref{{r}}{status}));
 	}}
 public:
-	explicit {name}(::rs::view v) : raw_(::{p}_buf_copy({d}::access::raw(v))),
+	explicit {name}(::rs::{view} v) : raw_(::{p}_buf_copy({d}::access::raw(::rs::view(v)))),
 	    loan_(::{p}_{lend}_as_ref(raw_.get()).{field}) {{}}
 	::rs::ref<{name}> as_ref() const & RUST2_FFI_LIFETIMEBOUND {{
 		(void)raw_.get();
 		return {d}::access::borrow<{name}>(loan_);
 	}}
 	::rs::ref<{name}> as_ref() const && = delete;
-	::rs::buf clone() const {{ return as_ref().clone(); }}
+	::rs::{owned} clone() const {{ return as_ref().clone(); }}
 }};"#
 				));
 			}
@@ -1001,7 +1003,9 @@ public:
 			let input = match ty {
 				_ if abi.value_status(ty) => format!("{native} &&"),
 				Type::List(Collection::Slice, _) | Type::String | Type::Bytes | Type::Vec => self.view(ty),
-				Type::Option(inner) if Abi::is_buf(inner) => "const ::std::optional<::rs::view> &".to_string(),
+				Type::Option(inner) if Abi::is_buf(inner) => {
+					format!("const ::std::optional<::rs::{}> &", buffer(inner).view)
+				}
 				_ => format!("const {native} &"),
 			};
 			let input = declare(&input, "v");
@@ -1681,7 +1685,7 @@ public:
 						let member = apart(method, &self.name(&c));
 						let status = self.status(&format!("{}::{member}", self.name(&c)));
 						let text = format!(
-							"::rs::buf {member}() const {{ return ::rs::detail::access::adopt(::{stem}_{method}_ref(::{stem}_ref{{raw_}}{status})); }}"
+							"::rs::str {member}() const {{ return ::rs::detail::access::adopt<::rs::str>(::{stem}_{method}_ref(::{stem}_ref{{raw_}}{status})); }}"
 						);
 						shared.push(text);
 					}
@@ -1778,20 +1782,20 @@ template <> struct ref_mut_proxy<{name}> : ref_proxy<{name}> {{
 		if t.display {
 			let member = apart("to_string", name);
 			rust2_c::keys::trait_member(&mut self.locked, shown, "Display", &member);
-			body.push(format!("\t{callable}::{ns}::buf {member}() const;"));
+			body.push(format!("\t{callable}::{ns}::str {member}() const;"));
 			let status = status(self, &member);
 			self.def(format!(
-				"inline ::{ns}::buf {name}::{member}() const {{\n{lower}\treturn {d}::access::adopt(::{c_}_to_string({this}{status}));\n}}\n"
+				"inline ::{ns}::str {name}::{member}() const {{\n{lower}\treturn {d}::access::adopt<::{ns}::str>(::{c_}_to_string({this}{status}));\n}}\n"
 			));
 			members.push(member);
 		}
 		if t.debug {
 			let member = apart("debug", name);
 			rust2_c::keys::trait_member(&mut self.locked, shown, "Debug", &member);
-			body.push(format!("\t{callable}::{ns}::buf {member}() const;"));
+			body.push(format!("\t{callable}::{ns}::str {member}() const;"));
 			let status = status(self, &member);
 			self.def(format!(
-				"inline ::{ns}::buf {name}::{member}() const {{\n{lower}\treturn {d}::access::adopt(::{c_}_debug({this}{status}));\n}}\n"
+				"inline ::{ns}::str {name}::{member}() const {{\n{lower}\treturn {d}::access::adopt<::{ns}::str>(::{c_}_debug({this}{status}));\n}}\n"
 			));
 			members.push(member);
 		}
@@ -2089,7 +2093,7 @@ template <> struct ref_mut_proxy<{name}> : ref_proxy<{name}> {{
 				rust2_c::keys::trait_member(&mut self.locked, &e.shown, key, &helper);
 				let status = self.value_status(&ty, &helper);
 				self.def(format!(
-					"inline ::{ns}::buf {helper}({}) {{\n{scope}\tauto c_self_ = {this};\n\treturn {d}::access::adopt(::{c_}_{trait_name}(&c_self_{status}));\n}}\n",
+					"inline ::{ns}::str {helper}({}) {{\n{scope}\tauto c_self_ = {this};\n\treturn {d}::access::adopt<::{ns}::str>(::{c_}_{trait_name}(&c_self_{status}));\n}}\n",
 					declare(&param, "self"),
 					d = self.d()
 				));
@@ -2874,7 +2878,7 @@ template <> struct ref_mut_proxy<{name}> : ref_proxy<{name}> {{
 				&& **inner == Type::Reader
 			{
 				text.push_str(&format!(
-					"\n\nRust reads `{name}` only during the call, from any thread, one call at a time, through `read(uint8_t *, size_t)`, returning a `result` of how many bytes it read, at most the size it was given and none only at its end, and `seek(int64_t, std::ios_base::seekdir)`, returning one of the position from the start, or, from the start past `INT64_MAX`, `seek_start(uint64_t)`, which a reader without it fails. A failure's error is anything a `view` takes, which Rust raises as an `io::Error` of that message."
+					"\n\nRust reads `{name}` only during the call, from any thread, one call at a time, through `read(uint8_t *, size_t)`, returning a `result` of how many bytes it read, at most the size it was given and none only at its end, and `seek(int64_t, std::ios_base::seekdir)`, returning one of the position from the start, or, from the start past `INT64_MAX`, `seek_start(uint64_t)`, which a reader without it fails. A failure's error is anything a `str_view` takes, which Rust raises as an `io::Error` of that message."
 				));
 			}
 			if let Type::Closure(closure_) = &param.ty {
@@ -2887,7 +2891,7 @@ template <> struct ref_mut_proxy<{name}> : ref_proxy<{name}> {{
 				});
 				if closure_.err.is_some() {
 					text.push_str(&format!(
-						"\n`{name}` returns a `result`, or any type with its `operator bool`, `operator*`, and `error()`, such as `std::expected`, whose error is anything a `view` takes."
+						"\n`{name}` returns a `result`, or any type with its `operator bool`, `operator*`, and `error()`, such as `std::expected`, whose error is anything a `str_view` takes."
 					));
 				}
 				if lent.iter().any(|p| matches!(p.base(), Type::Object(_))) {
@@ -3004,7 +3008,7 @@ template <> struct ref_mut_proxy<{name}> : ref_proxy<{name}> {{
 				let err = format!("p{}_", c_lent.len() - 1);
 				body.push(format!("auto r_ = {call};"));
 				body.push(format!(
-					"if (!r_) {{\n\t\t\t*{err} = {d}::copy_bytes(r_.error());\n\t\t\treturn false;\n\t\t}}"
+					"if (!r_) {{\n\t\t\t*{err} = {d}::copy_bytes<::rs::str_view>(r_.error());\n\t\t\treturn false;\n\t\t}}"
 				));
 				if *ok != Type::Unit {
 					body.push(format!("*p{}_ = {};", closure.params.len(), self.returned(ok, "(*r_)")));
@@ -3026,8 +3030,10 @@ template <> struct ref_mut_proxy<{name}> : ref_proxy<{name}> {{
 	fn returned(&self, ty: &Type, e: &str) -> String {
 		let d = self.d();
 		match ty {
-			ty if Abi::is_buf(ty) => format!("{d}::copy_bytes({e})"),
-			Type::Option(inner) if Abi::is_buf(inner) => format!("({e} ? {d}::copy_bytes(*{e}) : {d}::none())"),
+			ty if Abi::is_buf(ty) => format!("{d}::copy_bytes<{}>({e})", self.lent(ty)),
+			Type::Option(inner) if Abi::is_buf(inner) => {
+				format!("({e} ? {} : {d}::none())", self.returned(inner, &format!("*{e}")))
+			}
 			ty => self.lower(ty, e),
 		}
 	}
@@ -3236,7 +3242,7 @@ fn moves(abi: &Abi<'_>, ty: &Type) -> bool {
 
 /// Whether `ty` is a `HashMap` or `HashSet` that crosses as a `std::unordered_map` or
 /// `std::unordered_set`: of a key whose `==` and `std::hash` agree with Rust's `Eq`, as a
-/// `buf`'s, of its bytes, do for a `String`. The C ABI passes its pairs or items as a list.
+/// `str`'s, of its bytes, do for a `String`. The C ABI passes its pairs or items as a list.
 fn hashed(ty: &Type) -> bool {
 	matches!(ty, Type::List(c, inner) if rust2_c::abi::native_key(c, inner, true).is_some())
 }
@@ -3249,6 +3255,35 @@ fn is_array(ty: &Type) -> bool {
 /// Whether the object named `c` in C is `Copy`.
 fn copy(abi: &Abi<'_>, c: &str) -> bool {
 	(abi.types_named(c).iter()).any(|ty| matches!(ty, Type::Object(i) if abi.api.objects[*i].copy))
+}
+
+/// The runtime's types of a buffer: what owns it, lends it, and passes it to a call.
+struct Buffer {
+	owned: &'static str,
+	view: &'static str,
+	input: &'static str,
+}
+
+/// Those of the buffer `ty`: text and paths are checked as they are made, and bytes are any.
+fn buffer(ty: &Type) -> Buffer {
+	match ty.base() {
+		Type::Str | Type::String => Buffer {
+			owned: "str",
+			view: "str_view",
+			input: "str_input",
+		},
+		Type::Path | Type::PathBuf => Buffer {
+			owned: "path",
+			view: "path_view",
+			input: "path_input",
+		},
+		Type::Slice | Type::Vec | Type::Bytes => Buffer {
+			owned: "buf",
+			view: "view",
+			input: "input",
+		},
+		ty => unreachable!("{ty:?} is no buffer"),
+	}
 }
 
 /// A parameter of C++ type `ty` named `name`.
@@ -3264,7 +3299,7 @@ fn declare(ty: &str, name: &str) -> String {
 fn init(ty: &Type) -> &'static str {
 	match ty {
 		Type::Object(_) | Type::Enum(_) | Type::Record(_) | Type::Arc(_) => "",
-		Type::Result(..) | Type::NonZeroU128 | Type::NonZeroI128 => "",
+		Type::Result(..) | Type::NonZero(_) | Type::NonZeroU128 | Type::NonZeroI128 => "",
 		Type::Box(inner) | Type::List(Collection::Array(_), inner) => init(inner),
 		Type::Tuple(elements) if elements.iter().any(|e| init(e).is_empty()) => "",
 		_ => "{}",

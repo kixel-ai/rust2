@@ -890,7 +890,7 @@ impl Emitter<'_> {
 		match &ty {
 			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({})", plain(v, &ty)),
 			Type::String | Type::Str | Type::Char => format!("{}.String()", receiver(v)),
-			Type::Path | Type::PathBuf => v.to_string(),
+			Type::Path | Type::PathBuf => format!("{}.String()", receiver(v)),
 			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
 			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
 			Type::Object(i) if !self.t.api.objects[*i].traits.display => {
@@ -919,7 +919,7 @@ impl Emitter<'_> {
 			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
 			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
 			Type::String | Type::Str => format!("debugString_({}.String())", receiver(v)),
-			Type::Path | Type::PathBuf => format!("debugString_({v})"),
+			Type::Path | Type::PathBuf => format!("debugString_({}.String())", receiver(v)),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, inner);
@@ -934,10 +934,14 @@ impl Emitter<'_> {
 			ty @ Type::List(..) if native(ty).is_some() => {
 				panic!("Rust's Debug of a hash map or set holds its entries in no order Go's does")
 			}
-			Type::List(_, item) => {
+			ty @ Type::List(_, item) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, item);
 				let go = self.go(item);
+				let v = match ty {
+					Type::List(Collection::Array(_), _) => format!("{v}[:]"),
+					_ => v.to_string(),
+				};
 				format!("list_({v}, func({x} {go}) string {{ return {show} }})")
 			}
 			Type::Tuple(elements) => {
@@ -967,6 +971,19 @@ impl Emitter<'_> {
 	/// statement, each in Rust's order.
 	fn value(&mut self, e: &Expr, want: &Type, out: &mut String) -> String {
 		let base = unref(want).base().clone();
+		// An array where a slice is taken, whose items Go slices only of a variable.
+		if let (Type::List(Collection::Array(_), _), Type::List(to, _)) = (unref(&e.ty).base(), &base)
+			&& !matches!(to, Collection::Array(_))
+			&& !matches!(e.kind, Kind::List(_))
+		{
+			let mut v = self.value(e, &e.ty, out);
+			if !matches!(e.kind, Kind::Var(_)) {
+				let array = self.fresh("array");
+				self.line(out, &format!("{array} := {v}"));
+				v = array;
+			}
+			return format!("{v}[:]");
+		}
 		match &e.kind {
 			Kind::Unit => panic!("a value of ()"),
 			Kind::Bool(b) => b.to_string(),
@@ -1013,7 +1030,7 @@ impl Emitter<'_> {
 			}
 			Kind::Char(c) => format!("{}.Scalar_(rune({:#x}))", self.rs_std(), *c as u32),
 			Kind::Str(s) => match (&base, unref(&e.ty).base()) {
-				(Type::Path | Type::PathBuf, _) => string(s),
+				(Type::Path | Type::PathBuf, _) => format!("{}.Path_({})", self.rs_std(), string(s)),
 				(Type::Str | Type::String, _) | (_, Type::Str | Type::String) => {
 					format!("{}.Str_({})", self.rs_std(), string(s))
 				}
@@ -1076,13 +1093,13 @@ impl Emitter<'_> {
 					Type::List(_, item) => (**item).clone(),
 					ty => panic!("a list as {ty:?}"),
 				};
-				let go = self.go(&item);
+				let go = self.go(&base);
 				let parts: Vec<String> = items.iter().map(|i| self.value(i, &item, out)).collect();
 				for (p, i) in parts.iter().zip(items) {
 					let _ = i;
 					self.moved(p);
 				}
-				format!("[]{go}{{{}}}", parts.join(", "))
+				format!("{go}{{{}}}", parts.join(", "))
 			}
 			Kind::Record(r, fields) => {
 				let ty = Type::Record(*r);
@@ -1908,7 +1925,7 @@ impl Emitter<'_> {
 			Type::F64 => "float64".to_string(),
 			Type::Char => format!("{}.Scalar", self.rs_std()),
 			Type::Str | Type::String => format!("{}.Str", self.rs_std()),
-			Type::Path | Type::PathBuf => "string".to_string(),
+			Type::Path | Type::PathBuf => format!("{}.Path", self.rs_std()),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{}.Bytes", self.rs_std()),
 			Type::Array(n) => format!("[{n}]byte"),
 			Type::Duration => format!("{}.Duration", self.rs_std()),
@@ -1931,7 +1948,10 @@ impl Emitter<'_> {
 			Type::List(_, inner) => match native(ty) {
 				Some((key, Some(value))) => format!("map[{}]{}", self.go(key), self.go(value)),
 				Some((key, None)) => format!("map[{}]struct{{}}", self.go(key)),
-				None => format!("[]{}", self.go(inner)),
+				None => match ty {
+					Type::List(Collection::Array(n), _) => format!("[{n}]{}", self.go(inner)),
+					_ => format!("[]{}", self.go(inner)),
+				},
 			},
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => self.go(inner),
@@ -2047,13 +2067,11 @@ fn holds(t: &Transcript, ty: &Type) -> bool {
 }
 
 /// Whether passing a value of `ty` can fail a Go call before it is made: it holds a
-/// handle, which may be closed, or text, a char, a path, a `NonZero`, or an array, whose Go
-/// types hold values Rust's do not.
+/// handle, which may be closed.
 fn fails(t: &Transcript, ty: &Type) -> bool {
 	let api = &t.api;
 	match ty {
-		Type::Object(_) | Type::Path | Type::PathBuf => true,
-		Type::List(Collection::Array(_), _) => true,
+		Type::Object(_) => true,
 		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
 			fails(t, inner)
 		}

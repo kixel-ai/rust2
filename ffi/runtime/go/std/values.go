@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"runtime"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -24,8 +25,8 @@ type StartSeeker interface {
 
 // ErrInvalid is what a checked conversion returns, wrapped with what failed, for a value one
 // type holds and the other does not: text that is not UTF-8, a rune that is not a Unicode
-// scalar value, a zero for a NonZero, a path that is not WTF-8, which a call taking one on
-// Windows returns before it is made, or a value outside the type converted to.
+// scalar value, a zero for a NonZero, a Windows path that is not WTF-8, or a value outside
+// the type converted to.
 var ErrInvalid = errors.New("invalid")
 
 type invalidError_ string
@@ -293,6 +294,58 @@ func (s Str) String() string {
 // that is not UTF-8 aborts the call that takes it.
 func Str_(s string) Str {
 	return Str{s}
+}
+
+// Path is a Rust path: a string of any bytes, but on Windows only WTF-8, which only PathOf
+// makes of a Go string, so a call taking one checks nothing. The zero Path is empty, and ==
+// compares two by their bytes, where Rust's compares their components.
+type Path struct {
+	// Named apart from Str's, or Go would convert one to the other unchecked.
+	path string
+}
+
+// PathOf is s as a Rust path, failing on Windows unless it is WTF-8, which any path the os
+// package returns is, and nowhere else.
+func PathOf(s string) (Path, error) {
+	if runtime.GOOS == "windows" && !wtf8_(s) {
+		return Path{}, Invalid_("a path is not WTF-8, as a Windows path is")
+	}
+	return Path{s}, nil
+}
+
+// String is the path, which a Go string holds whole.
+func (p Path) String() string {
+	return p.path
+}
+
+// Path_ is s unchecked, as the generated packages lift a path Rust made; use none of it. A
+// Windows Path that is not WTF-8 aborts the call that takes it.
+func Path_(s string) Path {
+	return Path{s}
+}
+
+// wtf8_ is whether s is WTF-8: UTF-8 but for a surrogate alone, never a lead and a trail
+// together, which WTF-8 writes as the scalar they make.
+func wtf8_(s string) bool {
+	if utf8.ValidString(s) {
+		return true
+	}
+	lead := false
+	for i := 0; i < len(s); {
+		if r, n := utf8.DecodeRuneInString(s[i:]); r != utf8.RuneError || n != 1 {
+			i, lead = i+n, false
+			continue
+		}
+		if i+3 > len(s) || s[i] != 0xED || s[i+1] < 0xA0 || s[i+1] > 0xBF || s[i+2] < 0x80 || s[i+2] > 0xBF {
+			return false
+		}
+		trail := s[i+1] >= 0xB0
+		if trail && lead {
+			return false
+		}
+		i, lead = i+3, !trail
+	}
+	return true
 }
 
 // StaticStr opts into permanent interning in each receiving library.

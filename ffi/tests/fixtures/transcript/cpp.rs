@@ -96,6 +96,11 @@ std::string text(const B &bytes) {
 	return std::string(reinterpret_cast<const char *>(std::data(bytes)), std::size(bytes));
 }
 
+// Text C++ built, as Rust's.
+inline api::str checked(const std::string &text) {
+	return api::str::try_from(text).value();
+}
+
 inline std::string flag(bool value) {
 	return value ? "true" : "false";
 }
@@ -786,7 +791,8 @@ impl Emitter<'_> {
 		match ty {
 			Type::Bool => format!("rs::flag({v})"),
 			Type::String | Type::Str => format!("rs::text({v})"),
-			Type::Int(_) | Type::NonZero(_) => format!("std::to_string({v})"),
+			Type::Int(_) => format!("std::to_string({v})"),
+			Type::NonZero(_) => format!("std::to_string({v}.get())"),
 			Type::I128 => format!("rs::wide({v})"),
 			Type::Object(i) => {
 				let o = &self.t.api.objects[*i];
@@ -826,7 +832,8 @@ impl Emitter<'_> {
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
 			Type::Bool => format!("rs::flag({v})"),
-			Type::Int(_) | Type::NonZero(_) => format!("std::to_string({v})"),
+			Type::Int(_) => format!("std::to_string({v})"),
+			Type::NonZero(_) => format!("std::to_string({v}.get())"),
 			Type::I128 => format!("rs::wide({v})"),
 			Type::String | Type::Str => format!("rs::quoted({v})"),
 			Type::Option(inner) => {
@@ -865,18 +872,19 @@ impl Emitter<'_> {
 		match ty {
 			Type::Unit => "void".to_string(),
 			Type::Bool => "bool".to_string(),
-			Type::Int(int) | Type::NonZero(int) => cpp_int(*int).to_string(),
+			Type::Int(int) => cpp_int(*int).to_string(),
+			Type::NonZero(int) => format!("api::non_zero<{}>", cpp_int(*int)),
 			Type::F32 => "float".to_string(),
 			Type::F64 => "double".to_string(),
-			Type::Char => "char32_t".to_string(),
-			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf => {
-				"api::buf".to_string()
-			}
+			Type::Char => "api::scalar".to_string(),
+			Type::Str | Type::String => "api::str".to_string(),
+			Type::Path | Type::PathBuf => "api::path".to_string(),
+			Type::Slice | Type::Vec | Type::Bytes => "api::buf".to_string(),
 			Type::Array(n) => format!("std::array<std::uint8_t, {n}>"),
 			Type::U128 => "api::u128".to_string(),
 			Type::I128 => "api::i128".to_string(),
-			Type::NonZeroU128 => "api::non_zero_u128".to_string(),
-			Type::NonZeroI128 => "api::non_zero_i128".to_string(),
+			Type::NonZeroU128 => "api::non_zero<api::u128>".to_string(),
+			Type::NonZeroI128 => "api::non_zero<api::i128>".to_string(),
 			Type::Duration => "api::duration".to_string(),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("api::{}", self.t.spelling(ty)),
 			Type::List(super::ir::Collection::Array(n), inner) => format!("std::array<{}, {n}>", self.ctype(inner)),
@@ -1015,6 +1023,16 @@ impl Emitter<'_> {
 			(Type::IpAddr(Family::V4 | Family::V6), Type::IpAddr(Family::Any)) if !matches!(e.kind, Kind::Ip(_)) => {
 				return format!("rs::ip({})", self.kind(e, &e.ty, place));
 			}
+			// Text C++ builds is a `std::string`, checked where Rust's is wanted.
+			(Type::Str | Type::String, Type::Str | Type::String)
+				if place != Place::Read
+					&& matches!(
+						e.kind,
+						Kind::Format(_) | Kind::Join { .. } | Kind::MapOr { .. } | Kind::Utf8(_)
+					) =>
+			{
+				return format!("rs::checked({})", self.kind(e, want, place));
+			}
 			_ => {}
 		}
 		self.kind(e, want, place)
@@ -1044,8 +1062,11 @@ impl Emitter<'_> {
 				// A bare literal is an `int` or `long long`, which a template such as a tuple's
 				// constructor or a vector's `emplace_back` forwards and narrows inside the
 				// standard library, where MSVC warns (C4244).
-				Type::Int(int) | Type::NonZero(int) if matches!(place, Place::Own | Place::Element) => {
+				Type::Int(int) if matches!(place, Place::Own | Place::Element) => {
 					format!("{}{{{}}}", cpp_int(*int), int_literal(*n))
+				}
+				ty @ Type::NonZero(_) if matches!(place, Place::Own | Place::Element) => {
+					format!("{}({})", self.ctype(ty), int_literal(*n))
 				}
 				_ => int_literal(*n),
 			},
@@ -1054,10 +1075,14 @@ impl Emitter<'_> {
 				_ if !f.is_finite() || (*f == 0.0 && f.is_sign_negative()) => format!("rs::f64({:#x}ULL)", f.to_bits()),
 				_ => format!("{f:?}"),
 			},
-			Kind::Char(c) => format!("char32_t{{{:#x}}}", *c as u32),
-			Kind::Str(s) => match place {
-				Place::Arg if !s.contains('\0') => string(s),
-				_ => format!("api::buf(api::view({}, {}))", string(s), s.len()),
+			Kind::Char(c) => format!("api::scalar(char32_t{{{:#x}}})", *c as u32),
+			Kind::Str(s) => match (place, unref(want).base()) {
+				(Place::Arg, Type::Str | Type::String | Type::Path | Type::PathBuf) => string(s),
+				(_, ty @ (Type::Path | Type::PathBuf)) => format!("{}({})", self.ctype(ty), string(s)),
+				(_, Type::Slice | Type::Vec | Type::Bytes) => {
+					format!("api::buf(api::view({}, {}))", string(s), s.len())
+				}
+				_ => format!("api::str({})", string(s)),
 			},
 			Kind::Bytes(b) => match unref(want).base() {
 				Type::Array(n) => {
@@ -1128,6 +1153,12 @@ impl Emitter<'_> {
 				// An argument converts to the optional its parameter takes, unless what it holds
 				// is optional too.
 				match (place, unref(inner_want).base()) {
+					// Nor a constant checked as it compiles, which GCC 13's `optional` forwards.
+					(Place::Arg, Type::Str | Type::String | Type::Path | Type::PathBuf | Type::NonZero(_))
+						if matches!(inner.kind, Kind::Str(_) | Kind::Int(_)) =>
+					{
+						self.value(inner, inner_want, Place::Element)
+					}
 					(Place::Arg, Type::Option(_)) | (Place::Own | Place::Element | Place::Read, _) => {
 						let v = self.value(inner, inner_want, Place::Element);
 						// An inner option, as the runtime's `option`.

@@ -1363,7 +1363,8 @@ fn two_exports_share_std() {
 		inline bool both(const rs::static_str &s, const rs::static_bytes &b) {\n\
 			(void)api::Name::borrowed(s); (void)api::Der::from_slice(b); return edge::intern(s, b);\n}\n\
 		static_assert(std::is_same_v<api::buf, edge::buf>, \"one rs::buf\");\n\
-		static_assert(std::is_same_v<api::duration, ::std_duration>, \"one std_duration\");\n\
+		static_assert(std::is_same_v<api::str, edge::str>, \"one rs::str\");\n\
+		static_assert(std::is_same_v<api::duration, edge::duration>, \"one rs::duration\");\n\
 		static_assert(api::detail::thread::drains != edge::detail::thread::drains, \"each drains its own threads\");\n",
 	);
 	Step {
@@ -1723,7 +1724,6 @@ fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
 	assert_eq!(String::from_utf8_lossy(&rehomed.stdout), "scaled by 7\n");
 	for (case, message) in [
 		("moved", "Counter::get: a handle's value was moved out"),
-		("static utf8", "static_str: invalid UTF-8"),
 		("moved from", "api_Counter_get_ref: a handle is null"),
 		("moved mutable proxy", "use of moved ref_mut"),
 		("moved mutable argument", "use of moved ref_mut"),
@@ -1948,7 +1948,7 @@ fn cpp_strict(include: &Path, generated: &Path) {
 		(8, "no viable conversion from 'texts'"),
 		(
 			9,
-			"no viable conversion from 'std::vector<std::tuple<api::buf, api::Counter>>'",
+			"no viable conversion from 'std::vector<std::tuple<api::str, api::Counter>>'",
 		),
 		(
 			10,
@@ -1957,6 +1957,14 @@ fn cpp_strict(include: &Path, generated: &Path) {
 		(11, "ignoring return value of type 'result<"),
 		(14, "ignoring return value of type 'result<"),
 		(12, "local variable 'bytes' does not live long enough"),
+		(15, "is not a constant expression"),
+		(16, "is not a constant expression"),
+		(17, "is not a constant expression"),
+		(18, "is not a constant expression"),
+		(19, "is not a constant expression"),
+		(20, "is not a constant expression"),
+		(21, "is not a constant expression"),
+		(22, "no viable conversion from 'std::string'"),
 	] {
 		if case == 12 && !lifetimes {
 			continue;
@@ -7247,7 +7255,20 @@ impl LockBase {
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 6, "the baseline is stamped");
+		assert_eq!(json["rules"], 7, "the baseline is stamped");
+		// Rules 6 predates the types C++ and Go check once, which every name of text takes.
+		json["rules"] = 6.into();
+		let path = dir.join("unchecked.json");
+		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("unchecked");
+		let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			stderr.contains("lock::intern") && stderr.contains("predates C++'s checked"),
+			"{stderr}"
+		);
+
 		json["rules"] = 5.into();
 		let path = dir.join("pre-static.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -7289,7 +7310,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 7.into();
+		json["rules"] = 8.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -7298,7 +7319,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 7, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 8, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}

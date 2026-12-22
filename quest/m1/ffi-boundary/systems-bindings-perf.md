@@ -4,7 +4,7 @@
 
 Eliminate the measured per-binding runtime and build-time regressions in `rust2-cpp`, `rust2-swift`, and `rust2-go` — C++ `rs::future<Op>::get()` eager `parker` allocation and `arena`/`c_buf_copy`/`std.hpp` bloat, Swift blanket `@inlinable` `.swiftmodule` bloat and `Handle`/`Arena`/`Pollable` heap allocations, and Go multi-cgo crossings, `defer` interface boxing, and `closeChecked` drain spinning — verified with before/after `bench/ffi` numbers and differential tests.
 
-Non-goals: changing public C++, Swift, or Go API signatures (covered by [cpp-go-check-once](/quest/m1/ffi-boundary/cpp-go-check-once.md) and [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)), polling C++ futures at construction or in `await_suspend` (preserving laziness, eager setup side effects like `Channel::send_later`, executor polling in `driver::run`, and manual `.poll(waker)` per `ffi/README.md:968-977`), reversing Go's measured `Bytes` cleanup batching / `lentFreeing_` lock without a benchmark proving a win, or adding unchecked-UTF-8 C symbols for public C archives.
+Non-goals: changing public C++, Swift, or Go API signatures (covered by [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)), polling C++ futures at construction or in `await_suspend` (preserving laziness, eager setup side effects like `Channel::send_later`, executor polling in `driver::run`, and manual `.poll(waker)` per `ffi/README.md:968-977`), reversing Go's measured `Bytes` cleanup batching / `lentFreeing_` lock without a benchmark proving a win, or adding unchecked-UTF-8 C symbols for public C archives.
 
 ## Plan
 

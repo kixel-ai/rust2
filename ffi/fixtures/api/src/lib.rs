@@ -7178,18 +7178,18 @@ pub fn spelled(n: u32) -> Option<Option<&'static str>> {
 	}
 }
 
-/// The sum of a `[u16; 3]`, whose length the binding checks.
+/// The sum of a `[u16; 3]`, whose length is its type's.
 pub fn sum_three(v: [u16; 3]) -> u32 {
 	v.iter().map(|&n| u32::from(n)).sum()
 }
 
-/// The sum of `v`'s pairs, each a `[u32; 2]` whose length the binding checks apart from
+/// The sum of `v`'s pairs, each a `[u32; 2]` whose type is apart from
 /// [`sum_triples`]'s, whose lists' C type is alike.
 pub fn sum_pairs(v: Vec<[u32; 2]>) -> u64 {
 	v.iter().flatten().map(|&n| u64::from(n)).sum()
 }
 
-/// The sum of `v`'s triples, each a `[u32; 3]` whose length the binding checks.
+/// The sum of `v`'s triples, each a `[u32; 3]` whose length is its type's.
 pub fn sum_triples(v: Vec<[u32; 3]>) -> u64 {
 	v.iter().flatten().map(|&n| u64::from(n)).sum()
 }

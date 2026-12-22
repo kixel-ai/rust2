@@ -62,9 +62,9 @@ namespace {
 // futures and readers, or prints a value no two bindings shape alike.
 namespace hook {
 
-// Print a returned buffer.
-void print(const char *before, const api::buf &buf, const char *after) {
-	std::printf("%s%.*s%s", before, static_cast<int>(buf.size()), reinterpret_cast<const char *>(buf.data()), after);
+// Print returned bytes or text.
+void print(const char *before, api::view text, const char *after) {
+	std::printf("%s%.*s%s", before, static_cast<int>(text.size()), reinterpret_cast<const char *>(text.data()), after);
 }
 
 const char *yes(bool b) {
@@ -97,7 +97,7 @@ public:
 // The Log callback: keeps even levels.
 class Print final : public api::Log {
 public:
-	bool log(std::uint8_t level, api::view line) const override {
+	bool log(std::uint8_t level, api::str_view line) const override {
 		std::printf("log %u %.*s\n", level, static_cast<int>(line.size()), reinterpret_cast<const char *>(line.data()));
 		return level % 2 == 0;
 	}
@@ -171,17 +171,17 @@ std::string path_hex(api::view path) {
 // A duration as its seconds and nine digits of nanoseconds.
 std::string seconds(api::duration d) {
 	char out[40];
-	std::snprintf(out, sizeof out, "%llu.%09u", ull(d.secs), d.nanos);
+	std::snprintf(out, sizeof out, "%llu.%09u", ull(d.secs()), d.nanos());
 	return out;
 }
 
 // A duration in whole milliseconds.
 std::uint64_t millis(api::duration d) {
-	return d.secs * 1000 + d.nanos / 1000000;
+	return d.secs() * 1000 + d.nanos() / 1000000;
 }
 
-std::uint32_t code(char32_t c) {
-	return static_cast<std::uint32_t>(c);
+std::uint32_t code(api::scalar c) {
+	return static_cast<std::uint32_t>(c.get());
 }
 
 std::vector<api::tls_Codec> reversed(std::vector<api::tls_Codec> list) {
@@ -287,10 +287,9 @@ void numbers(std::string_view what, const api::Numbers &n) {
 
 // A path no Rust string spells: on Unix, bytes that are not UTF-8; on Windows, a lone
 // surrogate, which is WTF-8's `ed a0 80`.
-api::buf unspelled() {
+api::path unspelled() {
 #ifdef _WIN32
-	static const std::uint8_t stray[] = {0xed, 0xa0, 0x80};
-	return api::buf(api::view(stray, sizeof stray));
+	return api::path("\xed\xa0\x80");
 #else
 	return api::stray();
 #endif
@@ -413,7 +412,7 @@ void drive() {
 	api::Moment began = *api::Moment::new_(0, 1000);
 	int calls = 0;
 	auto drive = api::drive(began, [&](const api::Moment &now, const api::Waiter &waiter) {
-		using result = api::result<std::optional<api::Moment>, std::string>;
+		using result = api::result<std::optional<api::Moment>, api::str>;
 		calls++;
 		if (calls == 1) {
 			return result::ok(now.after(5));
@@ -423,10 +422,10 @@ void drive() {
 			waiter.waker().wake();
 			return result::ok(std::nullopt);
 		}
-		return result::err("stopped after " + std::to_string(calls));
+		return result::err(*api::str::try_from("stopped after " + std::to_string(calls)));
 	});
 	api::waker waker([] {});
-	std::optional<api::buf> stopped;
+	std::optional<api::str> stopped;
 	while (!(stopped = drive.poll(waker))) {
 	}
 	print("drive ", *stopped, "\n");
@@ -437,36 +436,36 @@ struct memory {
 	std::string bytes;
 	std::size_t at = 0;
 
-	api::result<std::size_t, std::string> read(std::uint8_t *buf, std::size_t len) {
+	api::result<std::size_t, api::str> read(std::uint8_t *buf, std::size_t len) {
 		std::size_t n = std::min(len, bytes.size() - at);
 		std::memcpy(buf, bytes.data() + at, n);
 		at += n;
-		return api::result<std::size_t, std::string>::ok(n);
+		return api::result<std::size_t, api::str>::ok(n);
 	}
-	api::result<std::uint64_t, std::string> seek(std::int64_t offset, std::ios_base::seekdir dir) {
+	api::result<std::uint64_t, api::str> seek(std::int64_t offset, std::ios_base::seekdir dir) {
 		std::int64_t base = dir == std::ios_base::beg ? 0 : static_cast<std::int64_t>(dir == std::ios_base::cur ? at : bytes.size());
 		if (base + offset < 0) {
-			return api::result<std::uint64_t, std::string>::err("before the start");
+			return api::result<std::uint64_t, api::str>::err("before the start");
 		}
 		at = static_cast<std::size_t>(base + offset);
-		return api::result<std::uint64_t, std::string>::ok(at);
+		return api::result<std::uint64_t, api::str>::ok(at);
 	}
 };
 
 // A reader whose reads fail, as the transcript's: each seek lands at 0.
 struct broken_reader {
-	api::result<std::size_t, std::string> read(std::uint8_t *, std::size_t) {
-		return api::result<std::size_t, std::string>::err("broken");
+	api::result<std::size_t, api::str> read(std::uint8_t *, std::size_t) {
+		return api::result<std::size_t, api::str>::err("broken");
 	}
-	api::result<std::uint64_t, std::string> seek(std::int64_t, std::ios_base::seekdir) {
-		return api::result<std::uint64_t, std::string>::ok(0);
+	api::result<std::uint64_t, api::str> seek(std::int64_t, std::ios_base::seekdir) {
+		return api::result<std::uint64_t, api::str>::ok(0);
 	}
 };
 
 // A reader whose reads fail, which seeks anywhere from its start, as Rust's `Cursor` does.
 struct far_reader : broken_reader {
-	api::result<std::uint64_t, std::string> seek_start(std::uint64_t offset) {
-		return api::result<std::uint64_t, std::string>::ok(offset);
+	api::result<std::uint64_t, api::str> seek_start(std::uint64_t offset) {
+		return api::result<std::uint64_t, api::str>::ok(offset);
 	}
 };
 
@@ -644,6 +643,81 @@ int checks() {
 		check(err.error() == 7, "void failure propagates");
 	}
 
+	// Each checked type holds every value Rust's does and refuses the rest once, where it is
+	// made, at run time through `try_from` as at compile time through a constant.
+	{
+		static_assert(!std::is_convertible_v<std::string, api::str_input> && !std::is_convertible_v<api::view, api::str_input> &&
+		              !std::is_convertible_v<api::buf, api::str_input> && !std::is_convertible_v<std::string, api::path_input> &&
+		              !std::is_convertible_v<api::path, api::str_input>);
+		// A literal converts, but not a `char` buffer, whose text may end before it does.
+		constexpr auto literals = []<class... T>(std::type_identity<T>...) {
+			return ((std::is_convertible_v<const char (&)[8], T> && !std::is_convertible_v<char (&)[8], T>) && ...);
+		};
+		static_assert(literals(std::type_identity<api::str>{}, std::type_identity<api::str_view>{}, std::type_identity<api::str_input>{},
+		                       std::type_identity<api::path>{}, std::type_identity<api::path_view>{}, std::type_identity<api::path_input>{},
+		                       std::type_identity<rs::static_str>{}, std::type_identity<rs::argument<api::values::str, api::str_view>>{}));
+		for (std::string_view bad : {"\xff", "a\xc3", "\xc0\x80", "\xe0\x9f\xbf", "\xed\xa0\x80", "\xf0\x8f\xbf\xbf", "\xf4\x90\x80\x80",
+		                             "\xf8\x88\x80\x80\x80", "eight by\xe2\x82", "eight byt\x80"}) {
+			check(!api::str::try_from(bad) && !api::str_view::try_from(bad) && !rs::static_str::try_from(bad),
+			      "text that is not UTF-8 converts to none");
+			api::buf bytes{api::view(bad)};
+			check(!api::str::try_from(std::move(bytes)) && bytes.str() == bad, "a refused buffer stays whole");
+		}
+		for (std::string_view good : {std::string_view(""), std::string_view("a\0b", 3), std::string_view("\xc2\x80\xdf\xbf"),
+		                              std::string_view("\xe0\xa0\x80\xed\x9f\xbf\xee\x80\x80\xef\xbf\xbf"),
+		                              std::string_view("\xf0\x90\x80\x80\xf4\x8f\xbf\xbf"), std::string_view("sixteen bytes on\xc3\xa9")}) {
+			check(api::str::try_from(good)->str() == good && api::str_view::try_from(good)->str() == good, "UTF-8 converts whole");
+		}
+		// Rust's own buffer converts, crosses, and returns without a copy.
+		api::str name = api::Name::owned("kept").as_str().clone();
+		const std::uint8_t *at = name.data();
+		auto again = api::str::try_from(std::move(name).into_bytes());
+		check(again && again->data() == at, "Rust's bytes convert to text in place");
+		api::Channel channel = api::Channel::new_();
+		channel.send(std::move(*again));
+		check(channel.recv().get().str() == "kept", "text moved into Rust is Rust's");
+		static constexpr api::str literal = "literal";
+		api::str copy = literal;
+		check(copy.data() == literal.data() && std::move(copy).into_bytes().str() == "literal", "a literal is held in place");
+#ifdef RUST2_FFI_RUNTIME_LITERALS
+		// Its constructor is not `consteval`, so it takes an array that is no literal.
+		const char local[] = "local";
+		api::str owned = local;
+		check(owned.str() == "local" && static_cast<const void *>(owned.data()) != local, "text made at run time owns its bytes");
+#endif
+
+#ifdef _WIN32
+		check(api::path::try_from("\xed\xa0\x80") && api::path::try_from("\xed\xb0\x80\xed\xa0\x80") && api::path::try_from("\xed\xa0\x80x\xed\xb0\x80"),
+		      "a Windows path holds a surrogate alone");
+		check(!api::path::try_from("\xed\xa0\x80\xed\xb0\x80") && !api::path::try_from("\xff") && !api::path_view::try_from("\xed\xa0"),
+		      "a Windows path is WTF-8");
+#else
+		check(api::path::try_from("\xff") && api::path_view::try_from("\xed\xa0"), "a path is any bytes on Unix");
+#endif
+		check(api::path(api::str("text")).str() == "text" && api::path_view(literal).data() == literal.data(), "text is a path");
+
+		auto byte = api::non_zero<std::uint8_t>::try_from(255);
+		check(byte && byte->get() == 255 && !api::non_zero<std::uint8_t>::try_from(256) && !api::non_zero<std::uint8_t>::try_from(0) &&
+		          !api::non_zero<std::uint8_t>::try_from(-1),
+		      "a NonZero is in range and never zero");
+		check(api::non_zero<std::int64_t>::try_from(INT64_MIN)->get() == INT64_MIN && !api::non_zero<std::int64_t>::try_from(UINT64_MAX),
+		      "a signed NonZero holds its least value");
+		check(!api::non_zero<api::u128>::try_from({0, 0}) && api::non_zero<api::u128>::try_from({0, 1})->get().hi == 1 &&
+		          api::non_zero<api::i128>::try_from({0, INT64_MIN})->get().hi == INT64_MIN,
+		      "a 128-bit NonZero reads both halves");
+
+		check(api::scalar::try_from(0xd7ff) && api::scalar::try_from(0xe000) && api::scalar::try_from(0x10ffff)->get() == 0x10ffff,
+		      "a char is each scalar value");
+		check(!api::scalar::try_from(0xd800) && !api::scalar::try_from(0xdfff) && !api::scalar::try_from(0x110000) &&
+		          !api::scalar::try_from(-1) && !api::scalar::try_from(std::uint64_t{1} << 32),
+		      "a char is no surrogate and in range");
+
+		auto longest = api::duration::try_from(UINT64_MAX, 999999999);
+		check(longest && longest->secs() == UINT64_MAX && longest->nanos() == 999999999 && !api::duration::try_from(0, 1000000000) &&
+		          !api::duration::try_from(-1, 0) && !api::duration::try_from(0, (std::uint64_t{1} << 32) + 1),
+		      "a duration's nanoseconds are below a second");
+	}
+
 	{
 		std::vector<std::uint8_t> source{1, 2};
 		rs::static_bytes snapshot(source);
@@ -722,7 +796,7 @@ int checks() {
 	{
 		api::Name name = api::Name::owned("a");
 		std::string text = "c";
-		name.rename(text);
+		name.rename(*api::str_view::try_from(text));
 		text[0] = 'x';
 		check(name.as_str().clone().str() == "c", "a renamed name holds its own copy");
 	}
@@ -737,8 +811,8 @@ int checks() {
 	// `Copy` objects with no C++ copy, beside bytes: a returned vector moves back in, stored or
 	// not, each ticket moved and each name viewed in place.
 	{
-		std::vector<std::tuple<api::view, api::Ticket>> lent;
-		lent.emplace_back("a", api::Ticket::new_(1));
+		std::vector<std::tuple<api::str_view, api::Ticket>> lent;
+		lent.emplace_back(api::str_view("a"), api::Ticket::new_(1));
 		auto returned = api::tickets(lent);
 		auto again = api::tickets(api::tickets(std::move(returned)));
 		check(again.size() == 1 && std::get<0>(again[0]).str() == "a" && std::get<1>(again[0]).number() == 1,
@@ -746,8 +820,8 @@ int checks() {
 	}
 	// A range whose end is a sentinel of another type than its begin.
 	{
-		std::vector<std::string> letters{"p", "q", "r"};
-		auto taken = api::counters(letters | std::views::take_while([](const std::string &n) { return n != "r"; }));
+		std::vector<api::str> letters{"p", "q", "r"};
+		auto taken = api::counters(letters | std::views::take_while([](const api::str &n) { return n != "r"; }));
 		check(taken.size() == 2 && taken[1].name().clone().str() == "q", "a sentinel range passes");
 	}
 	// A kept closure, called on another thread after the call that took it returned.
@@ -890,7 +964,7 @@ int foreign_futures() {
 		api::Moment start = *api::Moment::new_(0, 1000);
 		{
 			auto drive = api::drive(start, [kept](const api::Moment &, const api::Waiter &) {
-				return api::result<std::optional<api::Moment>, api::buf>::ok(std::nullopt);
+				return api::result<std::optional<api::Moment>, api::str>::ok(std::nullopt);
 			});
 			check(kept.use_count() == 2, "Rust keeps its own copy of a closure");
 			api::waker waker([]() {});
@@ -898,11 +972,11 @@ int foreign_futures() {
 		}
 		check(kept.use_count() == 1, "a dropped future destroys the closure it kept");
 	}
-	// A closure failing with an error any view takes, and a reader's seek failing.
+	// A closure failing with an error a str_view takes, and a reader's seek failing.
 	{
 		api::Moment start = *api::Moment::new_(0, 1000);
 		auto drive = api::drive(start, [](const api::Moment &, const api::Waiter &) {
-			return api::result<std::optional<api::Moment>, const char *>::err("failed");
+			return api::result<std::optional<api::Moment>, api::str_view>::err("failed");
 		});
 		check(std::move(drive).get().str() == "failed", "a closure's error reaches Rust as its message");
 		hook::memory empty{""};
@@ -1301,17 +1375,17 @@ int lifetimes() {
 	// A `HashMap` keyed by a `String` is a `std::unordered_map`, whose keys compare and hash
 	// by their bytes, as Rust's do.
 	{
-		std::unordered_map<api::buf, std::uint32_t> counts = api::word_counts("a b a");
-		check(counts.size() == 2 && counts.at(api::buf("a")) == 2 && counts.at(api::buf("b")) == 1,
+		std::unordered_map<api::str, std::uint32_t> counts = api::word_counts("a b a");
+		check(counts.size() == 2 && counts.at("a") == 2 && counts.at("b") == 1,
 		      "a HashMap returns as an unordered_map");
-		counts[api::buf("c")] = 5;
+		counts["c"] = 5;
 		check(api::count_of(counts, "c") == 5 && api::count_of(counts, "a") == 2, "an unordered_map passes as a HashMap");
 	}
 
 	{
 		static_assert(!std::is_copy_constructible_v<api::values::Label>);
 		static_assert(!std::is_convertible_v<api::Label, rs::ref<api::values::Label>>);
-		static_assert(!std::is_invocable_v<decltype(api::first_word), api::view>);
+		static_assert(!std::is_invocable_v<decltype(api::first_word), api::str_view>);
 		static_assert(!std::is_invocable_v<decltype(api::bytes_view), rs::ref<api::values::vec_u8>>);
 		api::values::slice_u8 hay("abc"), needle("b");
 		check(api::find(hay.as_ref(), "b") == api::find("abc", needle.as_ref()), "independent view and loan arms");
@@ -1320,7 +1394,7 @@ int lifetimes() {
 		api::values::slice_u32 list(numbers);
 		numbers.clear();
 		check(api::sum_u32(list.as_ref()) == 5, "a converted slice owns its storage");
-		api::values::Label label(api::Label{api::buf("one two"), {}, {}});
+		api::values::Label label(api::Label{"one two", {}, {}});
 		auto name = api::label_name(label.as_ref());
 		auto moved = std::move(label);
 		check(api::first_word(api::text_of(name)).clone().str() == "one", "forward a loan after moving its owner");
@@ -1422,9 +1496,7 @@ int broken(const char *which) {
 		return 1;
 	}
 #endif
-	if (std::strcmp(which, "static utf8") == 0) {
-		(void)rs::static_str("\xed\xa0\x80");
-	} else if (std::strcmp(which, "moved") == 0) {
+	if (std::strcmp(which, "moved") == 0) {
 		api::Counter c = api::Counter::new_("c", 0);
 		api::Counter &same = c;
 		api::Label label = std::move(c).into_label(std::nullopt);
@@ -1550,11 +1622,11 @@ int broken(const char *which) {
 		});
 	} else if (std::strcmp(which, "overread") == 0) {
 		struct overread {
-			api::result<std::size_t, std::string> read(std::uint8_t *, std::size_t len) {
-				return api::result<std::size_t, std::string>::ok(len + 1);
+			api::result<std::size_t, api::str> read(std::uint8_t *, std::size_t len) {
+				return api::result<std::size_t, api::str>::ok(len + 1);
 			}
-			api::result<std::uint64_t, std::string> seek(std::int64_t, std::ios_base::seekdir) {
-				return api::result<std::uint64_t, std::string>::ok(0);
+			api::result<std::uint64_t, api::str> seek(std::int64_t, std::ios_base::seekdir) {
+				return api::result<std::uint64_t, api::str>::ok(0);
 			}
 		} file;
 		(void)api::tail(file, 1);
@@ -1663,8 +1735,8 @@ struct counted_throw {
 // output, as `fixtures/api/examples/outputs.rs` prints them natively.
 int outputs() {
 	std::printf("widened %llu\n", static_cast<unsigned long long>(api::widened(counted<std::uint32_t>(nullptr, 2, 21)).get()));
-	hook::print("quoted ", api::quoted(counted<std::string>(nullptr, 1, "moved")).get(), "\n");
-	api::Label home{api::buf(api::view("home")), api::Point{1, -2}, api::duration{1, 500000000}};
+	hook::print("quoted ", api::quoted(counted<api::str>(nullptr, 1, "moved")).get(), "\n");
+	api::Label home{"home", api::Point{1, -2}, api::duration{1, 500000000}};
 	hook::print("located ", api::located(counted<api::Label>(nullptr, 2, home)).get(), "\n");
 	hook::print("located ", api::located(counted<api::Label>(nullptr, 1, api::Label{})).get(), "\n");
 	hook::print("adopted ", api::adopted(counted<api::Counter>(nullptr, 2, api::Counter::new_("kept", 41))).get(), "\n");
@@ -1686,9 +1758,9 @@ int outputs() {
 	hook::print("spanned ", api::spanned(counted<api::range_u32>(nullptr, 2, api::range_u32{3, 7})).get(), "\n");
 	hook::print("gauged ", api::gauged(counted<api::Needle_f32>(nullptr, 2, api::Needle_f32{3.25f})).get(), "\n");
 	std::printf("packet %zu\n", api::call_packet([] { return api::Packet{1, api::buf("ab")}; }));
-	using batch = api::result<std::optional<api::PacketBatch>, std::string>;
+	using batch = api::result<std::optional<api::PacketBatch>, api::str>;
 	auto some = api::call_batch([](std::uint32_t seq) {
-		return batch::ok(api::PacketBatch{{seq, api::buf("ab")}, {api::buf("a"), api::buf("bc")}, {1, 2, 3}});
+		return batch::ok(api::PacketBatch{{seq, api::buf("ab")}, {"a", "bc"}, {1, 2, 3}});
 	});
 	auto none = api::call_batch([](std::uint32_t) { return batch::ok(std::nullopt); });
 	auto failed = api::call_batch([](std::uint32_t) { return batch::err("oops"); });

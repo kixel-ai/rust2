@@ -141,7 +141,7 @@ span concurrent(const T *const (&handles)[threads], F call, unsigned &sum) {
 // dropped, as the broadcast's pool, which nothing polls, evicts none, so each case that writes
 // groups writes them to a track of its own, dropped once it ends: a round holds one case's
 // frames at a time instead of every case's, about 2 GB.
-moq::track_Producer create_track(const moq::broadcast_Producer &broadcast, const std::string &name) {
+moq::track_Producer create_track(const moq::broadcast_Producer &broadcast, moq::str_view name) {
 	return must(broadcast.create_track(name, moq::track_Info::default_().with_timescale(moq::Timescale::MICRO()).with_max_age(std::nullopt)), "create_track");
 }
 
@@ -155,7 +155,7 @@ span throughput(const moq::broadcast_Producer &broadcast, std::uint64_t &micros,
 	std::size_t count = std::clamp<std::size_t>((64u << 20) / (size * frames), 3, 2000);
 	std::vector<std::uint8_t> payload(size);
 	std::string name = "throughput[" + std::to_string(size) + "]";
-	auto track = create_track(broadcast, name);
+	auto track = create_track(broadcast, moq::str_view::try_from(name).value());
 	auto subscriber = subscribe(track);
 	auto start = begin();
 	for (std::size_t g = 0; g < count; g++) {

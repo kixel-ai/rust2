@@ -78,11 +78,26 @@
 #define RUST2_FFI_LIFETIMEBOUND
 #endif
 
+// A checked type's constructor from a constant, which the compiler runs, refusing an invalid
+// one. MSVC before 14.51 refuses every such call inside a braced list or an aggregate, valid
+// or not (C7595, https://developercommunity.visualstudio.com/t/10188419), so there the
+// constructor runs as any other does, and an invalid value aborts as it is made.
+#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1951
+#define RUST2_FFI_CONSTEVAL constexpr
+#define RUST2_FFI_RUNTIME_LITERALS
+#else
+#define RUST2_FFI_CONSTEVAL consteval
+#endif
+
 namespace rs {
 
 namespace detail {
 struct access;
 [[noreturn]] inline void fail(const char *what) noexcept;
+
+// A string literal's element. A `char` array is a buffer, whose text may end before it does.
+template <class C>
+concept literal = ::std::is_same_v<C, const char>;
 
 template <class T>
 struct ref_proxy;
@@ -183,6 +198,9 @@ public:
 	argument(ref<T> r) : data_(r) {}
 	argument(const ref_mut<T> &r) requires ::std::is_convertible_v<ref_mut<T>, ref<T>> : data_(ref<T>(r)) {}
 	argument(V v RUST2_FFI_LIFETIMEBOUND) : data_(::std::in_place_index<0>, ::std::forward<V>(v)) {}
+	// Text's literal, which this constructor, no template of any type, checks as it compiles.
+	template <detail::literal C, ::std::size_t N> requires requires(const V &v) { v.str(); } && (!::std::is_convertible_v<const char *, V>)
+	RUST2_FFI_CONSTEVAL argument(C (&literal)[N]) : data_(::std::in_place_index<0>, V(literal)) {}
 	template <class... A> requires (!::std::is_reference_v<V> && ::std::is_constructible_v<V, A...>)
 	argument(A &&...a) : data_(::std::in_place_index<0>, ::std::forward<A>(a)...) {}
 	template <class E> requires (!::std::is_reference_v<V> && ::std::is_constructible_v<V, ::std::initializer_list<E>>)
@@ -191,7 +209,6 @@ public:
 
 // std.h's plain values, which C++ takes as they are.
 using u128 = ::std_u128;
-using duration = ::std_duration;
 using ipv4_addr = ::std_ipv4_addr;
 using ipv6_addr = ::std_ipv6_addr;
 using ip_addr = ::std_ip_addr;
@@ -621,7 +638,6 @@ inline const ::std::uint8_t *bytes(const void *data, ::std::size_t len) noexcept
 } // namespace detail
 
 class buf;
-class input;
 
 // An object Rust lends a closure as `&mut`: its methods through `->`, but neither a move
 // nor a copy of it, which would keep the loan past the call.
@@ -688,34 +704,6 @@ public:
 	}
 };
 
-// Text interned like static_bytes. Reject overlong forms, surrogates and scalars above U+10FFFF.
-class static_str {
-	static_bytes bytes_;
-
-public:
-	explicit static_str(view text) : bytes_(text) {
-		auto bytes = bytes_.raw();
-		for (::std::size_t i = 0; i < bytes.len;) {
-			auto lead = bytes.ptr[i++];
-			if (lead < 0x80) continue;
-			unsigned n = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
-			if (lead < 0xc2 || lead > 0xf4 || bytes.len - i < n ||
-			    (lead == 0xe0 && bytes.ptr[i] < 0xa0) || (lead == 0xed && bytes.ptr[i] >= 0xa0) ||
-			    (lead == 0xf0 && bytes.ptr[i] < 0x90) || (lead == 0xf4 && bytes.ptr[i] >= 0x90)) {
-				detail::fail("static_str: invalid UTF-8");
-			}
-			for (; n != 0; --n) {
-				if ((bytes.ptr[i++] & 0xc0) != 0x80) detail::fail("static_str: invalid UTF-8");
-			}
-		}
-	}
-
-	::std_static_str raw() const noexcept {
-		auto bytes = bytes_.raw();
-		return {bytes.ptr, bytes.len, nullptr};
-	}
-};
-
 // Numbers lent to a call in place: a pointer and a count, or any contiguous range of `T`,
 // such as a `std::vector<T>`, a `std::array<T, N>`, a C array, a braced list, or
 // a `std::span<const T>`, which it converts back to.
@@ -770,7 +758,7 @@ class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
 
 	explicit buf(detail::c_buf raw) noexcept : raw_(raw) {}
 
-	void reset() noexcept {
+	constexpr void reset() noexcept {
 		if (raw_.owner != nullptr) {
 			detail::c_buf_free(raw_);
 		} else if (raw_.len != 0) {
@@ -780,7 +768,7 @@ class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
 	}
 
 public:
-	buf() noexcept : raw_{nullptr, 0, nullptr} {}
+	constexpr buf() noexcept : raw_{nullptr, 0, nullptr} {}
 	// A copy of `bytes`.
 	explicit buf(view bytes) : buf() {
 		if (!bytes.empty()) {
@@ -808,7 +796,7 @@ public:
 		::std::swap(raw_, other.raw_);
 		return *this;
 	}
-	~buf() {
+	constexpr ~buf() {
 		reset();
 	}
 
@@ -841,44 +829,442 @@ public:
 	}
 
 	friend struct detail::access;
-	friend class input;
 };
 
-// Bytes passed to a call: a view of anything a view takes, read during the call, or a `buf`
-// moved in, which Rust takes without a copy if it made it, else reads and C++ frees after.
-// Made for its call alone, so it is neither copied nor kept.
-class input {
-	detail::c_buf raw_;
-	// C++'s bytes moved in, freed once the call returns.
-	buf held_;
+namespace detail {
+
+// Tells the constructors that check nothing that the value is Rust's own, or already checked.
+struct checked {};
+
+// Whether the `size` bytes at `text` are UTF-8, or if `surrogates`, WTF-8: UTF-8 but for a
+// surrogate alone, never a high and a low together, which WTF-8 writes as the scalar they make.
+constexpr bool well_formed(const char *text, ::std::size_t size, bool surrogates) noexcept {
+	bool high = false;
+	for (::std::size_t i = 0; i < size;) {
+		// Eight bytes of ASCII at a time.
+		if (!::std::is_constant_evaluated()) {
+			::std::uint64_t word;
+			while (size - i >= sizeof word) {
+				::std::memcpy(&word, text + i, sizeof word);
+				if ((word & 0x8080808080808080u) != 0) {
+					break;
+				}
+				i += sizeof word;
+				high = false;
+			}
+			if (i == size) {
+				break;
+			}
+		}
+		const auto lead = static_cast<unsigned char>(text[i++]);
+		if (lead < 0x80) {
+			high = false;
+			continue;
+		}
+		int more = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+		if (lead < 0xc2 || lead > 0xf4 || size - i < static_cast<::std::size_t>(more)) {
+			return false;
+		}
+		const auto next = static_cast<unsigned char>(text[i]);
+		if ((lead == 0xe0 && next < 0xa0) || (lead == 0xf0 && next < 0x90) || (lead == 0xf4 && next >= 0x90)) {
+			return false;
+		}
+		if (lead == 0xed && next >= 0xa0) {
+			const bool low = next >= 0xb0;
+			if (!surrogates || (low && high)) {
+				return false;
+			}
+			high = !low;
+		} else {
+			high = false;
+		}
+		for (; more != 0; --more) {
+			if ((static_cast<unsigned char>(text[i++]) & 0xc0) != 0x80) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// What a `str` holds.
+struct utf8 {
+	static constexpr const char *invalid = "a string is not UTF-8";
+	static constexpr bool valid(const char *text, ::std::size_t size) noexcept {
+		return well_formed(text, size, false);
+	}
+};
+
+// What a `path` holds: WTF-8 on Windows, as Rust's paths there are, and any bytes elsewhere.
+struct os {
+	static constexpr const char *invalid = "a path is not WTF-8, as a Windows path is";
+	static constexpr bool valid([[maybe_unused]] const char *text, [[maybe_unused]] ::std::size_t size) noexcept {
+#ifdef _WIN32
+		return well_formed(text, size, true);
+#else
+		return true;
+#endif
+	}
+};
+
+// Whether all text of `From` is text of `To`, another rule: all UTF-8 is a path.
+template <class From, class To>
+concept widens = ::std::is_same_v<From, utf8> && ::std::is_same_v<To, os>;
+
+template <class Rule>
+class text;
+
+// Text `Rule` checked once, lent as a `view` is.
+template <class Rule>
+class RUST2_FFI_POINTER(char) text_view {
+	const char *data_;
+	::std::size_t size_;
+
+	constexpr text_view(checked, const char *data, ::std::size_t size) noexcept : data_(data), size_(size) {}
 
 public:
-	input(const char *text) noexcept : input(view(text)) {}
-	template <class R, class = ::std::enable_if_t<::std::is_constructible_v<view, const R &> &&
-	                                              !::std::is_pointer_v<::std::decay_t<R>>>>
-	input(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept {
-		view v(range);
-		raw_ = detail::c_buf{v.data(), v.size(), nullptr};
+	constexpr text_view() noexcept : data_(""), size_(0) {}
+	// A literal, whose every byte before its final null counts, checked as it compiles.
+	template <literal C, ::std::size_t N>
+	RUST2_FFI_CONSTEVAL text_view(C (&literal)[N]) : data_(literal), size_(N - 1) {
+		if (literal[N - 1] != '\0') {
+			fail("a literal ends in a null");
+		}
+		if (!Rule::valid(data_, size_)) {
+			fail(Rule::invalid);
+		}
 	}
-	input(buf &&bytes) noexcept {
-		if (bytes.raw_.owner != nullptr) {
-			raw_ = ::std::exchange(bytes.raw_, detail::c_buf{nullptr, 0, nullptr});
+	text_view(const text<Rule> &owned RUST2_FFI_LIFETIMEBOUND) noexcept;
+	template <class Other> requires widens<Other, Rule>
+	constexpr text_view(text_view<Other> other) noexcept : data_(other.str().data()), size_(other.size()) {}
+	template <class Other> requires widens<Other, Rule>
+	text_view(const text<Other> &owned RUST2_FFI_LIFETIMEBOUND) noexcept : text_view(text_view<Other>(owned)) {}
+	// `bytes` lent in place, or none unless they are valid.
+	static ::std::optional<text_view> try_from(view bytes RUST2_FFI_LIFETIMEBOUND) noexcept {
+		const ::std::string_view text = bytes.str();
+		if (!Rule::valid(text.data(), text.size())) {
+			return ::std::nullopt;
+		}
+		return text_view(checked{}, text.data(), text.size());
+	}
+
+	const ::std::uint8_t *data() const noexcept {
+		return reinterpret_cast<const ::std::uint8_t *>(data_);
+	}
+	constexpr ::std::size_t size() const noexcept {
+		return size_;
+	}
+	constexpr bool empty() const noexcept {
+		return size_ == 0;
+	}
+	const ::std::uint8_t *begin() const noexcept {
+		return data();
+	}
+	const ::std::uint8_t *end() const noexcept {
+		return data() + size_;
+	}
+	constexpr ::std::string_view str() const noexcept {
+		return ::std::string_view(data_, size_);
+	}
+	friend constexpr bool operator==(text_view a, text_view b) noexcept {
+		return a.str() == b.str();
+	}
+
+	friend struct access;
+	friend class text<Rule>;
+};
+
+// Text `Rule` checked once, owned as a `buf` is.
+template <class Rule>
+class [[nodiscard]] RUST2_FFI_OWNER(char) text {
+	buf bytes_;
+	// The literal it holds in place of `bytes_`, if not empty.
+	text_view<Rule> literal_;
+
+	text(checked, buf &&bytes) noexcept : bytes_(::std::move(bytes)) {}
+
+public:
+	constexpr text() noexcept = default;
+	// A literal, held without a copy and checked as it compiles.
+	template <literal C, ::std::size_t N>
+	RUST2_FFI_CONSTEVAL text(C (&literal)[N]) : literal_(literal) {
+#ifdef RUST2_FFI_RUNTIME_LITERALS
+		// The array may be no literal, and die before this does.
+		if (!::std::is_constant_evaluated()) {
+			bytes_ = buf(view(literal_));
+			literal_ = {};
+		}
+#endif
+	}
+	// A copy of `lent`.
+	explicit text(text_view<Rule> lent) : bytes_(view(lent)) {}
+	template <class Other> requires widens<Other, Rule>
+	explicit text(text<Other> &&other) : bytes_(::std::move(other).into_bytes()) {}
+	// A copy of `bytes`, or none unless they are valid.
+	static ::std::optional<text> try_from(view bytes) {
+		if (auto lent = text_view<Rule>::try_from(bytes)) {
+			return text(*lent);
+		}
+		return ::std::nullopt;
+	}
+	// `bytes` without a copy, or none, leaving them be, unless they are valid.
+	static ::std::optional<text> try_from(buf &&bytes) noexcept {
+		if (!text_view<Rule>::try_from(view(bytes))) {
+			return ::std::nullopt;
+		}
+		return text(checked{}, ::std::move(bytes));
+	}
+
+	const ::std::uint8_t *data() const noexcept RUST2_FFI_LIFETIMEBOUND {
+		return literal_.empty() ? bytes_.data() : literal_.data();
+	}
+	::std::size_t size() const noexcept {
+		return literal_.empty() ? bytes_.size() : literal_.size();
+	}
+	bool empty() const noexcept {
+		return size() == 0;
+	}
+	const ::std::uint8_t *begin() const noexcept {
+		return data();
+	}
+	const ::std::uint8_t *end() const noexcept {
+		return data() + size();
+	}
+	::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND {
+		return ::std::string_view(reinterpret_cast<const char *>(data()), size());
+	}
+	// Its bytes, copied only from a literal.
+	buf into_bytes() && {
+		return literal_.empty() ? ::std::move(bytes_) : buf(view(literal_));
+	}
+	friend bool operator==(const text &a, const text &b) noexcept {
+		return a.str() == b.str();
+	}
+
+	friend struct access;
+	friend class text_view<Rule>;
+};
+
+template <class Rule>
+text_view<Rule>::text_view(const text<Rule> &owned) noexcept : data_(owned.str().data()), size_(owned.size()) {}
+
+// What a call takes: a `View`, or anything that converts to one, read during the call, or an
+// `Owned` moved in, which Rust takes without a copy if it made it, else reads and C++ frees
+// after. Made for its call alone, so it is neither copied nor kept.
+template <class Owned, class View>
+class argument_of {
+	View view_;
+	// What was moved in, if `moved_`, freed after the call unless Rust took it.
+	Owned held_;
+	bool moved_ = false;
+
+	template <class R>
+	static constexpr bool lends = !::std::is_same_v<R, argument_of> && !::std::is_pointer_v<::std::decay_t<R>>;
+
+public:
+	argument_of(const char *text) noexcept requires ::std::is_same_v<View, view> : view_(text) {}
+	template <literal C, ::std::size_t N> requires(!::std::is_same_v<View, view>)
+	RUST2_FFI_CONSTEVAL argument_of(C (&literal)[N]) : view_(literal) {}
+	template <class R> requires(lends<R>) && ::std::is_convertible_v<const R &, View>
+	argument_of(const R &lent RUST2_FFI_LIFETIMEBOUND) noexcept : view_(lent) {}
+	argument_of(Owned &&owned) noexcept : held_(::std::move(owned)), moved_(true) {}
+	argument_of(argument_of &&other) noexcept = default;
+	argument_of(const argument_of &) = delete;
+	argument_of &operator=(const argument_of &) = delete;
+	argument_of &operator=(argument_of &&) = delete;
+
+	friend struct access;
+};
+
+// Any integer, but no `bool` or character.
+template <class T>
+concept integer = ::std::is_integral_v<T> && !::std::is_same_v<T, bool> && !::std::is_same_v<T, char> &&
+                  !::std::is_same_v<T, wchar_t> && !::std::is_same_v<T, char8_t> && !::std::is_same_v<T, char16_t> &&
+                  !::std::is_same_v<T, char32_t>;
+
+} // namespace detail
+
+// Rust's text: a string checked to be UTF-8 once, by `try_from`, or for a literal by the
+// compiler, so no call checks it again. A `str` owns its bytes, as a `buf` does, and a
+// `str_view` lends them, as a `view` does; `try_from` of a `str_view` copies nothing.
+using str = detail::text<detail::utf8>;
+using str_view = detail::text_view<detail::utf8>;
+
+// A Rust path, checked like a `str`: any bytes, but on Windows only WTF-8, which is UTF-8 but
+// for a surrogate alone. Every `str` converts to one unchecked.
+using path = detail::text<detail::os>;
+using path_view = detail::text_view<detail::os>;
+
+// Bytes, text, or a path passed to a call: anything its view takes, read during the call, or
+// its owner moved in, which Rust takes without a copy if it made it.
+using input = detail::argument_of<buf, view>;
+using str_input = detail::argument_of<str, str_view>;
+using path_input = detail::argument_of<path, path_view>;
+
+// Text interned like static_bytes.
+class static_str {
+	str text_;
+
+public:
+	template <detail::literal C, ::std::size_t N>
+	RUST2_FFI_CONSTEVAL static_str(C (&literal)[N]) : text_(literal) {}
+	explicit static_str(const str &text) : text_(text) {}
+	explicit static_str(str &&text) noexcept : text_(::std::move(text)) {}
+	// A copy of `text`, or none unless it is UTF-8.
+	static ::std::optional<static_str> try_from(view text) {
+		if (auto checked = str::try_from(text)) {
+			return static_str(::std::move(*checked));
+		}
+		return ::std::nullopt;
+	}
+
+	::std_static_str raw() const noexcept {
+		return {text_.data(), text_.size(), nullptr};
+	}
+};
+
+// A Rust `NonZero`: a `T`, any integer or a `u128` or `i128`, that is never zero, checked once
+// by `try_from`, or for a constant by the compiler.
+template <class T>
+class non_zero {
+	T value_;
+
+	constexpr non_zero(detail::checked, T value) noexcept : value_(value) {}
+	static constexpr bool zero(T value) noexcept {
+		if constexpr (::std::is_integral_v<T>) {
+			return value == 0;
 		} else {
-			held_ = ::std::move(bytes);
-			raw_ = detail::c_buf{held_.data(), held_.size(), nullptr};
+			return value.lo == 0 && value.hi == 0;
 		}
 	}
-	input(input &&other) noexcept
-		: raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr})), held_(::std::move(other.held_)) {}
-	input(const input &) = delete;
-	input &operator=(const input &) = delete;
-	input &operator=(input &&) = delete;
-	// What no call took: Rust's bytes go back to it.
-	~input() {
-		if (raw_.owner != nullptr) {
-			detail::c_buf_free(raw_);
+
+public:
+	RUST2_FFI_CONSTEVAL non_zero(T value) : value_(value) {
+		if (zero(value)) {
+			detail::fail("a NonZero is zero");
 		}
 	}
+	// A constant of another integer type, such as a literal's `int`.
+	template <detail::integer U> requires(detail::integer<T> && !::std::is_same_v<U, T>)
+	RUST2_FFI_CONSTEVAL non_zero(U value) : value_(static_cast<T>(value)) {
+		if (!::std::in_range<T>(value) || value == 0) {
+			detail::fail("a NonZero is zero or out of range");
+		}
+	}
+	// `value`, or none if it is zero.
+	static constexpr ::std::optional<non_zero> try_from(T value) noexcept {
+		if (zero(value)) {
+			return ::std::nullopt;
+		}
+		return non_zero(detail::checked{}, value);
+	}
+	// `value`, or none if it is zero or out of `T`'s range.
+	template <detail::integer U> requires(detail::integer<T> && !::std::is_same_v<U, T>)
+	static constexpr ::std::optional<non_zero> try_from(U value) noexcept {
+		if (!::std::in_range<T>(value)) {
+			return ::std::nullopt;
+		}
+		return try_from(static_cast<T>(value));
+	}
+
+	constexpr T get() const noexcept {
+		return value_;
+	}
+	friend constexpr bool operator==(non_zero a, non_zero b) noexcept {
+		if constexpr (::std::is_integral_v<T>) {
+			return a.value_ == b.value_;
+		} else {
+			return a.value_.lo == b.value_.lo && a.value_.hi == b.value_.hi;
+		}
+	}
+
+	friend struct detail::access;
+};
+
+// A Rust `char`: a Unicode scalar value, no surrogate and none past U+10FFFF, checked once by
+// `try_from`, or for a constant by the compiler. The default is U+0000.
+class scalar {
+	char32_t value_ = 0;
+
+	constexpr scalar(detail::checked, char32_t value) noexcept : value_(value) {}
+	template <class C>
+	static constexpr bool valid(C value) noexcept {
+		if constexpr (::std::is_signed_v<C>) {
+			if (value < 0) {
+				return false;
+			}
+		}
+		const auto code = static_cast<::std::uint64_t>(value);
+		return code < 0xd800 || (code > 0xdfff && code <= 0x10ffff);
+	}
+
+public:
+	constexpr scalar() noexcept = default;
+	template <::std::integral C>
+	RUST2_FFI_CONSTEVAL scalar(C value) : value_(static_cast<char32_t>(value)) {
+		if (!valid(value)) {
+			detail::fail("a char32_t is not a Unicode scalar value");
+		}
+	}
+	// `value`, or none unless it is a Unicode scalar value.
+	template <::std::integral C>
+	static constexpr ::std::optional<scalar> try_from(C value) noexcept {
+		if (!valid(value)) {
+			return ::std::nullopt;
+		}
+		return scalar(detail::checked{}, static_cast<char32_t>(value));
+	}
+
+	constexpr char32_t get() const noexcept {
+		return value_;
+	}
+	friend constexpr bool operator==(scalar a, scalar b) noexcept = default;
+	friend constexpr auto operator<=>(scalar a, scalar b) noexcept = default;
+
+	friend struct detail::access;
+};
+
+// A Rust `Duration`: whole seconds, and the nanoseconds past them, below a second, checked
+// once by `try_from`, or for constants by the compiler. The default is zero.
+class duration {
+	::std::uint64_t secs_ = 0;
+	::std::uint32_t nanos_ = 0;
+
+	constexpr duration(detail::checked, ::std::uint64_t secs, ::std::uint32_t nanos) noexcept
+	    : secs_(secs), nanos_(nanos) {}
+	template <class S, class N>
+	static constexpr bool valid(S secs, N nanos) noexcept {
+		return ::std::in_range<::std::uint64_t>(secs) && ::std::cmp_greater_equal(nanos, 0) &&
+		       ::std::cmp_less(nanos, 1000000000);
+	}
+
+public:
+	constexpr duration() noexcept = default;
+	template <detail::integer S, detail::integer N>
+	RUST2_FFI_CONSTEVAL duration(S secs, N nanos)
+	    : secs_(static_cast<::std::uint64_t>(secs)), nanos_(static_cast<::std::uint32_t>(nanos)) {
+		if (!valid(secs, nanos)) {
+			detail::fail("a duration's seconds are negative, or its nanoseconds are not below a second");
+		}
+	}
+	// `secs` seconds and `nanos` nanoseconds, or none if `secs` is negative or `nanos` is not
+	// below a second.
+	template <detail::integer S, detail::integer N>
+	static constexpr ::std::optional<duration> try_from(S secs, N nanos) noexcept {
+		if (!valid(secs, nanos)) {
+			return ::std::nullopt;
+		}
+		return duration(detail::checked{}, static_cast<::std::uint64_t>(secs), static_cast<::std::uint32_t>(nanos));
+	}
+
+	constexpr ::std::uint64_t secs() const noexcept {
+		return secs_;
+	}
+	constexpr ::std::uint32_t nanos() const noexcept {
+		return nanos_;
+	}
+	friend constexpr bool operator==(duration a, duration b) noexcept = default;
+	friend constexpr auto operator<=>(duration a, duration b) noexcept = default;
 
 	friend struct detail::access;
 };
@@ -1163,37 +1549,6 @@ public:
 	option() noexcept = default;
 	option(const ::std::optional<T> &value) : ::std::optional<T>(value) {}
 	option(::std::optional<T> &&value) : ::std::optional<T>(::std::move(value)) {}
-};
-
-// A `NonZero<u128>`: a `u128` checked once, where it is made, so a zero aborts there, as
-// C++ throws nothing of its own, and never in a call.
-class non_zero_u128 {
-	u128 value_;
-
-public:
-	explicit non_zero_u128(u128 value) noexcept : value_(value) {
-		if (value.lo == 0 && value.hi == 0) {
-			detail::fail("a NonZero is zero");
-		}
-	}
-	u128 get() const noexcept {
-		return value_;
-	}
-};
-
-// A `NonZero<i128>`, checked as a `non_zero_u128` is.
-class non_zero_i128 {
-	i128 value_;
-
-public:
-	explicit non_zero_i128(i128 value) noexcept : value_(value) {
-		if (value.lo == 0 && value.hi == 0) {
-			detail::fail("a NonZero is zero");
-		}
-	}
-	i128 get() const noexcept {
-		return value_;
-	}
 };
 
 // Wakes a future's poller: a shared callable, which Rust may call from any thread, any
@@ -1487,11 +1842,17 @@ struct access {
 	static c_buf raw(const view &v) noexcept {
 		return c_buf{v.data_, v.size_, nullptr};
 	}
+	static ::std_duration raw(const duration &d) noexcept {
+		return ::std_duration{d.secs_, d.nanos_};
+	}
 	// What a call passes Rust, which takes Rust's bytes from then on.
-	static c_buf take(input &in) noexcept {
-		c_buf raw = in.raw_;
-		in.raw_.owner = nullptr;
-		return raw;
+	template <class Owned, class View>
+	static c_buf take(argument_of<Owned, View> &in) noexcept {
+		return in.moved_ ? take(in.held_) : raw(view(in.view_));
+	}
+	template <class Rule>
+	static c_buf take(text<Rule> &t) noexcept {
+		return t.literal_.empty() ? take(t.bytes_) : raw(view(t.literal_));
 	}
 	// A value passed for `&mut`, which takes what Rust writes back: Rust's bytes move to
 	// Rust, and C++'s it reads.
@@ -1501,14 +1862,35 @@ struct access {
 		}
 		return ::std::exchange(b.raw_, c_buf{nullptr, 0, nullptr});
 	}
-	static buf adopt(c_buf raw) noexcept {
-		return buf(raw);
+	// Rust's bytes, as a `buf` or as the text or path Rust made them.
+	template <class T = buf>
+	static T adopt(c_buf raw) noexcept {
+		if constexpr (::std::is_same_v<T, buf>) {
+			return buf(raw);
+		} else {
+			return T(checked{}, buf(raw));
+		}
 	}
-	static ::std::optional<buf> adopt_option(c_buf raw) noexcept {
+	template <class T = buf>
+	static ::std::optional<T> adopt_option(c_buf raw) noexcept {
 		if (raw.ptr == nullptr) {
 			return ::std::nullopt;
 		}
-		return buf(raw);
+		return adopt<T>(raw);
+	}
+	// Bytes Rust lends, as a `view` or as the text or path Rust made them.
+	template <class V>
+	static V view_of(c_buf raw) noexcept {
+		if constexpr (::std::is_same_v<V, view>) {
+			return view(raw.ptr, raw.len);
+		} else {
+			return V(checked{}, reinterpret_cast<const char *>(raw.ptr), raw.len);
+		}
+	}
+	// The checked value `T` of what Rust made, which needs no check.
+	template <class T, class... A>
+	static T made(A... raw) noexcept {
+		return T(checked{}, raw...);
 	}
 	static node *raw(const waker &w) noexcept {
 		return w.node_;
@@ -1572,10 +1954,11 @@ inline c_buf none() noexcept {
 	return c_buf{nullptr, 0, nullptr};
 }
 
-// A copy of `bytes`, anything a view takes, which Rust then owns: what a closure or a
-// reader C++ implements returns Rust.
-inline c_buf copy_bytes(view bytes) noexcept {
-	return c_buf_copy(access::raw(bytes));
+// A copy of `lent`, anything a `V` takes, which Rust then owns: what a closure or a reader
+// C++ implements returns Rust.
+template <class V>
+c_buf copy_bytes(::std::type_identity_t<V> lent) noexcept {
+	return c_buf_copy(access::raw(view(lent)));
 }
 
 // `r`, any reader, lent for one call, which Rust reads from any thread, one call at a time:
@@ -1583,8 +1966,8 @@ inline c_buf copy_bytes(view bytes) noexcept {
 // it was given and none only at its end, and `seek(int64_t, std::ios_base::seekdir)` one of
 // the position from the start, as `seekg` takes them; a seek from the start past `INT64_MAX`,
 // as Rust's `SeekFrom::Start` takes a `uint64_t`, calls `seek_start(uint64_t)` instead, and
-// fails in a reader without one. Either fails with an error anything a view takes, such as
-// a `std::string`, which Rust raises as an `io::Error` of it. Its errors cross as messages,
+// fails in a reader without one. Either fails with an error a `str_view` takes, such as
+// a `str`, which Rust raises as an `io::Error` of it. Its errors cross as messages,
 // as an `istream`'s, which keeps only a failed bit, could not.
 template <class R, class = void>
 struct has_seek_start : ::std::false_type {};
@@ -1599,7 +1982,7 @@ c_foreign_reader foreign_reader(R &r) noexcept {
 		static bool read(void *data, ::std::uint8_t *buf, ::std::size_t len, ::std::size_t *n, c_buf *err) noexcept {
 			auto read = static_cast<R *>(data)->read(buf, len);
 			if (!read) {
-				*err = copy_bytes(read.error());
+				*err = copy_bytes<str_view>(read.error());
 				return false;
 			}
 			*n = *read;
@@ -1614,19 +1997,19 @@ c_foreign_reader foreign_reader(R &r) noexcept {
 				if constexpr (has_seek_start<R>::value) {
 					auto start = static_cast<R *>(data)->seek_start(static_cast<::std::uint64_t>(offset));
 					if (!start) {
-						*err = copy_bytes(start.error());
+						*err = copy_bytes<str_view>(start.error());
 						return false;
 					}
 					*position = *start;
 					return true;
 				} else {
-					*err = copy_bytes("a seek past INT64_MAX of a reader with no seek_start");
+					*err = copy_bytes<str_view>("a seek past INT64_MAX of a reader with no seek_start");
 					return false;
 				}
 			}
 			auto seek = static_cast<R *>(data)->seek(offset, dir);
 			if (!seek) {
-				*err = copy_bytes(seek.error());
+				*err = copy_bytes<str_view>(seek.error());
 				return false;
 			}
 			*position = *seek;
@@ -2029,6 +2412,21 @@ template <>
 struct hash<::rs::buf> {
 	size_t operator()(const ::rs::buf &b) const noexcept {
 		return hash<string_view>{}(b.str());
+	}
+};
+
+// A `str`'s or a `path`'s, as a `buf`'s.
+template <class Rule>
+struct hash<::rs::detail::text<Rule>> {
+	size_t operator()(const ::rs::detail::text<Rule> &t) const noexcept {
+		return hash<string_view>{}(t.str());
+	}
+};
+
+template <>
+struct hash<::rs::scalar> {
+	size_t operator()(::rs::scalar c) const noexcept {
+		return hash<char32_t>{}(c.get());
 	}
 };
 } // namespace std

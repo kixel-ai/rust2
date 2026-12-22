@@ -435,7 +435,9 @@ pub struct Future {
 /// Revision 4 tags non-escaping shared value arguments on checked twins.
 /// Revision 5 returns borrowed `&Bytes` as `std_bytes_ref` on checked twins.
 /// Revision 6 makes interned inputs explicit non-consuming static views.
-pub const RULES: u32 = 6;
+/// Revision 7 checks C++'s text, paths, chars, `NonZero`s, and durations, and Go's paths and
+/// arrays, once, as a caller makes each.
+pub const RULES: u32 = 7;
 
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.

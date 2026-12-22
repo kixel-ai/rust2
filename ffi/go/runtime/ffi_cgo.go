@@ -58,11 +58,16 @@ func bufStrOption_(s *std.Str) cBuf {
 	return bufStr_(*s)
 }
 
-func bufStringOption_(s *string) cBuf {
-	if s == nil {
+// bufPath_ is a path's bytes, which C reads during the call, without a copy.
+func bufPath_(p std.Path) cBuf {
+	return bufString_(p.String())
+}
+
+func bufPathOption_(p *std.Path) cBuf {
+	if p == nil {
 		return cBuf{}
 	}
-	return bufString_(*s)
+	return bufPath_(*p)
 }
 
 func bufBytesOption_(b *[]byte) cBuf {
@@ -80,20 +85,25 @@ func view_(buf cBuf) []byte {
 	return unsafe.Slice((*byte)(unsafe.Pointer(buf.ptr)), int(buf.len))
 }
 
-// liftString_ is text Rust returned, copied, then freed. A path, too: a Go string holds
-// any bytes.
+// liftString_ is text or a path Rust returned, copied, then freed: a Go string holds any
+// bytes.
 func liftString_(buf cBuf) string {
 	s := string(view_(buf))
 	cBufFree(buf)
 	return s
 }
 
-func liftStringOption_(buf cBuf) *string {
+// liftPath_ is a path Rust returned, copied, then freed.
+func liftPath_(buf cBuf) std.Path {
+	return std.Path_(liftString_(buf))
+}
+
+func liftPathOption_(buf cBuf) *std.Path {
 	if buf.ptr == nil {
 		return nil
 	}
-	s := liftString_(buf)
-	return &s
+	p := liftPath_(buf)
+	return &p
 }
 
 // liftStr_ is Rust's text Rust returned, copied, then freed.
@@ -127,12 +137,17 @@ func lentString_(buf cBuf) string {
 	return string(view_(buf))
 }
 
-func lentStringOption_(buf cBuf) *string {
+// lentPath_ is a path C lends a callback for its call, copied.
+func lentPath_(buf cBuf) std.Path {
+	return std.Path_(lentString_(buf))
+}
+
+func lentPathOption_(buf cBuf) *std.Path {
 	if buf.ptr == nil {
 		return nil
 	}
-	s := lentString_(buf)
-	return &s
+	p := lentPath_(buf)
+	return &p
 }
 
 // lentStr_ is Rust's text C lends a callback for its call, copied.
@@ -271,46 +286,6 @@ func liftSocketAddr_(c cSocketAddr) std.SocketAddr {
 	return std.SocketAddrFromV4(liftSocketAddrV4_(*(*cSocketAddrV4)(unsafe.Pointer(&c.addr))))
 }
 
-// What a call returns before it is made once it is given a path that is not WTF-8 on
-// Windows, which Rust's path there lacks, or a slice of another length than its array's,
-// which Rust's array lacks.
-var (
-	errPath_  = std.Invalid_("a path is not WTF-8, as a Windows path is")
-	errFixed_ = std.Invalid_("a slice is not of its array's length")
-)
-
-// checkPath_ is the error a call given the path s returns, or nil for any on a platform
-// whose paths are bytes, or on Windows, WTF-8: UTF-8 but for a surrogate alone, never a
-// lead and a trail apart, which WTF-8 writes as the scalar they make.
-func checkPath_(s string) error {
-	if runtime.GOOS != "windows" || utf8.ValidString(s) {
-		return nil
-	}
-	lead := false
-	for i := 0; i < len(s); {
-		if r, n := utf8.DecodeRuneInString(s[i:]); r != utf8.RuneError || n != 1 {
-			i, lead = i+n, false
-			continue
-		}
-		if i+3 > len(s) || s[i] != 0xED || s[i+1] < 0xA0 || s[i+1] > 0xBF || s[i+2] < 0x80 || s[i+2] > 0xBF {
-			return errPath_
-		}
-		trail := s[i+1] >= 0xB0
-		if trail && lead {
-			return errPath_
-		}
-		i, lead = i+3, !trail
-	}
-	return nil
-}
-
-func checkPathOption_(s *string) error {
-	if s == nil {
-		return nil
-	}
-	return checkPath_(*s)
-}
-
 // liftList_ is the array Rust returned, each item lifted by lift, which takes what it
 // holds.
 func liftList_[CT, T any](ptr *CT, n C.size_t, lift func(CT) T) []T {
@@ -380,8 +355,7 @@ type arena_ struct {
 	// call was made.
 	taken []cBuf
 	made  bool
-	// What first failed the call before it is made: an object it takes that was closed, or
-	// a value it takes that Rust's type does not hold.
+	// What first failed the call before it is made: an object it takes that was closed.
 	err error
 }
 
@@ -413,24 +387,13 @@ func (a *arena_) bufStr(s std.Str) cBuf {
 	return b
 }
 
-// bufPath is a path's bytes, which C reads during the call, pinned: any a string holds,
-// but on Windows only WTF-8, failing the call otherwise.
-func (a *arena_) bufPath(s string) cBuf {
-	if err := checkPath_(s); err != nil {
-		a.fail(err)
-	}
-	b := bufString_(s)
+// bufPath is a path's bytes, which C reads during the call, pinned.
+func (a *arena_) bufPath(p std.Path) cBuf {
+	b := bufPath_(p)
 	a.pin(unsafe.Pointer(b.ptr))
 	return b
 }
 
-// fixed_ is items, an array's, failing the call unless it holds the array's n.
-func fixed_[T any](a *arena_, items []T, n int) []T {
-	if len(items) != n {
-		a.fail(errFixed_)
-	}
-	return items
-}
 // fail fails the call with err before it is made, unless it already failed.
 func (a *arena_) fail(err error) {
 	if a.err == nil {
@@ -472,7 +435,7 @@ func (a *arena_) bufStrOption(s *std.Str) cBuf {
 	return a.bufStr(*s)
 }
 
-func (a *arena_) bufPathOption(s *string) cBuf {
+func (a *arena_) bufPathOption(s *std.Path) cBuf {
 	if s == nil {
 		return cBuf{}
 	}

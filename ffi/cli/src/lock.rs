@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rust2_ir::SourceSpan;
 
-use crate::ir::{Access, Api, Constant, Function, Literal, On, Opaque, Order, Traits, Type};
+use crate::ir::{Access, Api, Collection, Constant, Function, Literal, On, Opaque, Order, Traits, Type};
 use crate::merge::{self, Maps};
 use rust2_c::abi::{Abi, Ty};
 use rust2_c::keys::{error_key, function_key, type_key};
@@ -253,6 +253,9 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		{
 			changes.push("the baseline predates StaticStr and StaticBytes for interned parameters".to_string());
 		}
+		if rules < 7 {
+			changes.extend(unchecked(&base, ours));
+		}
 		// Before rules 1, Swift's members a protocol requires threw where a check could fail.
 		if rules < 1 && traps(&base, &ours.item, &now, &theirs.item) {
 			changes.push(
@@ -315,6 +318,106 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		}
 	}
 	breaks
+}
+
+/// How `ours`, of a baseline from before rules 7, breaks for naming a type C++ or Go now checks
+/// once, as a caller makes a value, or, in Go, for a call's parameter or receiver holding one,
+/// however deep, since the call returned an error a value of one could be.
+fn unchecked(base: &Index<'_>, ours: &Entry<'_>) -> Vec<String> {
+	let fields = |item: &Item<'_>| -> Vec<&Type> {
+		match *item {
+			Item::Record(i) => (base.api.records[i].fields.iter().map(|f| &f.ty)).collect(),
+			Item::Enum(i) => (base.api.enums[i].variants.iter())
+				.flat_map(|v| &v.fields)
+				.map(|f| &f.ty)
+				.collect(),
+			Item::Object(i) => (base.api.objects[i].variants.iter())
+				.flat_map(|v| &v.fields)
+				.map(|f| &f.ty)
+				.collect(),
+			_ => Vec::new(),
+		}
+	};
+	let functions: &[Function] = match &ours.item {
+		Item::Function(f) => std::slice::from_ref(*f),
+		Item::Callback(i) => &base.api.callbacks[*i].methods,
+		_ => &[],
+	};
+	// What a call lowers, then what else a declaration names.
+	let mut lowered = fields(&ours.item);
+	lowered.extend(functions.iter().flat_map(|f| &f.params).map(|p| &p.ty));
+	let returned = functions.iter().flat_map(|f| f.err.iter().chain([&f.ok]));
+	let named: Vec<&Type> = lowered.iter().copied().chain(returned).collect();
+	if let Item::Function(f) = &ours.item
+		&& f.receiver.is_some()
+		&& let Some(owner) = ours.owner.as_ref().and_then(|owner| base.entries.get(owner))
+	{
+		lowered.extend(fields(&owner.item));
+	}
+	// Its `Display` and `Debug` return text.
+	let traits = match ours.item {
+		Item::Record(i) => base.api.records[i].traits,
+		Item::Enum(i) => base.api.enums[i].traits,
+		Item::Object(i) => base.api.objects[i].traits,
+		_ => Traits::default(),
+	};
+	let checked = |ty: &Type| matches!(ty, Type::Path | Type::PathBuf | Type::List(Collection::Array(_), _));
+	let mut cpp = traits.display || traits.debug;
+	let mut go = lowered
+		.iter()
+		.any(|ty| holds(base.api, ty, &checked, &mut BTreeSet::new()));
+	for ty in named {
+		crate::ir::each(ty, &mut |ty| {
+			go |= checked(ty);
+			cpp |= matches!(
+				ty,
+				Type::Str
+					| Type::String
+					| Type::Path
+					| Type::PathBuf
+					| Type::Char
+					| Type::Duration
+					| Type::NonZero(_)
+					| Type::NonZeroU128
+					| Type::NonZeroI128
+					// Whose errors are text.
+					| Type::Reader
+			);
+		});
+	}
+	let mut changes = Vec::new();
+	if cpp {
+		changes.push(
+			"the baseline predates C++'s checked `str`, `path`, `scalar`, `non_zero`, and `duration`, which it names"
+				.to_string(),
+		);
+	}
+	if go {
+		changes.push(
+			"the baseline predates Go's `std.Path` and `[N]T` arrays, which it names or holds, so a call taking it may no longer return an error"
+				.to_string(),
+		);
+	}
+	changes
+}
+
+/// Whether a value of `ty` holds a type `is` accepts, its records' and enums' fields included.
+/// `seen` holds those already walked, as `(is_enum, index)`.
+fn holds(api: &Api, ty: &Type, is: &dyn Fn(&Type) -> bool, seen: &mut BTreeSet<(bool, usize)>) -> bool {
+	let mut found = false;
+	crate::ir::each(ty, &mut |ty| {
+		found |= is(ty)
+			|| match ty {
+				Type::Record(i) if seen.insert((false, *i)) => {
+					(api.records[*i].fields.iter()).any(|f| holds(api, &f.ty, is, seen))
+				}
+				Type::Enum(i) if seen.insert((true, *i)) => (api.enums[*i].variants.iter())
+					.flat_map(|v| &v.fields)
+					.any(|f| holds(api, &f.ty, is, seen)),
+				_ => false,
+			};
+	});
+	found
 }
 
 /// Whether a Swift member of `ours`, which threw on a failed check before rules 1 as it
@@ -1488,6 +1591,67 @@ mod tests {
 		now.functions[0].err = Some(Type::Object(0));
 		assert!(trap(breaks(&base, 0, &now, "lock")));
 		assert!(!trap(breaks(&base, rust2_c::abi::RULES, &now, "lock")));
+	}
+
+	/// Against a baseline from before rules 7, whatever names a type C++ now checks once
+	/// breaks, and in Go, whatever names or takes a path or an array, however deep.
+	#[test]
+	fn legacy_unchecked_types_break() {
+		let array = |inner| Type::List(Collection::Array(2), Box::new(inner));
+		let field = |ty: Type| crate::ir::Field {
+			name: "held".into(),
+			docs: String::new(),
+			deprecated: None,
+			ty,
+		};
+		let param = |ty: Type| crate::ir::Param {
+			name: "v".into(),
+			ty,
+			interned: false,
+		};
+		let found = |api: &Api, rules: u32| {
+			let found: Vec<String> = breaks(api, rules, api, "lock").into_iter().map(|b| b.what).collect();
+			let names = |what: &str, language: &str| {
+				(found.iter()).any(|b| b.starts_with(what) && b.contains(&format!("predates {language}'s")))
+			};
+			let of = |what: &str| (names(what, "C++"), names(what, "Go"));
+			let function = format!("fn `{}`", api.functions[0].shown.join("::"));
+			(of(&function), of("struct `lock::Held`"))
+		};
+		for (ty, cpp, go) in [
+			(Type::String, true, false),
+			(Type::Char, true, false),
+			(Type::Duration, true, false),
+			(Type::NonZero(Int::U8), true, false),
+			(Type::NonZeroU128, true, false),
+			(Type::Reader, true, false),
+			(Type::Option(Box::new(Type::PathBuf)), true, true),
+			(array(Type::Int(Int::U16)), false, true),
+			(array(Type::String), true, true),
+			(Type::Array(2), false, false),
+			(Type::Vec, false, false),
+			(Type::Int(Int::U8), false, false),
+		] {
+			let mut base = api();
+			base.functions[0].ok = ty.clone();
+			assert_eq!(found(&base, 6).0, (cpp, go), "a return of {ty:?}");
+			assert_eq!(
+				found(&base, rust2_c::abi::RULES).0,
+				(false, false),
+				"a current baseline's {ty:?}"
+			);
+			// Taken in a record, whose own field names it, and which only Go's call checked.
+			let mut base = api();
+			base.records = vec![record("Held", "lock_a")];
+			base.records[0].fields = vec![field(ty.clone())];
+			base.functions[0].params = vec![param(Type::Record(0))];
+			base.functions[0].ok = Type::Unit;
+			assert_eq!(found(&base, 6), ((false, go), (cpp, go)), "a record of {ty:?}");
+			// Returned in one, which its call never checked.
+			base.functions[0].params.clear();
+			base.functions[0].ok = Type::Record(0);
+			assert_eq!(found(&base, 6).0, (false, false), "a returned record of {ty:?}");
+		}
 	}
 
 	/// A `_ref` twin and `<T>_as_ref` depend on facts of the object and the lenders, so an

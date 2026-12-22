@@ -2193,7 +2193,7 @@ const (
 	DemuxDiscardUnclaimed DemuxDiscard = 2
 	DemuxDiscardOverflow  DemuxDiscard = 3
 )
-func DemuxDiscardALL() []DemuxDiscard
+func DemuxDiscardALL() [4]DemuxDiscard
 func (self DemuxDiscard) AsStr() (p_rt.Ref[p_std.Str], error)
 func (self DemuxDiscard) Equal(other DemuxDiscard) bool
 func (self DemuxDiscard) GoString() string
@@ -13702,9 +13702,9 @@ func ListenConfigVersionsRef(self p_rt.Ref[ListenConfig]) (*p_net.Versions, erro
 func ListenForwardBindGetRef(self p_rt.Ref[ListenForward]) (*p_std.SocketAddr, error)
 func ListenForwardBindSetRef(self p_rt.RefMut[ListenForward], value *p_std.SocketAddr) error
 func ListenForwardKeyGetRef(self p_rt.Ref[ListenForward]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func ListenForwardKeySetRef(self p_rt.RefMut[ListenForward], value *string) error
+func ListenForwardKeySetRef(self p_rt.RefMut[ListenForward], value *p_std.Path) error
 func ListenForwardPeersGetRef(self p_rt.Ref[ListenForward]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func ListenForwardPeersSetRef(self p_rt.RefMut[ListenForward], value *string) error
+func ListenForwardPeersSetRef(self p_rt.RefMut[ListenForward], value *p_std.Path) error
 func ListenLoadBalancerForwardGetRef(self p_rt.Ref[ListenLoadBalancer]) (p_rt.Ref[ListenForward], error)
 func ListenLoadBalancerForwardSetRef(self p_rt.RefMut[ListenLoadBalancer], value *ListenForward) error
 func ListenLoadBalancerIdGetRef(self p_rt.Ref[ListenLoadBalancer]) (p_rt.Ref[p_rt.Target_moq_option_moq_tokio_quic_ServerId], error)
@@ -13712,7 +13712,7 @@ func ListenLoadBalancerIdSetRef(self p_rt.RefMut[ListenLoadBalancer], value *Qui
 func ListenLoadBalancerNonceGetRef(self p_rt.Ref[ListenLoadBalancer]) (*uint, error)
 func ListenLoadBalancerNonceSetRef(self p_rt.RefMut[ListenLoadBalancer], value *uint) error
 func ListenResetSecretGetRef(self p_rt.Ref[ListenReset]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func ListenResetSecretSetRef(self p_rt.RefMut[ListenReset], value *string) error
+func ListenResetSecretSetRef(self p_rt.RefMut[ListenReset], value *p_std.Path) error
 func ListenResolvedBindGetRef(self p_rt.Ref[ListenResolved]) (p_rt.Ref[p_rt.Target_moq_option_tokio_listen_Bind], error)
 func ListenResolvedBindSetRef(self p_rt.RefMut[ListenResolved], value *Bind) error
 func ListenResolvedImplementationGetRef(self p_rt.Ref[ListenResolved]) (p_rt.Ref[p_rt.Target_moq_option_string], error)
@@ -13724,7 +13724,7 @@ func ListenResolvedPreferredV4SetRef(self p_rt.RefMut[ListenResolved], value *p_
 func ListenResolvedPreferredV6GetRef(self p_rt.Ref[ListenResolved]) (*p_std.SocketAddrV6, error)
 func ListenResolvedPreferredV6SetRef(self p_rt.RefMut[ListenResolved], value *p_std.SocketAddrV6) error
 func ListenResolvedResetSecretGetRef(self p_rt.Ref[ListenResolved]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func ListenResolvedResetSecretSetRef(self p_rt.RefMut[ListenResolved], value *string) error
+func ListenResolvedResetSecretSetRef(self p_rt.RefMut[ListenResolved], value *p_std.Path) error
 func ListenResolvedTimeoutGetRef(self p_rt.Ref[ListenResolved]) (*p_std.Duration, error)
 func ListenResolvedTimeoutSetRef(self p_rt.RefMut[ListenResolved], value *p_std.Duration) error
 func ListenResolvedTlsGetRef(self p_rt.Ref[ListenResolved]) (p_rt.Ref[TlsListen], error)
@@ -13751,9 +13751,9 @@ func OptionOriginConsumerIntoRef(v *p_net.OriginConsumer) (p_rt.Ref[p_rt.Target_
 func OptionOriginProducerCloneRef(r p_rt.Ref[p_rt.Target_moq_option_origin_Producer]) (*p_net.OriginProducer, error)
 func OptionOriginProducerIntoMut(v *p_net.OriginProducer) (p_rt.RefMut[p_rt.Target_moq_option_origin_Producer], error)
 func OptionOriginProducerIntoRef(v *p_net.OriginProducer) (p_rt.Ref[p_rt.Target_moq_option_origin_Producer], error)
-func OptionPathAsMut(v *string) (p_rt.RefMut[p_rt.Target_moq_option_path], error)
-func OptionPathAsRef(v *string) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func OptionPathCloneRef(r p_rt.Ref[p_rt.Target_moq_option_path]) (*string, error)
+func OptionPathAsMut(v *p_std.Path) p_rt.RefMut[p_rt.Target_moq_option_path]
+func OptionPathAsRef(v *p_std.Path) p_rt.Ref[p_rt.Target_moq_option_path]
+func OptionPathCloneRef(r p_rt.Ref[p_rt.Target_moq_option_path]) (*p_std.Path, error)
 func OptionStringAsMut(v *p_std.Str) p_rt.RefMut[p_rt.Target_moq_option_string]
 func OptionStringAsRef(v *p_std.Str) p_rt.Ref[p_rt.Target_moq_option_string]
 func OptionStringCloneRef(r p_rt.Ref[p_rt.Target_moq_option_string]) (*p_std.Str, error)
@@ -13773,14 +13773,14 @@ func QuicConfigGsoGetRef(self p_rt.Ref[QuicConfig]) (*bool, error)
 func QuicConfigGsoSetRef(self p_rt.RefMut[QuicConfig], value *bool) error
 func QuicConfigIdleTimeoutSetRef(self p_rt.RefMut[QuicConfig], value *CliBound) error
 func QuicConfigKeylogGetRef(self p_rt.Ref[QuicConfig]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func QuicConfigKeylogSetRef(self p_rt.RefMut[QuicConfig], value *string) error
+func QuicConfigKeylogSetRef(self p_rt.RefMut[QuicConfig], value *p_std.Path) error
 func QuicConfigMaxStreamsGetRef(self p_rt.Ref[QuicConfig]) (*uint64, error)
 func QuicConfigMaxStreamsSetRef(self p_rt.RefMut[QuicConfig], value *uint64) error
 func QuicConfigMtuDiscoveryGetRef(self p_rt.Ref[QuicConfig]) (*bool, error)
 func QuicConfigMtuDiscoverySetRef(self p_rt.RefMut[QuicConfig], value *bool) error
 func QuicConfigPingIntervalSetRef(self p_rt.RefMut[QuicConfig], value *Duration) error
 func QuicConfigQlogGetRef(self p_rt.Ref[QuicConfig]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func QuicConfigQlogSetRef(self p_rt.RefMut[QuicConfig], value *string) error
+func QuicConfigQlogSetRef(self p_rt.RefMut[QuicConfig], value *p_std.Path) error
 func QuicConfigReceiveWindowGetRef(self p_rt.Ref[QuicConfig]) (*uint64, error)
 func QuicConfigReceiveWindowSetRef(self p_rt.RefMut[QuicConfig], value *uint64) error
 func QuicConfigSendWindowGetRef(self p_rt.Ref[QuicConfig]) (*uint64, error)
@@ -13802,7 +13802,7 @@ func QuicResolvedGsoSetRef(self p_rt.RefMut[QuicResolved], value *bool) error
 func QuicResolvedIdleTimeoutGetRef(self p_rt.Ref[QuicResolved]) (*p_std.Duration, error)
 func QuicResolvedIdleTimeoutSetRef(self p_rt.RefMut[QuicResolved], value *p_std.Duration) error
 func QuicResolvedKeylogGetRef(self p_rt.Ref[QuicResolved]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func QuicResolvedKeylogSetRef(self p_rt.RefMut[QuicResolved], value *string) error
+func QuicResolvedKeylogSetRef(self p_rt.RefMut[QuicResolved], value *p_std.Path) error
 func QuicResolvedLimitsRef(self p_rt.Ref[QuicResolved]) (*p_kuic.Limits, error)
 func QuicResolvedMaxStreamsGetRef(self p_rt.Ref[QuicResolved]) (uint64, error)
 func QuicResolvedMaxStreamsSetRef(self p_rt.RefMut[QuicResolved], value uint64) error
@@ -13811,7 +13811,7 @@ func QuicResolvedMtuDiscoverySetRef(self p_rt.RefMut[QuicResolved], value bool) 
 func QuicResolvedPingIntervalGetRef(self p_rt.Ref[QuicResolved]) (*p_std.Duration, error)
 func QuicResolvedPingIntervalSetRef(self p_rt.RefMut[QuicResolved], value *p_std.Duration) error
 func QuicResolvedQlogGetRef(self p_rt.Ref[QuicResolved]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func QuicResolvedQlogSetRef(self p_rt.RefMut[QuicResolved], value *string) error
+func QuicResolvedQlogSetRef(self p_rt.RefMut[QuicResolved], value *p_std.Path) error
 func QuicResolvedReceiveWindowGetRef(self p_rt.Ref[QuicResolved]) (uint64, error)
 func QuicResolvedReceiveWindowSetRef(self p_rt.RefMut[QuicResolved], value uint64) error
 func QuicResolvedSendWindowGetRef(self p_rt.Ref[QuicResolved]) (uint64, error)
@@ -13881,7 +13881,7 @@ func TcpTlsAcceptorOfferedRef(self p_rt.Ref[TcpTlsAcceptor], alpns []p_std.Bytes
 func TlsCertificatesFingerprintsRef(self p_rt.Ref[TlsCertificates]) ([]p_std.Str, error)
 func TlsConnectBuildRef(self p_rt.Ref[TlsConnect]) (*p_rustls.ClientConfig, error)
 func TlsConnectCertGetRef(self p_rt.Ref[TlsConnect]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func TlsConnectCertSetRef(self p_rt.RefMut[TlsConnect], value *string) error
+func TlsConnectCertSetRef(self p_rt.RefMut[TlsConnect], value *p_std.Path) error
 func TlsConnectFingerprintGetRef(self p_rt.Ref[TlsConnect]) (p_rt.Ref[p_rt.Target_moq_vec_string], error)
 func TlsConnectFingerprintSetRef(self p_rt.RefMut[TlsConnect], value []p_std.Str) error
 func TlsConnectHostNameGetRef(self p_rt.Ref[TlsConnect]) (p_rt.Ref[p_rt.Target_moq_option_string], error)
@@ -13891,25 +13891,25 @@ func TlsConnectIdentitySetRef(self p_rt.RefMut[TlsConnect], value *TlsIdentity) 
 func TlsConnectInsecureGetRef(self p_rt.Ref[TlsConnect]) (*bool, error)
 func TlsConnectInsecureSetRef(self p_rt.RefMut[TlsConnect], value *bool) error
 func TlsConnectKeyGetRef(self p_rt.Ref[TlsConnect]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func TlsConnectKeySetRef(self p_rt.RefMut[TlsConnect], value *string) error
+func TlsConnectKeySetRef(self p_rt.RefMut[TlsConnect], value *p_std.Path) error
 func TlsConnectRootGetRef(self p_rt.Ref[TlsConnect]) (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func TlsConnectRootSetRef(self p_rt.RefMut[TlsConnect], value []string) error
+func TlsConnectRootSetRef(self p_rt.RefMut[TlsConnect], value []p_std.Path) error
 func TlsConnectSystemRootsGetRef(self p_rt.Ref[TlsConnect]) (*bool, error)
 func TlsConnectSystemRootsSetRef(self p_rt.RefMut[TlsConnect], value *bool) error
 func TlsIdentityFingerprintRef(self p_rt.Ref[TlsIdentity]) (p_rt.Ref[p_std.Str], error)
 func TlsListenCertGetRef(self p_rt.Ref[TlsListen]) (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func TlsListenCertSetRef(self p_rt.RefMut[TlsListen], value []string) error
+func TlsListenCertSetRef(self p_rt.RefMut[TlsListen], value []p_std.Path) error
 func TlsListenGenerateGetRef(self p_rt.Ref[TlsListen]) (p_rt.Ref[p_rt.Target_moq_vec_string], error)
 func TlsListenGenerateSetRef(self p_rt.RefMut[TlsListen], value []p_std.Str) error
 func TlsListenIdentityGetRef(self p_rt.Ref[TlsListen]) (p_rt.Ref[p_rt.Target_moq_option_tokio_tls_Identity], error)
 func TlsListenIdentitySetRef(self p_rt.RefMut[TlsListen], value *TlsIdentity) error
 func TlsListenKeyGetRef(self p_rt.Ref[TlsListen]) (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func TlsListenKeySetRef(self p_rt.RefMut[TlsListen], value []string) error
+func TlsListenKeySetRef(self p_rt.RefMut[TlsListen], value []p_std.Path) error
 func TlsListenLoadRootsRef(self p_rt.Ref[TlsListen]) (*p_rustls.RootCertStore, error)
 func TlsListenRequireGetRef(self p_rt.Ref[TlsListen]) (bool, error)
 func TlsListenRequireSetRef(self p_rt.RefMut[TlsListen], value bool) error
 func TlsListenRootGetRef(self p_rt.Ref[TlsListen]) (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func TlsListenRootSetRef(self p_rt.RefMut[TlsListen], value []string) error
+func TlsListenRootSetRef(self p_rt.RefMut[TlsListen], value []p_std.Path) error
 func TlsListenServerConfigRef(self p_rt.Ref[TlsListen], alpn []p_std.Bytes) (*p_rustls.ServerConfig, error)
 func TlsParseFingerprint(value p_rt.Arg[p_std.Str]) ([32]byte, error)
 func TlsPeerIdentityChainRef(self p_rt.Ref[TlsPeerIdentity]) (p_rt.Ref[[]*p_rustlspkitypes.CertificateDer], error)
@@ -13930,14 +13930,14 @@ func UnixAllowUidSetRef(self p_rt.RefMut[UnixAllow], value []uint32) error
 func UnixConfigAllowGetRef(self p_rt.Ref[UnixConfig]) (p_rt.Ref[UnixAllow], error)
 func UnixConfigAllowSetRef(self p_rt.RefMut[UnixConfig], value *UnixAllow) error
 func UnixConfigBindGetRef(self p_rt.Ref[UnixConfig]) (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func UnixConfigBindSetRef(self p_rt.RefMut[UnixConfig], value *string) error
+func UnixConfigBindSetRef(self p_rt.RefMut[UnixConfig], value *p_std.Path) error
 func UrlCloneRef(r p_rt.Ref[p_url.Url]) (*p_url.Url, error)
 func VecAuthTokenCloneRef(r p_rt.Ref[p_rt.Target_moq_vec_auth_Token]) ([]*p_net.AuthToken, error)
 func VecAuthTokenIntoRef(v []*p_net.AuthToken) (p_rt.Ref[p_rt.Target_moq_vec_auth_Token], error)
 func VecI32AsRef(v []int32) p_rt.Ref[p_rt.Target_moq_vec_i32]
 func VecI32CloneRef(r p_rt.Ref[p_rt.Target_moq_vec_i32]) ([]int32, error)
-func VecPathAsRef(v []string) (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func VecPathCloneRef(r p_rt.Ref[p_rt.Target_moq_vec_path]) ([]string, error)
+func VecPathAsRef(v []p_std.Path) p_rt.Ref[p_rt.Target_moq_vec_path]
+func VecPathCloneRef(r p_rt.Ref[p_rt.Target_moq_vec_path]) ([]p_std.Path, error)
 func VecStringAsRef(v []p_std.Str) p_rt.Ref[p_rt.Target_moq_vec_string]
 func VecStringCloneRef(r p_rt.Ref[p_rt.Target_moq_vec_string]) ([]p_std.Str, error)
 func VecU32AsRef(v []uint32) p_rt.Ref[p_rt.Target_moq_vec_u32]
@@ -14420,9 +14420,9 @@ func (self *ListenForward) Clone() (*ListenForward, error)
 func (self *ListenForward) Close() error
 func (self *ListenForward) GoString() string
 func (self *ListenForward) KeyGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *ListenForward) KeySet(value *string) error
+func (self *ListenForward) KeySet(value *p_std.Path) error
 func (self *ListenForward) PeersGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *ListenForward) PeersSet(value *string) error
+func (self *ListenForward) PeersSet(value *p_std.Path) error
 type ListenLoadBalancer struct {
 	Handle_ *p_rt.Handle_
 }
@@ -14450,7 +14450,7 @@ func (self *ListenReset) Clone() (*ListenReset, error)
 func (self *ListenReset) Close() error
 func (self *ListenReset) GoString() string
 func (self *ListenReset) SecretGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *ListenReset) SecretSet(value *string) error
+func (self *ListenReset) SecretSet(value *p_std.Path) error
 type ListenResolved struct {
 	Handle_ *p_rt.Handle_
 }
@@ -14472,7 +14472,7 @@ func (self *ListenResolved) PreferredV4Set(value *p_std.SocketAddrV4) error
 func (self *ListenResolved) PreferredV6Get() (*p_std.SocketAddrV6, error)
 func (self *ListenResolved) PreferredV6Set(value *p_std.SocketAddrV6) error
 func (self *ListenResolved) ResetSecretGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *ListenResolved) ResetSecretSet(value *string) error
+func (self *ListenResolved) ResetSecretSet(value *p_std.Path) error
 func (self *ListenResolved) TimeoutGet() (*p_std.Duration, error)
 func (self *ListenResolved) TimeoutSet(value *p_std.Duration) error
 func (self *ListenResolved) TlsGet() (p_rt.Ref[TlsListen], error)
@@ -14544,7 +14544,7 @@ func (self *QuicConfig) GsoSet(value *bool) error
 func (self *QuicConfig) IdleTimeoutGet() (*CliBound, error)
 func (self *QuicConfig) IdleTimeoutSet(value *CliBound) error
 func (self *QuicConfig) KeylogGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *QuicConfig) KeylogSet(value *string) error
+func (self *QuicConfig) KeylogSet(value *p_std.Path) error
 func (self *QuicConfig) MaxStreamsGet() (*uint64, error)
 func (self *QuicConfig) MaxStreamsSet(value *uint64) error
 func (self *QuicConfig) MtuDiscoveryGet() (*bool, error)
@@ -14552,7 +14552,7 @@ func (self *QuicConfig) MtuDiscoverySet(value *bool) error
 func (self *QuicConfig) PingIntervalGet() (*Duration, error)
 func (self *QuicConfig) PingIntervalSet(value *Duration) error
 func (self *QuicConfig) QlogGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *QuicConfig) QlogSet(value *string) error
+func (self *QuicConfig) QlogSet(value *p_std.Path) error
 func (self *QuicConfig) ReceiveWindowGet() (*uint64, error)
 func (self *QuicConfig) ReceiveWindowSet(value *uint64) error
 func (self *QuicConfig) Resolve() (*QuicResolved, error)
@@ -14628,7 +14628,7 @@ func (self *QuicResolved) GsoSet(value *bool) error
 func (self *QuicResolved) IdleTimeoutGet() (*p_std.Duration, error)
 func (self *QuicResolved) IdleTimeoutSet(value *p_std.Duration) error
 func (self *QuicResolved) KeylogGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *QuicResolved) KeylogSet(value *string) error
+func (self *QuicResolved) KeylogSet(value *p_std.Path) error
 func (self *QuicResolved) Limits() (*p_kuic.Limits, error)
 func (self *QuicResolved) MaxStreamsGet() (uint64, error)
 func (self *QuicResolved) MaxStreamsSet(value uint64) error
@@ -14637,7 +14637,7 @@ func (self *QuicResolved) MtuDiscoverySet(value bool) error
 func (self *QuicResolved) PingIntervalGet() (*p_std.Duration, error)
 func (self *QuicResolved) PingIntervalSet(value *p_std.Duration) error
 func (self *QuicResolved) QlogGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *QuicResolved) QlogSet(value *string) error
+func (self *QuicResolved) QlogSet(value *p_std.Path) error
 func (self *QuicResolved) ReceiveWindowGet() (uint64, error)
 func (self *QuicResolved) ReceiveWindowSet(value uint64) error
 func (self *QuicResolved) SendWindowGet() (uint64, error)
@@ -14833,7 +14833,7 @@ func (self *TlsConnect) AsMut() p_rt.RefMut[TlsConnect]
 func (self *TlsConnect) AsRef() p_rt.Ref[TlsConnect]
 func (self *TlsConnect) Build() (*p_rustls.ClientConfig, error)
 func (self *TlsConnect) CertGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *TlsConnect) CertSet(value *string) error
+func (self *TlsConnect) CertSet(value *p_std.Path) error
 func (self *TlsConnect) Clone() (*TlsConnect, error)
 func (self *TlsConnect) Close() error
 func (self *TlsConnect) Deprecated() (*CliDeprecated, error)
@@ -14847,9 +14847,9 @@ func (self *TlsConnect) IdentitySet(value *TlsIdentity) error
 func (self *TlsConnect) InsecureGet() (*bool, error)
 func (self *TlsConnect) InsecureSet(value *bool) error
 func (self *TlsConnect) KeyGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *TlsConnect) KeySet(value *string) error
+func (self *TlsConnect) KeySet(value *p_std.Path) error
 func (self *TlsConnect) RootGet() (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func (self *TlsConnect) RootSet(value []string) error
+func (self *TlsConnect) RootSet(value []p_std.Path) error
 func (self *TlsConnect) SystemRootsGet() (*bool, error)
 func (self *TlsConnect) SystemRootsSet(value *bool) error
 type TlsError struct {
@@ -14876,7 +14876,7 @@ func (self *TlsIdentity) GoString() string
 type TlsKeyLog struct {
 	Handle_ *p_rt.Handle_
 }
-func TlsKeyLogOpen(path string) (*TlsKeyLog, error)
+func TlsKeyLogOpen(path p_std.Path) (*TlsKeyLog, error)
 func (self *TlsKeyLog) AsMut() p_rt.RefMut[TlsKeyLog]
 func (self *TlsKeyLog) AsRef() p_rt.Ref[TlsKeyLog]
 func (self *TlsKeyLog) Close() error
@@ -14889,7 +14889,7 @@ func TokioTlsListenCloneRef(r p_rt.Ref[TlsListen]) (*TlsListen, error)
 func (self *TlsListen) AsMut() p_rt.RefMut[TlsListen]
 func (self *TlsListen) AsRef() p_rt.Ref[TlsListen]
 func (self *TlsListen) CertGet() (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func (self *TlsListen) CertSet(value []string) error
+func (self *TlsListen) CertSet(value []p_std.Path) error
 func (self *TlsListen) Clone() (*TlsListen, error)
 func (self *TlsListen) Close() error
 func (self *TlsListen) Deprecated() (*CliDeprecated, error)
@@ -14899,13 +14899,13 @@ func (self *TlsListen) GoString() string
 func (self *TlsListen) IdentityGet() (p_rt.Ref[p_rt.Target_moq_option_tokio_tls_Identity], error)
 func (self *TlsListen) IdentitySet(value *TlsIdentity) error
 func (self *TlsListen) KeyGet() (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func (self *TlsListen) KeySet(value []string) error
+func (self *TlsListen) KeySet(value []p_std.Path) error
 func (self *TlsListen) Load() (*TlsServe, error)
 func (self *TlsListen) LoadRoots() (*p_rustls.RootCertStore, error)
 func (self *TlsListen) RequireGet() (bool, error)
 func (self *TlsListen) RequireSet(value bool) error
 func (self *TlsListen) RootGet() (p_rt.Ref[p_rt.Target_moq_vec_path], error)
-func (self *TlsListen) RootSet(value []string) error
+func (self *TlsListen) RootSet(value []p_std.Path) error
 func (self *TlsListen) ServerConfig(alpn []p_std.Bytes) (*p_rustls.ServerConfig, error)
 type TlsPeerIdentity struct {
 	Handle_ *p_rt.Handle_
@@ -14979,7 +14979,7 @@ func (self *UnixConfig) AllowSet(value *UnixAllow) error
 func (self *UnixConfig) AsMut() p_rt.RefMut[UnixConfig]
 func (self *UnixConfig) AsRef() p_rt.Ref[UnixConfig]
 func (self *UnixConfig) BindGet() (p_rt.Ref[p_rt.Target_moq_option_path], error)
-func (self *UnixConfig) BindSet(value *string) error
+func (self *UnixConfig) BindSet(value *p_std.Path) error
 func (self *UnixConfig) Clone() (*UnixConfig, error)
 func (self *UnixConfig) Close() error
 func (self *UnixConfig) GoString() string
@@ -15154,6 +15154,11 @@ func None[T any]() Option[T]
 func Some[T any](v T) Option[T]
 func (o Option[T]) Get() (T, bool)
 func (o Option[T]) IsSome() bool
+type Path struct {
+}
+func PathOf(s string) (Path, error)
+func Path_(s string) Path
+func (p Path) String() string
 type Result[T, E any] struct {
 }
 func Err[T, E any](e E) Result[T, E]

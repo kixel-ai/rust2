@@ -20,6 +20,7 @@ import (
 	"math/big"
 	"net/netip"
 	"os"
+	"reflect"
 	"runtime"
 	"runtime/pprof"
 	"slices"
@@ -110,8 +111,8 @@ func hex(bytes any) string {
 }
 
 // pathHex is a path's bytes in hex.
-func pathHex(path string) string {
-	return fmt.Sprintf("%x", path)
+func pathHex(path std.Path) string {
+	return fmt.Sprintf("%x", path.String())
 }
 
 // seconds is a duration as its seconds and nine digits of nanoseconds.
@@ -138,11 +139,11 @@ func reversed(list []*tls.Codec) []*tls.Codec {
 
 // unspelled is a path no Rust string spells: on Unix, bytes that are not UTF-8; on Windows, a
 // lone surrogate, as WTF-8.
-func unspelled() string {
+func unspelled() std.Path {
 	if runtime.GOOS == "windows" {
-		return "\xed\xa0\x80"
+		return must(std.PathOf("\xed\xa0\x80"))
 	}
-	return "\xff"
+	return must(std.PathOf("\xff"))
 }
 
 // socketHex is a socket address of any family as its IP's octets in hex, its port, and,
@@ -181,9 +182,9 @@ func ipHex(ip any) string {
 }
 
 // escaped is a path's bytes as Rust's escape_ascii prints them.
-func escaped(path string) string {
+func escaped(path std.Path) string {
 	var out strings.Builder
-	for _, b := range []byte(path) {
+	for _, b := range []byte(path.String()) {
 		switch {
 		case b == '\t':
 			out.WriteString(`\t`)
@@ -1538,7 +1539,7 @@ func invalid(err error, what string) {
 }
 
 // checked checks that each conversion to the runtime's types fails on a value Go's type holds
-// and Rust's does not, as a path passed to a call fails it on Windows, and that each
+// and Rust's does not, and that each
 // conversion to or from the runtime's types fails on a value the other has no room for: each
 // with an error matching std.ErrInvalid, never a panic.
 func checked() {
@@ -1548,10 +1549,26 @@ func checked() {
 	}
 	check(api.SameString(str("é")).String() == "é" && api.SameString(str("")) == std.Str{}, "UTF-8 text crosses whole")
 	check(api.Longest([]std.Str{str("a"), str("bc")}) == 2, "a list's text crosses")
-	check(must(api.SamePath(unspelled())) == unspelled(), "a path is any bytes on Unix, and any WTF-8 on Windows")
-	if runtime.GOOS == "windows" {
-		_, err := api.SamePath("\xff")
-		invalid(err, "a path that is not WTF-8 fails the call on Windows")
+	check(api.SamePath(unspelled()) == unspelled(), "a path is any bytes on Unix, and any WTF-8 on Windows")
+	check(api.SamePath(std.Path{}) == must(std.PathOf("")), "the zero Path is empty")
+	// WTF-8 holds a surrogate alone, never a lead then its trail, a surrogate cut short, or
+	// any other byte no UTF-8 holds.
+	for _, path := range []string{"é", "\xed\xa0\x80", "\xed\xb0\x80\xed\xa0\x80", "\xed\xa0\x80a\xed\xb0\x80"} {
+		check(api.SamePath(must(std.PathOf(path))).String() == path, fmt.Sprintf("the WTF-8 path %q crosses whole", path))
+	}
+	for _, path := range []string{"\xff", "\xed\xa0", "\xed\xa0\xff", "\xed\xa0\x80\xed\xb0\x80"} {
+		if runtime.GOOS == "windows" {
+			invalid(second(std.PathOf(path)), fmt.Sprintf("%q is no Path on Windows", path))
+		} else {
+			check(api.SamePath(must(std.PathOf(path))).String() == path, fmt.Sprintf("the path %q crosses whole on Unix", path))
+		}
+	}
+	// Go converts between structs of like fields, which would check nothing.
+	checked := []reflect.Type{reflect.TypeFor[std.Str](), reflect.TypeFor[std.Path](), reflect.TypeFor[std.StaticStr](), reflect.TypeFor[std.StaticBytes](), reflect.TypeFor[std.Scalar](), reflect.TypeFor[std.NonZero[int32]]()}
+	for _, from := range checked {
+		for _, to := range checked {
+			check(from == to || !from.ConvertibleTo(to), fmt.Sprintf("Go converts no %s to a %s", from, to))
+		}
 	}
 	// A rune that is a surrogate, past Unicode, or negative is no Scalar.
 	for _, r := range []rune{0xd800, 0xdfff, unicode.MaxRune + 1, -1} {
@@ -1607,14 +1624,10 @@ func checked() {
 	check(std.NonZeroI128{}.Get() == std.I128{Lo: 1}, "the zero NonZeroI128 is one")
 	check(must(std.NonZeroI128Of(std.I128{Hi: -1, Lo: math.MaxUint64})).Get() == std.I128{Hi: -1, Lo: math.MaxUint64}, "a NonZeroI128 of -1 holds it")
 	check(must(std.NonZeroU128Of(std.U128{Hi: 1})).Get() == std.U128{Hi: 1}, "a NonZeroU128 borrows across its halves")
-	// An array's slice of another length fails the call.
-	invalid(second(api.SumThree([]uint16{1, 2})), "a slice shorter than its array fails the call")
-	invalid(second(api.SumThree([]uint16{1, 2, 3, 4})), "a slice longer than its array fails the call")
-	// Lists of arrays of two counts, whose C lists are alike, each check their own count.
-	check(must(api.SumPairs([][]uint32{{1, 2}, {3, 4}})) == 10, "a list of pairs crosses")
-	check(must(api.SumTriples([][]uint32{{1, 2, 3}, {4, 5, 6}})) == 21, "a list of triples crosses")
-	invalid(second(api.SumPairs([][]uint32{{1, 2, 3}})), "a triple for a pair fails the call")
-	invalid(second(api.SumTriples([][]uint32{{1, 2}})), "a pair for a triple fails the call")
+	// An array is Go's, of its count, so no call taking one fails.
+	check(api.SumThree([3]uint16{1, 2, 3}) == 6, "an array crosses")
+	check(api.SumPairs([][2]uint32{{1, 2}, {3, 4}}) == 10, "a list of pairs crosses")
+	check(api.SumTriples([][3]uint32{{1, 2, 3}, {4, 5, 6}}) == 21, "a list of triples crosses")
 	// A HashMap of String keys is Go's own map, both ways.
 	counts := must(api.WordCounts(rt.View(str("a b a"))))
 	check(maps.Equal(counts, map[std.Str]uint32{str("a"): 2, str("b"): 1}), "a HashMap returns as a map")
@@ -1868,7 +1881,7 @@ func outputs() {
 	packet := func(seq uint32) api.Packet { return api.Packet{Seq: seq, Payload: std.NewBytes([]byte("ab"))} }
 	fmt.Printf("packet %d\n", api.CallPacket(func() api.Packet { return packet(1) }))
 	some := api.CallBatch(func(seq uint32) (*api.PacketBatch, error) {
-		return &api.PacketBatch{Packet: packet(seq), Parts: []std.Str{str("a"), str("bc")}, Tail: []uint16{1, 2, 3}}, nil
+		return &api.PacketBatch{Packet: packet(seq), Parts: []std.Str{str("a"), str("bc")}, Tail: [3]uint16{1, 2, 3}}, nil
 	})
 	none := api.CallBatch(func(uint32) (*api.PacketBatch, error) { return nil, nil })
 	failed := api.CallBatch(func(uint32) (*api.PacketBatch, error) { return nil, fmt.Errorf("oops") })

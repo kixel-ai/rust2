@@ -6,8 +6,8 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE IoError {
 		RUST2_FFI_UNCONSUMED IoError(IoError &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		IoError &operator=(IoError &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::IoErrorKind kind() const;
 		RUST2_FFI_CALLABLE ::std::optional<::std::int32_t> raw_os_error() const;
 	};
@@ -19,8 +19,8 @@ namespace moq {
 		friend bool operator>(const IoErrorKind &a, const IoErrorKind &b);
 		friend bool operator>=(const IoErrorKind &a, const IoErrorKind &b);
 		friend ::std::weak_ordering operator<=>(const IoErrorKind &a, const IoErrorKind &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 	};
 	inline bool operator==(const IoErrorKind &a, const IoErrorKind &b);
 	inline bool operator<(const IoErrorKind &a, const IoErrorKind &b);
@@ -33,8 +33,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::IoError> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		::moq::IoErrorKind kind() const;
 		::std::optional<::std::int32_t> raw_os_error() const;
 	};
@@ -109,7 +109,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_Catalog clone() const;
 		friend bool operator==(const hang_Catalog &a, const hang_Catalog &b);
 		friend bool operator!=(const hang_Catalog &a, const hang_Catalog &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_Catalog default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Video> video_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void video_set(::moq::hang_catalog_Video value);
@@ -128,17 +128,17 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_hang_catalog_Echo> echo_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_Include> include_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Skipped> skipped_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void skipped_set(::moq::hang_catalog_Skipped value);
-		static ::moq::buf DEFAULT_NAME();
+		static ::moq::str DEFAULT_NAME();
 		static ::moq::track_Info default_track_info();
 		static ::moq::track_Subscription default_subscription();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> check_renditions() const;
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
 		static ::moq::result<::moq::hang_Catalog, ::moq::hang_Error> from_slice(::rs::argument<::moq::values::slice_u8, ::rs::view> v);
 		static ::moq::result<::moq::hang_Catalog, ::moq::hang_Error> from_reader(::rs::argument<::moq::values::slice_u8, ::rs::view> reader);
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -148,7 +148,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_Catalog_Extra clone() const;
 		friend bool operator==(const hang_Catalog_Extra &a, const hang_Catalog_Extra &b);
 		friend bool operator!=(const hang_Catalog_Extra &a, const hang_Catalog_Extra &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_Catalog_Extra default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Video> video_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void video_set(::moq::hang_catalog_Video value);
@@ -167,7 +167,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_hang_catalog_Echo> echo_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_Include> include_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Extra> ext_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void ext_set(::moq::hang_catalog_Extra value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Skipped> skipped_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -176,7 +176,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
 		static ::moq::result<::moq::hang_Catalog_Extra, ::moq::hang_Error> from_slice(::rs::argument<::moq::values::slice_u8, ::rs::view> v);
 		static ::moq::result<::moq::hang_Catalog_Extra, ::moq::hang_Error> from_reader(::rs::argument<::moq::values::slice_u8, ::rs::view> reader);
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -185,8 +185,8 @@ namespace moq {
 		hang_Error &operator=(hang_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED hang_Error(const hang_Error &other) = default;
 		hang_Error &operator=(const hang_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE hang_stats_Snapshot {
 		RUST2_FFI_UNCONSUMED hang_stats_Snapshot(hang_stats_Snapshot &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -194,12 +194,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_stats_Snapshot clone() const;
 		friend bool operator==(const hang_stats_Snapshot &a, const hang_stats_Snapshot &b);
 		friend bool operator!=(const hang_stats_Snapshot &a, const hang_stats_Snapshot &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_stats_Snapshot default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_stats_Transport> transport_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_stats_Rendition> renditions_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_stats_Rendition>> value);
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_stats_Rendition>> value);
 	};
 	class RUST2_FFI_CONSUMABLE hang_stats_Snapshot_string {
 		RUST2_FFI_UNCONSUMED hang_stats_Snapshot_string(hang_stats_Snapshot_string &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -207,14 +207,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_stats_Snapshot_string clone() const;
 		friend bool operator==(const hang_stats_Snapshot_string &a, const hang_stats_Snapshot_string &b);
 		friend bool operator!=(const hang_stats_Snapshot_string &a, const hang_stats_Snapshot_string &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_stats_Snapshot_string default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_stats_Transport> transport_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_stats_Rendition> renditions_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_stats_Rendition>> value);
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_stats_Rendition>> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::string> ext_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void ext_set(::moq::input value);
+		RUST2_FFI_CALLABLE void ext_set(::moq::str_input value);
 	};
 	class RUST2_FFI_CONSUMABLE hang_stats_Rendition {
 		RUST2_FFI_UNCONSUMED hang_stats_Rendition(hang_stats_Rendition &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -222,7 +222,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_stats_Rendition clone() const;
 		friend bool operator==(const hang_stats_Rendition &a, const hang_stats_Rendition &b);
 		friend bool operator!=(const hang_stats_Rendition &a, const hang_stats_Rendition &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_stats_Rendition default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t frames_get() const;
 		RUST2_FFI_CALLABLE void frames_set(::std::uint64_t value);
@@ -241,7 +241,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_stats_Transport clone() const;
 		friend bool operator==(const hang_stats_Transport &a, const hang_stats_Transport &b);
 		friend bool operator!=(const hang_stats_Transport &a, const hang_stats_Transport &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_stats_Transport default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> rtt_get() const;
 		RUST2_FFI_CALLABLE void rtt_set(const ::std::optional<::moq::duration> &value);
@@ -264,12 +264,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_echo_Snapshot clone() const;
 		friend bool operator==(const hang_echo_Snapshot &a, const hang_echo_Snapshot &b);
 		friend bool operator!=(const hang_echo_Snapshot &a, const hang_echo_Snapshot &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_echo_Snapshot default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_stats_Transport> transport_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_echo_Rendition> renditions_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_echo_Rendition>> value);
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_echo_Rendition>> value);
 	};
 	class RUST2_FFI_CONSUMABLE hang_echo_Snapshot_string {
 		RUST2_FFI_UNCONSUMED hang_echo_Snapshot_string(hang_echo_Snapshot_string &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -277,14 +277,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_echo_Snapshot_string clone() const;
 		friend bool operator==(const hang_echo_Snapshot_string &a, const hang_echo_Snapshot_string &b);
 		friend bool operator!=(const hang_echo_Snapshot_string &a, const hang_echo_Snapshot_string &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_echo_Snapshot_string default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_stats_Transport> transport_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void transport_set(::moq::hang_stats_Transport value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_echo_Rendition> renditions_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_echo_Rendition>> value);
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_echo_Rendition>> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::string> ext_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void ext_set(::moq::input value);
+		RUST2_FFI_CALLABLE void ext_set(::moq::str_input value);
 	};
 	class RUST2_FFI_CONSUMABLE hang_echo_Rendition {
 		RUST2_FFI_UNCONSUMED hang_echo_Rendition(hang_echo_Rendition &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -292,7 +292,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_echo_Rendition clone() const;
 		friend bool operator==(const hang_echo_Rendition &a, const hang_echo_Rendition &b);
 		friend bool operator!=(const hang_echo_Rendition &a, const hang_echo_Rendition &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_echo_Rendition default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t frames_get() const;
 		RUST2_FFI_CALLABLE void frames_set(::std::uint64_t value);
@@ -319,7 +319,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_echo_Arrival clone() const;
 		friend bool operator==(const hang_echo_Arrival &a, const hang_echo_Arrival &b);
 		friend bool operator!=(const hang_echo_Arrival &a, const hang_echo_Arrival &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::Timestamp timestamp_get() const;
 		RUST2_FFI_CALLABLE void timestamp_set(const ::moq::Timestamp &value);
 		RUST2_FFI_CALLABLE ::moq::clock_Wall wall_get() const;
@@ -332,12 +332,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_Observer clone() const;
 		friend bool operator==(const hang_health_Observer &a, const hang_health_Observer &b);
 		friend bool operator!=(const hang_health_Observer &a, const hang_health_Observer &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> path_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void path_set(::moq::Path value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_Identity> identity_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void identity_set(::std::optional<::moq::Identity> value);
-		static ::moq::hang_health_Observer new_(::moq::Path path, ::std::optional<::moq::Identity> identity);
+		static ::moq::hang_health_Observer new_(::moq::Path path_, ::std::optional<::moq::Identity> identity);
 	};
 	class RUST2_FFI_CONSUMABLE hang_health_Report_echo_Snapshot_string {
 		RUST2_FFI_UNCONSUMED hang_health_Report_echo_Snapshot_string(hang_health_Report_echo_Snapshot_string &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -345,7 +345,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_Report_echo_Snapshot_string clone() const;
 		friend bool operator==(const hang_health_Report_echo_Snapshot_string &a, const hang_health_Report_echo_Snapshot_string &b);
 		friend bool operator!=(const hang_health_Report_echo_Snapshot_string &a, const hang_health_Report_echo_Snapshot_string &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_health_Observer> observer_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void observer_set(::moq::hang_health_Observer value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_echo_Snapshot_string> snapshot_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -358,7 +358,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_Report_stats_Snapshot_string clone() const;
 		friend bool operator==(const hang_health_Report_stats_Snapshot_string &a, const hang_health_Report_stats_Snapshot_string &b);
 		friend bool operator!=(const hang_health_Report_stats_Snapshot_string &a, const hang_health_Report_stats_Snapshot_string &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_health_Observer> observer_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void observer_set(::moq::hang_health_Observer value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_stats_Snapshot_string> snapshot_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -371,7 +371,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_Thresholds clone() const;
 		friend bool operator==(const hang_health_Thresholds &a, const hang_health_Thresholds &b);
 		friend bool operator!=(const hang_health_Thresholds &a, const hang_health_Thresholds &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_health_Thresholds default_();
 		RUST2_FFI_CALLABLE ::moq::duration stale_get() const;
 		RUST2_FFI_CALLABLE void stale_set(::moq::duration value);
@@ -388,7 +388,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_TransportThresholds clone() const;
 		friend bool operator==(const hang_health_TransportThresholds &a, const hang_health_TransportThresholds &b);
 		friend bool operator!=(const hang_health_TransportThresholds &a, const hang_health_TransportThresholds &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_duration rtt_get() const;
 		RUST2_FFI_CALLABLE void rtt_set(const ::moq::hang_health_Limits_duration &value);
 		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 loss_get() const;
@@ -402,7 +402,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_PublisherThresholds clone() const;
 		friend bool operator==(const hang_health_PublisherThresholds &a, const hang_health_PublisherThresholds &b);
 		friend bool operator!=(const hang_health_PublisherThresholds &a, const hang_health_PublisherThresholds &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 skipped_get() const;
 		RUST2_FFI_CALLABLE void skipped_set(const ::moq::hang_health_Limits_f64 &value);
 	};
@@ -412,7 +412,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_ViewerThresholds clone() const;
 		friend bool operator==(const hang_health_ViewerThresholds &a, const hang_health_ViewerThresholds &b);
 		friend bool operator!=(const hang_health_ViewerThresholds &a, const hang_health_ViewerThresholds &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 late_get() const;
 		RUST2_FFI_CALLABLE void late_set(const ::moq::hang_health_Limits_f64 &value);
 		RUST2_FFI_CALLABLE ::moq::hang_health_Limits_f64 errors_get() const;
@@ -426,7 +426,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_Evidence clone() const;
 		friend bool operator==(const hang_health_Evidence &a, const hang_health_Evidence &b);
 		friend bool operator!=(const hang_health_Evidence &a, const hang_health_Evidence &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::hang_health_Input input_get() const;
 		RUST2_FFI_CALLABLE void input_set(::moq::hang_health_Input value);
 		RUST2_FFI_CALLABLE ::std::optional<double> value_get() const;
@@ -440,7 +440,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_Connection clone() const;
 		friend bool operator==(const hang_health_Connection &a, const hang_health_Connection &b);
 		friend bool operator!=(const hang_health_Connection &a, const hang_health_Connection &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_health_Connection default_();
 		RUST2_FFI_CALLABLE ::moq::hang_health_Verdict verdict_get() const;
 		RUST2_FFI_CALLABLE void verdict_set(::moq::hang_health_Verdict value);
@@ -459,7 +459,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_health_Rendition clone() const;
 		friend bool operator==(const hang_health_Rendition &a, const hang_health_Rendition &b);
 		friend bool operator!=(const hang_health_Rendition &a, const hang_health_Rendition &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_health_Rendition default_();
 		RUST2_FFI_CALLABLE ::moq::hang_health_Verdict verdict_get() const;
 		RUST2_FFI_CALLABLE void verdict_set(::moq::hang_health_Verdict value);
@@ -478,14 +478,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Extra clone() const;
 		friend bool operator==(const hang_catalog_Extra &a, const hang_catalog_Extra &b);
 		friend bool operator!=(const hang_catalog_Extra &a, const hang_catalog_Extra &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Extra default_();
-		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::Json>> get(::rs::argument<::moq::values::str, ::rs::view> name) const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::Json>> iter() const;
+		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::Json>> get(::rs::argument<::moq::values::str, ::rs::str_view> name) const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::Json>> iter() const;
 		RUST2_FFI_CALLABLE ::std::size_t len() const;
 		RUST2_FFI_CALLABLE bool is_empty() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> set(::moq::input name, ::moq::Json value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> set(::moq::str_input name, ::moq::Json value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Skipped {
 		RUST2_FFI_UNCONSUMED hang_catalog_Skipped(hang_catalog_Skipped &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -493,20 +493,20 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Skipped clone() const;
 		friend bool operator==(const hang_catalog_Skipped &a, const hang_catalog_Skipped &b);
 		friend bool operator!=(const hang_catalog_Skipped &a, const hang_catalog_Skipped &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Skipped default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_u64> video_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void video_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE void video_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_u64> audio_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void audio_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE void audio_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_u64> text_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void text_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE void text_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_u64> json_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void json_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE void json_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_u64> binary_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void binary_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE void binary_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_u64> include_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void include_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE void include_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
 		RUST2_FFI_CALLABLE bool is_empty() const;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> version() const;
 	};
@@ -523,15 +523,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Audio clone() const;
 		friend bool operator==(const hang_catalog_Audio &a, const hang_catalog_Audio &b);
 		friend bool operator!=(const hang_catalog_Audio &a, const hang_catalog_Audio &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Audio default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_AudioConfig> renditions_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_AudioConfig>> value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_AudioConfig config);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_AudioConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_AudioConfig>> value);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_AudioConfig config);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_AudioConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 		RUST2_FFI_CALLABLE bool is_empty() const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> enabled() const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> ranked() const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_AudioConfig>> enabled() const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_AudioConfig>> ranked() const;
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_AudioConfig {
 		RUST2_FFI_UNCONSUMED hang_catalog_AudioConfig(hang_catalog_AudioConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -539,13 +539,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_AudioConfig clone() const;
 		friend bool operator==(const hang_catalog_AudioConfig &a, const hang_catalog_AudioConfig &b);
 		friend bool operator!=(const hang_catalog_AudioConfig &a, const hang_catalog_AudioConfig &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path_Relative> broadcast_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> label_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::hang_catalog_AudioCodec> codec_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void codec_set(const ::moq::hang_catalog_AudioCodec &value);
 		RUST2_FFI_CALLABLE ::std::uint32_t sample_rate_get() const;
@@ -577,12 +577,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Binary clone() const;
 		friend bool operator==(const hang_catalog_Binary &a, const hang_catalog_Binary &b);
 		friend bool operator!=(const hang_catalog_Binary &a, const hang_catalog_Binary &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Binary default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_BinaryConfig> tracks_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void tracks_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_BinaryConfig>> value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_BinaryConfig config);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_BinaryConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		RUST2_FFI_CALLABLE void tracks_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_BinaryConfig>> value);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_BinaryConfig config);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_BinaryConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 		RUST2_FFI_CALLABLE bool is_empty() const;
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_BinaryConfig {
@@ -591,15 +591,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_BinaryConfig clone() const;
 		friend bool operator==(const hang_catalog_BinaryConfig &a, const hang_catalog_BinaryConfig &b);
 		friend bool operator!=(const hang_catalog_BinaryConfig &a, const hang_catalog_BinaryConfig &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path_Relative> broadcast_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::hang_catalog_Mode> mode_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> mime_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void mime_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void mime_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> bitrate_get() const;
 		RUST2_FFI_CALLABLE void bitrate_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> jitter_get() const;
@@ -607,7 +607,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> delay_get() const;
 		RUST2_FFI_CALLABLE void delay_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::json_map_tuple_string_Json> extra_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::view, ::moq::Json>> value);
+		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::Json>> value);
 		static ::moq::hang_catalog_BinaryConfig new_(const ::moq::hang_catalog_Mode &mode);
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Container {
@@ -616,7 +616,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Container clone() const;
 		friend bool operator==(const hang_catalog_Container &a, const hang_catalog_Container &b);
 		friend bool operator!=(const hang_catalog_Container &a, const hang_catalog_Container &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Container default_();
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Echo {
@@ -625,10 +625,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Echo clone() const;
 		friend bool operator==(const hang_catalog_Echo &a, const hang_catalog_Echo &b);
 		friend bool operator!=(const hang_catalog_Echo &a, const hang_catalog_Echo &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::path_Relative> path_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void path_set(::moq::path_Relative value);
-		static ::moq::hang_catalog_Echo new_(::moq::path_Relative path);
+		static ::moq::hang_catalog_Echo new_(::moq::path_Relative path_);
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Include {
 		RUST2_FFI_UNCONSUMED hang_catalog_Include(hang_catalog_Include &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -636,7 +636,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Include clone() const;
 		friend bool operator==(const hang_catalog_Include &a, const hang_catalog_Include &b);
 		friend bool operator!=(const hang_catalog_Include &a, const hang_catalog_Include &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::path_Relative> broadcast_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void broadcast_set(::moq::path_Relative value);
 		static ::moq::hang_catalog_Include new_(::moq::path_Relative broadcast);
@@ -647,12 +647,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Json clone() const;
 		friend bool operator==(const hang_catalog_Json &a, const hang_catalog_Json &b);
 		friend bool operator!=(const hang_catalog_Json &a, const hang_catalog_Json &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Json default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_JsonConfig> tracks_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void tracks_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_JsonConfig>> value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_JsonConfig config);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_JsonConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		RUST2_FFI_CALLABLE void tracks_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_JsonConfig>> value);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_JsonConfig config);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_JsonConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 		RUST2_FFI_CALLABLE bool is_empty() const;
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_JsonConfig {
@@ -661,15 +661,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_JsonConfig clone() const;
 		friend bool operator==(const hang_catalog_JsonConfig &a, const hang_catalog_JsonConfig &b);
 		friend bool operator!=(const hang_catalog_JsonConfig &a, const hang_catalog_JsonConfig &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path_Relative> broadcast_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::hang_catalog_Mode> mode_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> schema_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void schema_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void schema_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> bitrate_get() const;
 		RUST2_FFI_CALLABLE void bitrate_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> jitter_get() const;
@@ -677,7 +677,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> delay_get() const;
 		RUST2_FFI_CALLABLE void delay_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::json_map_tuple_string_Json> extra_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::view, ::moq::Json>> value);
+		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::Json>> value);
 		static ::moq::hang_catalog_JsonConfig new_(const ::moq::hang_catalog_Mode &mode);
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Stats {
@@ -686,10 +686,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Stats clone() const;
 		friend bool operator==(const hang_catalog_Stats &a, const hang_catalog_Stats &b);
 		friend bool operator!=(const hang_catalog_Stats &a, const hang_catalog_Stats &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::moq::input value);
-		static ::moq::hang_catalog_Stats new_(::moq::input track);
+		RUST2_FFI_CALLABLE void track_set(::moq::str_input value);
+		static ::moq::hang_catalog_Stats new_(::moq::str_input track);
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Text {
 		RUST2_FFI_UNCONSUMED hang_catalog_Text(hang_catalog_Text &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -697,12 +697,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Text clone() const;
 		friend bool operator==(const hang_catalog_Text &a, const hang_catalog_Text &b);
 		friend bool operator!=(const hang_catalog_Text &a, const hang_catalog_Text &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Text default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_TextConfig> renditions_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_TextConfig>> value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_TextConfig config);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_TextConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_TextConfig>> value);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_TextConfig config);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_TextConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 		RUST2_FFI_CALLABLE bool is_empty() const;
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_TextConfig {
@@ -711,19 +711,19 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_TextConfig clone() const;
 		friend bool operator==(const hang_catalog_TextConfig &a, const hang_catalog_TextConfig &b);
 		friend bool operator!=(const hang_catalog_TextConfig &a, const hang_catalog_TextConfig &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path_Relative> broadcast_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::hang_catalog_TextFormat> format_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void format_set(const ::moq::hang_catalog_TextFormat &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::hang_catalog_TextRole> role_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void role_set(const ::moq::hang_catalog_TextRole &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> lang_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void lang_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void lang_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> label_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Container> container_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void container_set(::moq::hang_catalog_Container value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> jitter_get() const;
@@ -738,7 +738,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Timeline clone() const;
 		friend bool operator==(const hang_catalog_Timeline &a, const hang_catalog_Timeline &b);
 		friend bool operator!=(const hang_catalog_Timeline &a, const hang_catalog_Timeline &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Timeline default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Clock> clock_get() const;
 		RUST2_FFI_CALLABLE void clock_set(const ::std::optional<::moq::hang_catalog_Clock> &value);
@@ -752,7 +752,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Color clone() const;
 		friend bool operator==(const hang_catalog_Color &a, const hang_catalog_Color &b);
 		friend bool operator!=(const hang_catalog_Color &a, const hang_catalog_Color &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Color default_();
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint8_t> primaries_get() const;
 		RUST2_FFI_CALLABLE void primaries_set(const ::std::optional<::std::uint8_t> &value);
@@ -773,7 +773,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Projection clone() const;
 		friend bool operator==(const hang_catalog_Projection &a, const hang_catalog_Projection &b);
 		friend bool operator!=(const hang_catalog_Projection &a, const hang_catalog_Projection &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Projection default_();
 	};
 	class RUST2_FFI_CONSUMABLE hang_catalog_Video {
@@ -782,21 +782,21 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_Video clone() const;
 		friend bool operator==(const hang_catalog_Video &a, const hang_catalog_Video &b);
 		friend bool operator!=(const hang_catalog_Video &a, const hang_catalog_Video &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_Video default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_VideoConfig> renditions_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_VideoConfig>> value);
+		RUST2_FFI_CALLABLE void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_VideoConfig>> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_hang_catalog_Display> display_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void display_set(const ::std::optional<::moq::hang_catalog_Display> &value);
 		RUST2_FFI_CALLABLE ::std::optional<double> rotation_get() const;
 		RUST2_FFI_CALLABLE void rotation_set(const ::std::optional<double> &value);
 		RUST2_FFI_CALLABLE ::std::optional<bool> flip_get() const;
 		RUST2_FFI_CALLABLE void flip_set(const ::std::optional<bool> &value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_VideoConfig config);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_VideoConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_VideoConfig config);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_VideoConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 		RUST2_FFI_CALLABLE bool is_empty() const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> enabled() const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> ranked() const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_VideoConfig>> enabled() const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_VideoConfig>> ranked() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Orientation> orientation(::rs::ref<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> set_properties(::moq::hang_catalog_VideoProperties properties);
 	};
@@ -806,7 +806,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_VideoProperties clone() const;
 		friend bool operator==(const hang_catalog_VideoProperties &a, const hang_catalog_VideoProperties &b);
 		friend bool operator!=(const hang_catalog_VideoProperties &a, const hang_catalog_VideoProperties &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_catalog_VideoProperties default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_hang_catalog_Display> display_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void display_set(const ::std::optional<::moq::hang_catalog_Display> &value);
@@ -821,13 +821,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_catalog_VideoConfig clone() const;
 		friend bool operator==(const hang_catalog_VideoConfig &a, const hang_catalog_VideoConfig &b);
 		friend bool operator!=(const hang_catalog_VideoConfig &a, const hang_catalog_VideoConfig &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path_Relative> broadcast_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> label_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::hang_catalog_VideoCodec> codec_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void codec_set(const ::moq::hang_catalog_VideoCodec &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_bytes> description_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -875,7 +875,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE moq_json_Timed_Catalog_Extra clone() const;
 		friend bool operator==(const moq_json_Timed_Catalog_Extra &a, const moq_json_Timed_Catalog_Extra &b);
 		friend bool operator!=(const moq_json_Timed_Catalog_Extra &a, const moq_json_Timed_Catalog_Extra &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_Catalog_Extra> value_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void value_set(::moq::hang_Catalog_Extra value);
 		RUST2_FFI_CALLABLE ::moq::Timestamp at_get() const;
@@ -888,7 +888,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE moq_json_Timed_Catalog clone() const;
 		friend bool operator==(const moq_json_Timed_Catalog &a, const moq_json_Timed_Catalog &b);
 		friend bool operator!=(const moq_json_Timed_Catalog &a, const moq_json_Timed_Catalog &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_Catalog> value_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void value_set(::moq::hang_Catalog value);
 		RUST2_FFI_CALLABLE ::moq::Timestamp at_get() const;
@@ -900,26 +900,26 @@ namespace moq {
 		double unhealthy;
 		friend bool operator==(const hang_health_Limits_f64 &a, const hang_health_Limits_f64 &b);
 		friend bool operator!=(const hang_health_Limits_f64 &a, const hang_health_Limits_f64 &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct hang_health_Limits_duration {
 		::moq::duration degraded;
 		::moq::duration unhealthy;
 		friend bool operator==(const hang_health_Limits_duration &a, const hang_health_Limits_duration &b);
 		friend bool operator!=(const hang_health_Limits_duration &a, const hang_health_Limits_duration &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct hang_catalog_AAC {
 		::std::uint8_t profile;
 		friend bool operator==(const hang_catalog_AAC &a, const hang_catalog_AAC &b);
 		friend bool operator!=(const hang_catalog_AAC &a, const hang_catalog_AAC &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 	};
 	class hang_catalog_Clock {
 		friend bool operator==(const hang_catalog_Clock &a, const hang_catalog_Clock &b);
 		friend bool operator!=(const hang_catalog_Clock &a, const hang_catalog_Clock &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::result<::moq::hang_catalog_Clock, ::moq::hang_Error> new_(const ::moq::Timestamp &wall);
 		::moq::Timestamp wall() const;
 		::moq::result<::moq::clock_Wall, ::moq::hang_Error> wall_clock(const ::moq::Timestamp &pts) const;
@@ -927,7 +927,7 @@ namespace moq {
 	class hang_catalog_Priorities {
 		friend bool operator==(const hang_catalog_Priorities &a, const hang_catalog_Priorities &b);
 		friend bool operator!=(const hang_catalog_Priorities &a, const hang_catalog_Priorities &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		::std::int8_t catalog_get() const;
 		void catalog_set(::std::int8_t value);
 		::std::int8_t text_get() const;
@@ -940,7 +940,7 @@ namespace moq {
 	struct hang_catalog_AV1 {
 		::std::uint8_t profile;
 		::std::uint8_t level;
-		char32_t tier;
+		::moq::scalar tier;
 		::std::uint8_t bitdepth;
 		bool mono_chrome;
 		bool chroma_subsampling_x;
@@ -952,17 +952,17 @@ namespace moq {
 		bool full_range;
 		friend bool operator==(const hang_catalog_AV1 &a, const hang_catalog_AV1 &b);
 		friend bool operator!=(const hang_catalog_AV1 &a, const hang_catalog_AV1 &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 		static hang_catalog_AV1 default_();
-		static ::moq::buf PREFIX();
+		static ::moq::str PREFIX();
 	};
 	struct hang_catalog_Chromaticity {
 		double x;
 		double y;
 		friend bool operator==(const hang_catalog_Chromaticity &a, const hang_catalog_Chromaticity &b);
 		friend bool operator!=(const hang_catalog_Chromaticity &a, const hang_catalog_Chromaticity &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct hang_catalog_Mastering {
 		::moq::hang_catalog_Chromaticity red;
@@ -973,14 +973,14 @@ namespace moq {
 		double min_luminance;
 		friend bool operator==(const hang_catalog_Mastering &a, const hang_catalog_Mastering &b);
 		friend bool operator!=(const hang_catalog_Mastering &a, const hang_catalog_Mastering &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct hang_catalog_ContentLight {
 		::std::uint16_t max_cll;
 		::std::uint16_t max_fall;
 		friend bool operator==(const hang_catalog_ContentLight &a, const hang_catalog_ContentLight &b);
 		friend bool operator!=(const hang_catalog_ContentLight &a, const hang_catalog_ContentLight &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct hang_catalog_H264 {
 		bool inline_;
@@ -989,8 +989,8 @@ namespace moq {
 		::std::uint8_t level;
 		friend bool operator==(const hang_catalog_H264 &a, const hang_catalog_H264 &b);
 		friend bool operator!=(const hang_catalog_H264 &a, const hang_catalog_H264 &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 	};
 	struct hang_catalog_H265 {
 		bool in_band;
@@ -1002,8 +1002,8 @@ namespace moq {
 		::std::array<::std::uint8_t, 6> constraint_flags;
 		friend bool operator==(const hang_catalog_H265 &a, const hang_catalog_H265 &b);
 		friend bool operator!=(const hang_catalog_H265 &a, const hang_catalog_H265 &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 	};
 	struct hang_catalog_VP9 {
 		::std::uint8_t profile;
@@ -1016,8 +1016,8 @@ namespace moq {
 		bool full_range;
 		friend bool operator==(const hang_catalog_VP9 &a, const hang_catalog_VP9 &b);
 		friend bool operator!=(const hang_catalog_VP9 &a, const hang_catalog_VP9 &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 		static hang_catalog_VP9 default_();
 	};
 	struct hang_catalog_Display {
@@ -1025,12 +1025,12 @@ namespace moq {
 		::std::uint32_t height;
 		friend bool operator==(const hang_catalog_Display &a, const hang_catalog_Display &b);
 		friend bool operator!=(const hang_catalog_Display &a, const hang_catalog_Display &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct hang_container_Frame {
 		::moq::Timestamp timestamp;
 		::moq::buf payload;
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		::moq::result<void, ::moq::hang_Error> encode(::moq::buf &buf_) const;
 		static ::moq::result<::moq::hang_container_Frame, ::moq::hang_Error> decode(::moq::input buf_);
 		::moq::result<void, ::moq::hang_Error> write_to(const ::rs::ref_mut<::moq::group_Producer> &group) const;
@@ -1053,19 +1053,19 @@ namespace moq {
 	struct hang_catalog_AudioCodec_Ec3 {
 	};
 	struct hang_catalog_AudioCodec_Unknown {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct hang_catalog_AudioLayout_Ambisonic {
 	};
 	struct hang_catalog_AudioLayout_Unknown {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct hang_catalog_Mode_Snapshot {
 	};
 	struct hang_catalog_Mode_Stream {
 	};
 	struct hang_catalog_Mode_Unknown {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct hang_catalog_TextFormat_Vtt {
 	};
@@ -1074,14 +1074,14 @@ namespace moq {
 	struct hang_catalog_TextFormat_Utf8 {
 	};
 	struct hang_catalog_TextFormat_Unknown {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct hang_catalog_TextRole_Subtitle {
 	};
 	struct hang_catalog_TextRole_Caption {
 	};
 	struct hang_catalog_TextRole_Unknown {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct hang_catalog_VideoCodec_H264 {
 		::moq::hang_catalog_H264 _0;
@@ -1098,7 +1098,7 @@ namespace moq {
 	struct hang_catalog_VideoCodec_VP8 {
 	};
 	struct hang_catalog_VideoCodec_Unknown {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct hang_catalog_Stereo_Mono {
 	};
@@ -1107,7 +1107,7 @@ namespace moq {
 	struct hang_catalog_Stereo_TopBottom {
 	};
 	struct hang_catalog_Stereo_Unknown {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	namespace values {
 		class hang_catalog_AudioCodec {
@@ -1160,52 +1160,52 @@ namespace moq {
 			::moq::hang_container_Frame clone() const;
 		};
 		class map_tuple_string_hang_catalog_AudioConfig {
-			explicit map_tuple_string_hang_catalog_AudioConfig(::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> &&v);
+			explicit map_tuple_string_hang_catalog_AudioConfig(::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_AudioConfig>> &&v);
 			::rs::ref<map_tuple_string_hang_catalog_AudioConfig> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_catalog_AudioConfig> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_AudioConfig>> clone() const;
 		};
 		class map_tuple_string_hang_catalog_BinaryConfig {
-			explicit map_tuple_string_hang_catalog_BinaryConfig(::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_BinaryConfig>> &&v);
+			explicit map_tuple_string_hang_catalog_BinaryConfig(::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_BinaryConfig>> &&v);
 			::rs::ref<map_tuple_string_hang_catalog_BinaryConfig> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_catalog_BinaryConfig> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_BinaryConfig>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_BinaryConfig>> clone() const;
 		};
 		class map_tuple_string_hang_catalog_Include {
-			explicit map_tuple_string_hang_catalog_Include(::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> &&v);
+			explicit map_tuple_string_hang_catalog_Include(::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_Include>> &&v);
 			::rs::ref<map_tuple_string_hang_catalog_Include> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_catalog_Include> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_Include>> clone() const;
 		};
 		class map_tuple_string_hang_catalog_JsonConfig {
-			explicit map_tuple_string_hang_catalog_JsonConfig(::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_JsonConfig>> &&v);
+			explicit map_tuple_string_hang_catalog_JsonConfig(::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_JsonConfig>> &&v);
 			::rs::ref<map_tuple_string_hang_catalog_JsonConfig> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_catalog_JsonConfig> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_JsonConfig>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_JsonConfig>> clone() const;
 		};
 		class map_tuple_string_hang_catalog_TextConfig {
-			explicit map_tuple_string_hang_catalog_TextConfig(::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_TextConfig>> &&v);
+			explicit map_tuple_string_hang_catalog_TextConfig(::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_TextConfig>> &&v);
 			::rs::ref<map_tuple_string_hang_catalog_TextConfig> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_catalog_TextConfig> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_TextConfig>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_TextConfig>> clone() const;
 		};
 		class map_tuple_string_hang_catalog_VideoConfig {
-			explicit map_tuple_string_hang_catalog_VideoConfig(::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> &&v);
+			explicit map_tuple_string_hang_catalog_VideoConfig(::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_VideoConfig>> &&v);
 			::rs::ref<map_tuple_string_hang_catalog_VideoConfig> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_catalog_VideoConfig> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_VideoConfig>> clone() const;
 		};
 		class map_tuple_string_hang_echo_Rendition {
-			explicit map_tuple_string_hang_echo_Rendition(::std::vector<::std::tuple<::moq::buf, ::moq::hang_echo_Rendition>> &&v);
+			explicit map_tuple_string_hang_echo_Rendition(::std::vector<::std::tuple<::moq::str, ::moq::hang_echo_Rendition>> &&v);
 			::rs::ref<map_tuple_string_hang_echo_Rendition> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_echo_Rendition> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_echo_Rendition>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_echo_Rendition>> clone() const;
 		};
 		class map_tuple_string_hang_stats_Rendition {
-			explicit map_tuple_string_hang_stats_Rendition(::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> &&v);
+			explicit map_tuple_string_hang_stats_Rendition(::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> &&v);
 			::rs::ref<map_tuple_string_hang_stats_Rendition> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_hang_stats_Rendition> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> clone() const;
 		};
 		class option_hang_catalog_AudioLayout {
 			explicit option_hang_catalog_AudioLayout(const ::std::optional<::moq::hang_catalog_AudioLayout> &v);
@@ -1297,65 +1297,65 @@ namespace moq {
 	inline bool operator>(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
 	inline bool operator>=(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
 	inline ::std::weak_ordering operator<=>(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
-	inline ::moq::buf hang_health_Verdict_debug(::moq::hang_health_Verdict self);
+	inline ::moq::str hang_health_Verdict_debug(::moq::hang_health_Verdict self);
 	inline hang_health_Verdict hang_health_Verdict_default();
 	inline bool operator==(::moq::hang_health_Role a, ::moq::hang_health_Role b);
 	inline bool operator!=(::moq::hang_health_Role a, ::moq::hang_health_Role b);
-	inline ::moq::buf hang_health_Role_debug(::moq::hang_health_Role self);
+	inline ::moq::str hang_health_Role_debug(::moq::hang_health_Role self);
 	inline bool operator==(::moq::hang_health_Reset a, ::moq::hang_health_Reset b);
 	inline bool operator!=(::moq::hang_health_Reset a, ::moq::hang_health_Reset b);
-	inline ::moq::buf hang_health_Reset_debug(::moq::hang_health_Reset self);
+	inline ::moq::str hang_health_Reset_debug(::moq::hang_health_Reset self);
 	inline bool operator==(::moq::hang_health_Input a, ::moq::hang_health_Input b);
 	inline bool operator!=(::moq::hang_health_Input a, ::moq::hang_health_Input b);
-	inline ::moq::buf hang_health_Input_debug(::moq::hang_health_Input self);
+	inline ::moq::str hang_health_Input_debug(::moq::hang_health_Input self);
 	inline bool operator==(const ::moq::hang_catalog_AudioCodec &a, const ::moq::hang_catalog_AudioCodec &b);
 	inline bool operator!=(const ::moq::hang_catalog_AudioCodec &a, const ::moq::hang_catalog_AudioCodec &b);
-	inline ::moq::buf hang_catalog_AudioCodec_to_string(const ::moq::hang_catalog_AudioCodec &self);
-	inline ::moq::buf hang_catalog_AudioCodec_debug(const ::moq::hang_catalog_AudioCodec &self);
+	inline ::moq::str hang_catalog_AudioCodec_to_string(const ::moq::hang_catalog_AudioCodec &self);
+	inline ::moq::str hang_catalog_AudioCodec_debug(const ::moq::hang_catalog_AudioCodec &self);
 	inline ::moq::hang_catalog_AudioCodecKind hang_catalog_AudioCodec_kind(const ::moq::hang_catalog_AudioCodec &self);
 	inline bool operator==(::moq::hang_catalog_AudioCodecKind a, ::moq::hang_catalog_AudioCodecKind b);
 	inline bool operator!=(::moq::hang_catalog_AudioCodecKind a, ::moq::hang_catalog_AudioCodecKind b);
-	inline ::moq::buf hang_catalog_AudioCodecKind_debug(::moq::hang_catalog_AudioCodecKind self);
+	inline ::moq::str hang_catalog_AudioCodecKind_debug(::moq::hang_catalog_AudioCodecKind self);
 	inline bool operator==(const ::moq::hang_catalog_AudioLayout &a, const ::moq::hang_catalog_AudioLayout &b);
 	inline bool operator!=(const ::moq::hang_catalog_AudioLayout &a, const ::moq::hang_catalog_AudioLayout &b);
-	inline ::moq::buf hang_catalog_AudioLayout_to_string(const ::moq::hang_catalog_AudioLayout &self);
-	inline ::moq::buf hang_catalog_AudioLayout_debug(const ::moq::hang_catalog_AudioLayout &self);
+	inline ::moq::str hang_catalog_AudioLayout_to_string(const ::moq::hang_catalog_AudioLayout &self);
+	inline ::moq::str hang_catalog_AudioLayout_debug(const ::moq::hang_catalog_AudioLayout &self);
 	inline bool operator==(const ::moq::hang_catalog_Mode &a, const ::moq::hang_catalog_Mode &b);
 	inline bool operator!=(const ::moq::hang_catalog_Mode &a, const ::moq::hang_catalog_Mode &b);
-	inline ::moq::buf hang_catalog_Mode_to_string(const ::moq::hang_catalog_Mode &self);
-	inline ::moq::buf hang_catalog_Mode_debug(const ::moq::hang_catalog_Mode &self);
+	inline ::moq::str hang_catalog_Mode_to_string(const ::moq::hang_catalog_Mode &self);
+	inline ::moq::str hang_catalog_Mode_debug(const ::moq::hang_catalog_Mode &self);
 	inline bool operator==(const ::moq::hang_catalog_TextFormat &a, const ::moq::hang_catalog_TextFormat &b);
 	inline bool operator!=(const ::moq::hang_catalog_TextFormat &a, const ::moq::hang_catalog_TextFormat &b);
-	inline ::moq::buf hang_catalog_TextFormat_to_string(const ::moq::hang_catalog_TextFormat &self);
-	inline ::moq::buf hang_catalog_TextFormat_debug(const ::moq::hang_catalog_TextFormat &self);
+	inline ::moq::str hang_catalog_TextFormat_to_string(const ::moq::hang_catalog_TextFormat &self);
+	inline ::moq::str hang_catalog_TextFormat_debug(const ::moq::hang_catalog_TextFormat &self);
 	inline hang_catalog_TextFormat hang_catalog_TextFormat_default();
 	inline bool operator==(const ::moq::hang_catalog_TextRole &a, const ::moq::hang_catalog_TextRole &b);
 	inline bool operator!=(const ::moq::hang_catalog_TextRole &a, const ::moq::hang_catalog_TextRole &b);
-	inline ::moq::buf hang_catalog_TextRole_to_string(const ::moq::hang_catalog_TextRole &self);
-	inline ::moq::buf hang_catalog_TextRole_debug(const ::moq::hang_catalog_TextRole &self);
+	inline ::moq::str hang_catalog_TextRole_to_string(const ::moq::hang_catalog_TextRole &self);
+	inline ::moq::str hang_catalog_TextRole_debug(const ::moq::hang_catalog_TextRole &self);
 	inline hang_catalog_TextRole hang_catalog_TextRole_default();
 	inline bool operator==(const ::moq::hang_catalog_VideoCodec &a, const ::moq::hang_catalog_VideoCodec &b);
 	inline bool operator!=(const ::moq::hang_catalog_VideoCodec &a, const ::moq::hang_catalog_VideoCodec &b);
-	inline ::moq::buf hang_catalog_VideoCodec_to_string(const ::moq::hang_catalog_VideoCodec &self);
-	inline ::moq::buf hang_catalog_VideoCodec_debug(const ::moq::hang_catalog_VideoCodec &self);
+	inline ::moq::str hang_catalog_VideoCodec_to_string(const ::moq::hang_catalog_VideoCodec &self);
+	inline ::moq::str hang_catalog_VideoCodec_debug(const ::moq::hang_catalog_VideoCodec &self);
 	inline ::moq::hang_catalog_VideoCodecKind hang_catalog_VideoCodec_kind(const ::moq::hang_catalog_VideoCodec &self);
 	inline bool operator==(::moq::hang_catalog_VideoCodecKind a, ::moq::hang_catalog_VideoCodecKind b);
 	inline bool operator!=(::moq::hang_catalog_VideoCodecKind a, ::moq::hang_catalog_VideoCodecKind b);
-	inline ::moq::buf hang_catalog_VideoCodecKind_debug(::moq::hang_catalog_VideoCodecKind self);
+	inline ::moq::str hang_catalog_VideoCodecKind_debug(::moq::hang_catalog_VideoCodecKind self);
 	inline bool operator==(::moq::hang_catalog_ColorRange a, ::moq::hang_catalog_ColorRange b);
 	inline bool operator!=(::moq::hang_catalog_ColorRange a, ::moq::hang_catalog_ColorRange b);
-	inline ::moq::buf hang_catalog_ColorRange_debug(::moq::hang_catalog_ColorRange self);
+	inline ::moq::str hang_catalog_ColorRange_debug(::moq::hang_catalog_ColorRange self);
 	inline bool operator==(const ::moq::hang_catalog_Stereo &a, const ::moq::hang_catalog_Stereo &b);
 	inline bool operator!=(const ::moq::hang_catalog_Stereo &a, const ::moq::hang_catalog_Stereo &b);
-	inline ::moq::buf hang_catalog_Stereo_to_string(const ::moq::hang_catalog_Stereo &self);
-	inline ::moq::buf hang_catalog_Stereo_debug(const ::moq::hang_catalog_Stereo &self);
+	inline ::moq::str hang_catalog_Stereo_to_string(const ::moq::hang_catalog_Stereo &self);
+	inline ::moq::str hang_catalog_Stereo_debug(const ::moq::hang_catalog_Stereo &self);
 	inline bool operator==(::moq::hang_catalog_Orientation a, ::moq::hang_catalog_Orientation b);
 	inline bool operator!=(::moq::hang_catalog_Orientation a, ::moq::hang_catalog_Orientation b);
-	inline ::moq::buf hang_catalog_Orientation_debug(::moq::hang_catalog_Orientation self);
+	inline ::moq::str hang_catalog_Orientation_debug(::moq::hang_catalog_Orientation self);
 	inline ::std::optional<::moq::hang_catalog_Orientation> hang_catalog_Orientation_of(::std::uint32_t width, ::std::uint32_t height);
-	inline ::moq::buf hang_echo_SUFFIX();
-	inline ::moq::buf hang_echo_TRACK();
-	inline bool hang_echo_is_echo(::rs::ref<::moq::Path> path);
+	inline ::moq::str hang_echo_SUFFIX();
+	inline ::moq::str hang_echo_TRACK();
+	inline bool hang_echo_is_echo(::rs::ref<::moq::Path> path_);
 	inline ::moq::hang_catalog_Priorities hang_catalog_PRIORITY();
 	inline ::moq::duration hang_container_MAX_AGE();
 	inline ::moq::Timescale hang_container_TIMESCALE();
@@ -1365,7 +1365,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_Catalog> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_catalog_Video> video_get() const;
 		::rs::ref<::moq::hang_catalog_Audio> audio_get() const;
 		::moq::hang_catalog_Timeline sync_get() const;
@@ -1378,7 +1378,7 @@ namespace rs::detail {
 		::rs::ref<::moq::hang_catalog_Skipped> skipped_get() const;
 		::moq::result<void, ::moq::hang_Error> check_renditions() const;
 		::moq::hang_Catalog without_ext() const;
-		::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -1393,13 +1393,13 @@ namespace rs::detail {
 		void binary_set(::moq::hang_catalog_Binary value);
 		void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
 		void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
-		void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		void skipped_set(::moq::hang_catalog_Skipped value);
 	};
 	template <> struct ref_proxy<::moq::hang_Catalog_Extra> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_catalog_Video> video_get() const;
 		::rs::ref<::moq::hang_catalog_Audio> audio_get() const;
 		::moq::hang_catalog_Timeline sync_get() const;
@@ -1413,7 +1413,7 @@ namespace rs::detail {
 		::rs::ref<::moq::hang_catalog_Skipped> skipped_get() const;
 		::moq::result<void, ::moq::hang_Error> check_renditions() const;
 		::moq::hang_Catalog without_ext() const;
-		::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -1428,15 +1428,15 @@ namespace rs::detail {
 		void binary_set(::moq::hang_catalog_Binary value);
 		void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
 		void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
-		void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		void ext_set(::moq::hang_catalog_Extra value);
 		void skipped_set(::moq::hang_catalog_Skipped value);
 	};
 	template <> struct ref_proxy<::moq::hang_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_Error> : ref_proxy<::moq::hang_Error> {
 		using ref_proxy<::moq::hang_Error>::ref_proxy;
@@ -1445,7 +1445,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_stats_Snapshot> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_stats_Transport> transport_get() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_stats_Rendition> renditions_get() const;
 	};
@@ -1453,12 +1453,12 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_stats_Snapshot>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void transport_set(::moq::hang_stats_Transport value);
-		void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_stats_Rendition>> value);
+		void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_stats_Rendition>> value);
 	};
 	template <> struct ref_proxy<::moq::hang_stats_Snapshot_string> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_stats_Transport> transport_get() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_stats_Rendition> renditions_get() const;
 		::rs::ref<::moq::values::string> ext_get() const;
@@ -1467,13 +1467,13 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_stats_Snapshot_string>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void transport_set(::moq::hang_stats_Transport value);
-		void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_stats_Rendition>> value);
-		void ext_set(::moq::input value);
+		void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_stats_Rendition>> value);
+		void ext_set(::moq::str_input value);
 	};
 	template <> struct ref_proxy<::moq::hang_stats_Rendition> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint64_t frames_get() const;
 		::std::uint64_t bytes_get() const;
 		::std::uint64_t keyframes_get() const;
@@ -1492,7 +1492,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_stats_Transport> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::duration> rtt_get() const;
 		::std::optional<::std::uint64_t> rate_get() const;
 		::std::optional<::std::uint64_t> lost_bytes_get() const;
@@ -1515,7 +1515,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_echo_Snapshot> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_stats_Transport> transport_get() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_echo_Rendition> renditions_get() const;
 	};
@@ -1523,12 +1523,12 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_echo_Snapshot>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void transport_set(::moq::hang_stats_Transport value);
-		void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_echo_Rendition>> value);
+		void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_echo_Rendition>> value);
 	};
 	template <> struct ref_proxy<::moq::hang_echo_Snapshot_string> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_stats_Transport> transport_get() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_echo_Rendition> renditions_get() const;
 		::rs::ref<::moq::values::string> ext_get() const;
@@ -1537,13 +1537,13 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_echo_Snapshot_string>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void transport_set(::moq::hang_stats_Transport value);
-		void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_echo_Rendition>> value);
-		void ext_set(::moq::input value);
+		void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_echo_Rendition>> value);
+		void ext_set(::moq::str_input value);
 	};
 	template <> struct ref_proxy<::moq::hang_echo_Rendition> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint64_t frames_get() const;
 		::std::uint64_t bytes_get() const;
 		::std::uint64_t decoded_get() const;
@@ -1570,7 +1570,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_echo_Arrival> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::Timestamp timestamp_get() const;
 		::moq::clock_Wall wall_get() const;
 	};
@@ -1583,7 +1583,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_Observer> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Path> path_get() const;
 		::rs::ref<::moq::values::option_Identity> identity_get() const;
 	};
@@ -1596,7 +1596,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_Report_echo_Snapshot_string> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_health_Observer> observer_get() const;
 		::rs::ref<::moq::hang_echo_Snapshot_string> snapshot_get() const;
 	};
@@ -1609,7 +1609,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_Report_stats_Snapshot_string> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_health_Observer> observer_get() const;
 		::rs::ref<::moq::hang_stats_Snapshot_string> snapshot_get() const;
 	};
@@ -1622,7 +1622,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_Thresholds> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::duration stale_get() const;
 		::rs::ref<::moq::hang_health_TransportThresholds> transport_get() const;
 		::rs::ref<::moq::hang_health_PublisherThresholds> publisher_get() const;
@@ -1639,7 +1639,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_TransportThresholds> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::hang_health_Limits_duration rtt_get() const;
 		::moq::hang_health_Limits_f64 loss_get() const;
 		::moq::hang_health_Limits_f64 headroom_get() const;
@@ -1654,7 +1654,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_PublisherThresholds> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::hang_health_Limits_f64 skipped_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_health_PublisherThresholds> : ref_proxy<::moq::hang_health_PublisherThresholds> {
@@ -1665,7 +1665,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_ViewerThresholds> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::hang_health_Limits_f64 late_get() const;
 		::moq::hang_health_Limits_f64 errors_get() const;
 		::moq::hang_health_Limits_f64 stalled_get() const;
@@ -1680,7 +1680,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_Evidence> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::hang_health_Input input_get() const;
 		::std::optional<double> value_get() const;
 		::moq::hang_health_Verdict verdict_get() const;
@@ -1695,7 +1695,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_Connection> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::hang_health_Verdict verdict_get() const;
 		::rs::ref<::moq::values::vec_hang_health_Evidence> evidence_get() const;
 		bool stale_get() const;
@@ -1714,7 +1714,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_health_Rendition> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::hang_health_Verdict verdict_get() const;
 		::rs::ref<::moq::values::vec_hang_health_Evidence> evidence_get() const;
 		::std::optional<::std::uint64_t> frames_get() const;
@@ -1733,22 +1733,22 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Extra> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
-		::std::optional<::rs::ref<::moq::Json>> get(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::Json>> iter() const;
+		::rs::str debug() const;
+		::std::optional<::rs::ref<::moq::Json>> get(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::std::vector<::std::tuple<::moq::str, ::moq::Json>> iter() const;
 		::std::size_t len() const;
 		bool is_empty() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Extra> : ref_proxy<::moq::hang_catalog_Extra> {
 		using ref_proxy<::moq::hang_catalog_Extra>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		::moq::result<void, ::moq::hang_Error> set(::moq::input name, ::moq::Json value);
-		::std::optional<::moq::Json> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		::moq::result<void, ::moq::hang_Error> set(::moq::str_input name, ::moq::Json value);
+		::std::optional<::moq::Json> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_Skipped> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_string_u64> video_get() const;
 		::rs::ref<::moq::values::map_tuple_string_u64> audio_get() const;
 		::rs::ref<::moq::values::map_tuple_string_u64> text_get() const;
@@ -1761,12 +1761,12 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Skipped> : ref_proxy<::moq::hang_catalog_Skipped> {
 		using ref_proxy<::moq::hang_catalog_Skipped>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void video_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
-		void audio_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
-		void text_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
-		void json_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
-		void binary_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
-		void include_set(const ::moq::items<::std::tuple<::moq::view, ::std::uint64_t>> &value);
+		void video_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
+		void audio_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
+		void text_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
+		void json_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
+		void binary_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
+		void include_set(const ::moq::items<::std::tuple<::moq::str_view, ::std::uint64_t>> &value);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_Consumer> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -1781,23 +1781,23 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Audio> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_catalog_AudioConfig> renditions_get() const;
 		bool is_empty() const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> enabled() const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_AudioConfig>> ranked() const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_AudioConfig>> enabled() const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_AudioConfig>> ranked() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Audio> : ref_proxy<::moq::hang_catalog_Audio> {
 		using ref_proxy<::moq::hang_catalog_Audio>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_AudioConfig>> value);
-		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_AudioConfig config);
-		::std::optional<::moq::hang_catalog_AudioConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_AudioConfig>> value);
+		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_AudioConfig config);
+		::std::optional<::moq::hang_catalog_AudioConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_AudioConfig> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_path_Relative> broadcast_get() const;
 		::rs::ref<::moq::values::option_string> track_get() const;
 		::rs::ref<::moq::values::option_string> label_get() const;
@@ -1818,8 +1818,8 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_catalog_AudioConfig>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void broadcast_set(::std::optional<::moq::path_Relative> value);
-		void track_set(::std::optional<::moq::input> value);
-		void label_set(::std::optional<::moq::input> value);
+		void track_set(::std::optional<::moq::str_input> value);
+		void label_set(::std::optional<::moq::str_input> value);
 		void codec_set(const ::moq::hang_catalog_AudioCodec &value);
 		void sample_rate_set(::std::uint32_t value);
 		void channel_count_set(::std::uint32_t value);
@@ -1835,21 +1835,21 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Binary> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_catalog_BinaryConfig> tracks_get() const;
 		bool is_empty() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Binary> : ref_proxy<::moq::hang_catalog_Binary> {
 		using ref_proxy<::moq::hang_catalog_Binary>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void tracks_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_BinaryConfig>> value);
-		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_BinaryConfig config);
-		::std::optional<::moq::hang_catalog_BinaryConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		void tracks_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_BinaryConfig>> value);
+		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_BinaryConfig config);
+		::std::optional<::moq::hang_catalog_BinaryConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_BinaryConfig> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_path_Relative> broadcast_get() const;
 		::rs::ref<::moq::values::option_string> track_get() const;
 		::rs::ref<::moq::values::hang_catalog_Mode> mode_get() const;
@@ -1863,18 +1863,18 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_catalog_BinaryConfig>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void broadcast_set(::std::optional<::moq::path_Relative> value);
-		void track_set(::std::optional<::moq::input> value);
+		void track_set(::std::optional<::moq::str_input> value);
 		void mode_set(const ::moq::hang_catalog_Mode &value);
-		void mime_set(::std::optional<::moq::input> value);
+		void mime_set(::std::optional<::moq::str_input> value);
 		void bitrate_set(const ::std::optional<::std::uint64_t> &value);
 		void jitter_set(const ::std::optional<::moq::duration> &value);
 		void delay_set(const ::std::optional<::moq::duration> &value);
-		void extra_set(::moq::taken<::std::tuple<::moq::view, ::moq::Json>> value);
+		void extra_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::Json>> value);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_Container> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Container> : ref_proxy<::moq::hang_catalog_Container> {
 		using ref_proxy<::moq::hang_catalog_Container>::ref_proxy;
@@ -1883,7 +1883,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Echo> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::path_Relative> path_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Echo> : ref_proxy<::moq::hang_catalog_Echo> {
@@ -1894,7 +1894,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Include> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::path_Relative> broadcast_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Include> : ref_proxy<::moq::hang_catalog_Include> {
@@ -1905,21 +1905,21 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Json> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_catalog_JsonConfig> tracks_get() const;
 		bool is_empty() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Json> : ref_proxy<::moq::hang_catalog_Json> {
 		using ref_proxy<::moq::hang_catalog_Json>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void tracks_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_JsonConfig>> value);
-		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_JsonConfig config);
-		::std::optional<::moq::hang_catalog_JsonConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		void tracks_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_JsonConfig>> value);
+		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_JsonConfig config);
+		::std::optional<::moq::hang_catalog_JsonConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_JsonConfig> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_path_Relative> broadcast_get() const;
 		::rs::ref<::moq::values::option_string> track_get() const;
 		::rs::ref<::moq::values::hang_catalog_Mode> mode_get() const;
@@ -1933,43 +1933,43 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_catalog_JsonConfig>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void broadcast_set(::std::optional<::moq::path_Relative> value);
-		void track_set(::std::optional<::moq::input> value);
+		void track_set(::std::optional<::moq::str_input> value);
 		void mode_set(const ::moq::hang_catalog_Mode &value);
-		void schema_set(::std::optional<::moq::input> value);
+		void schema_set(::std::optional<::moq::str_input> value);
 		void bitrate_set(const ::std::optional<::std::uint64_t> &value);
 		void jitter_set(const ::std::optional<::moq::duration> &value);
 		void delay_set(const ::std::optional<::moq::duration> &value);
-		void extra_set(::moq::taken<::std::tuple<::moq::view, ::moq::Json>> value);
+		void extra_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::Json>> value);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_Stats> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::string> track_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Stats> : ref_proxy<::moq::hang_catalog_Stats> {
 		using ref_proxy<::moq::hang_catalog_Stats>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void track_set(::moq::input value);
+		void track_set(::moq::str_input value);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_Text> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_catalog_TextConfig> renditions_get() const;
 		bool is_empty() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Text> : ref_proxy<::moq::hang_catalog_Text> {
 		using ref_proxy<::moq::hang_catalog_Text>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_TextConfig>> value);
-		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_TextConfig config);
-		::std::optional<::moq::hang_catalog_TextConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_TextConfig>> value);
+		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_TextConfig config);
+		::std::optional<::moq::hang_catalog_TextConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_TextConfig> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_path_Relative> broadcast_get() const;
 		::rs::ref<::moq::values::option_string> track_get() const;
 		::rs::ref<::moq::values::hang_catalog_TextFormat> format_get() const;
@@ -1984,11 +1984,11 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_catalog_TextConfig>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void broadcast_set(::std::optional<::moq::path_Relative> value);
-		void track_set(::std::optional<::moq::input> value);
+		void track_set(::std::optional<::moq::str_input> value);
 		void format_set(const ::moq::hang_catalog_TextFormat &value);
 		void role_set(const ::moq::hang_catalog_TextRole &value);
-		void lang_set(::std::optional<::moq::input> value);
-		void label_set(::std::optional<::moq::input> value);
+		void lang_set(::std::optional<::moq::str_input> value);
+		void label_set(::std::optional<::moq::str_input> value);
 		void container_set(::moq::hang_catalog_Container value);
 		void jitter_set(const ::std::optional<::moq::duration> &value);
 		void delay_set(const ::std::optional<::moq::duration> &value);
@@ -1996,7 +1996,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Color> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::std::uint8_t> primaries_get() const;
 		::std::optional<::std::uint8_t> transfer_get() const;
 		::std::optional<::std::uint8_t> matrix_get() const;
@@ -2017,7 +2017,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Projection> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Projection> : ref_proxy<::moq::hang_catalog_Projection> {
 		using ref_proxy<::moq::hang_catalog_Projection>::ref_proxy;
@@ -2026,31 +2026,31 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_Video> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_string_hang_catalog_VideoConfig> renditions_get() const;
 		::rs::ref<::moq::values::option_hang_catalog_Display> display_get() const;
 		::std::optional<double> rotation_get() const;
 		::std::optional<bool> flip_get() const;
 		bool is_empty() const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> enabled() const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_VideoConfig>> ranked() const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_VideoConfig>> enabled() const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_VideoConfig>> ranked() const;
 		::std::optional<::moq::hang_catalog_Orientation> orientation(::rs::ref<::moq::hang_catalog_VideoConfig> config) const;
 	};
 	template <> struct ref_mut_proxy<::moq::hang_catalog_Video> : ref_proxy<::moq::hang_catalog_Video> {
 		using ref_proxy<::moq::hang_catalog_Video>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void renditions_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_VideoConfig>> value);
+		void renditions_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_VideoConfig>> value);
 		void display_set(const ::std::optional<::moq::hang_catalog_Display> &value);
 		void rotation_set(const ::std::optional<double> &value);
 		void flip_set(const ::std::optional<bool> &value);
-		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::hang_catalog_VideoConfig config);
-		::std::optional<::moq::hang_catalog_VideoConfig> remove(::rs::argument<::moq::values::str, ::rs::view> name);
+		::moq::result<void, ::moq::hang_Error> insert(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::hang_catalog_VideoConfig config);
+		::std::optional<::moq::hang_catalog_VideoConfig> remove(::rs::argument<::moq::values::str, ::rs::str_view> name);
 		::moq::result<void, ::moq::hang_Error> set_properties(::moq::hang_catalog_VideoProperties properties);
 	};
 	template <> struct ref_proxy<::moq::hang_catalog_VideoProperties> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_hang_catalog_Display> display_get() const;
 		::std::optional<double> rotation_get() const;
 		::std::optional<bool> flip_get() const;
@@ -2065,7 +2065,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_catalog_VideoConfig> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_path_Relative> broadcast_get() const;
 		::rs::ref<::moq::values::option_string> track_get() const;
 		::rs::ref<::moq::values::option_string> label_get() const;
@@ -2094,8 +2094,8 @@ namespace rs::detail {
 		using ref_proxy<::moq::hang_catalog_VideoConfig>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void broadcast_set(::std::optional<::moq::path_Relative> value);
-		void track_set(::std::optional<::moq::input> value);
-		void label_set(::std::optional<::moq::input> value);
+		void track_set(::std::optional<::moq::str_input> value);
+		void label_set(::std::optional<::moq::str_input> value);
 		void codec_set(const ::moq::hang_catalog_VideoCodec &value);
 		void description_set(::std::optional<::moq::input> value);
 		void coded_width_set(const ::std::optional<::std::uint32_t> &value);
@@ -2119,7 +2119,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_json_Timed_Catalog_Extra> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_Catalog_Extra> value_get() const;
 		::moq::Timestamp at_get() const;
 	};
@@ -2132,7 +2132,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_json_Timed_Catalog> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_Catalog> value_get() const;
 		::moq::Timestamp at_get() const;
 	};
@@ -2198,7 +2198,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE moq_json_Timed_Json clone() const;
 		friend bool operator==(const moq_json_Timed_Json &a, const moq_json_Timed_Json &b);
 		friend bool operator!=(const moq_json_Timed_Json &a, const moq_json_Timed_Json &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Json> value_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void value_set(::moq::Json value);
 		RUST2_FFI_CALLABLE ::moq::Timestamp at_get() const;
@@ -2210,7 +2210,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_json_Timed_Json> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Json> value_get() const;
 		::moq::Timestamp at_get() const;
 	};
@@ -2238,7 +2238,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED Park(Park &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Park &operator=(Park &&other) noexcept = default;
 		RUST2_FFI_CALLABLE Park clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static Park default_();
 		static ::moq::Park new_(::moq::Waiter waiter);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Waiter> hold(const ::moq::waker &cx) RUST2_FFI_LIFETIMEBOUND;
@@ -2253,13 +2253,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE void register_(const ::rs::ref_mut<::moq::WaiterList> &list) const;
 		RUST2_FFI_CALLABLE ::moq::waker waker() const;
 		RUST2_FFI_CALLABLE ::moq::waker context() const;
-		template <class F0> RUST2_FFI_CALLABLE ::moq::buf batch(F0 &&poll) const;
+		template <class F0> RUST2_FFI_CALLABLE ::moq::str batch(F0 &&poll) const;
 		template <class F0> static ::moq::Waiter_poll_future_future poll_future(F0 future_);
 	};
 	class RUST2_FFI_CONSUMABLE WaiterList {
 		RUST2_FFI_UNCONSUMED WaiterList(WaiterList &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		WaiterList &operator=(WaiterList &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static WaiterList default_();
 		static ::moq::WaiterList new_();
 		RUST2_FFI_CALLABLE void register_(::rs::ref<::moq::Waiter> waiter);
@@ -2274,7 +2274,7 @@ namespace moq {
 		clock_Clock &operator=(const clock_Clock &other) = default;
 		friend bool operator==(const clock_Clock &a, const clock_Clock &b);
 		friend bool operator!=(const clock_Clock &a, const clock_Clock &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::clock_Clock current();
 		RUST2_FFI_CALLABLE ::moq::clock_Instant now() const;
 		RUST2_FFI_CALLABLE ::moq::clock_Wall wall() const;
@@ -2283,7 +2283,7 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE clock_Deadline {
 		RUST2_FFI_UNCONSUMED clock_Deadline(clock_Deadline &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		clock_Deadline &operator=(clock_Deadline &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::clock_Deadline new_(::rs::ref<::moq::clock_Deadlines> deadlines);
 		static ::moq::clock_Deadline after(::rs::ref<::moq::clock_Deadlines> deadlines, ::moq::duration duration_);
 		RUST2_FFI_CALLABLE void set(const ::std::optional<::moq::clock_Instant> &at);
@@ -2305,13 +2305,13 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE clock_Entered {
 		RUST2_FFI_UNCONSUMED clock_Entered(clock_Entered &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		clock_Entered &operator=(clock_Entered &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE clock_Manual {
 		RUST2_FFI_UNCONSUMED clock_Manual(clock_Manual &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		clock_Manual &operator=(clock_Manual &&other) noexcept = default;
 		RUST2_FFI_CALLABLE clock_Manual clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static clock_Manual default_();
 		static ::moq::clock_Wall WALL_START();
 		static ::moq::clock_Manual new_();
@@ -2338,7 +2338,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED clock_WallMap(clock_WallMap &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		clock_WallMap &operator=(clock_WallMap &&other) noexcept = default;
 		RUST2_FFI_CALLABLE clock_WallMap clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static clock_WallMap default_();
 		static ::moq::duration TOLERANCE();
 		RUST2_FFI_CALLABLE void sample(const ::moq::clock_Instant &now, const ::moq::clock_Wall &wall);
@@ -2348,7 +2348,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED coop_Budget(coop_Budget &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		coop_Budget &operator=(coop_Budget &&other) noexcept = default;
 		RUST2_FFI_CALLABLE coop_Budget clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::coop_Budget new_(::std::uint32_t passes);
 		RUST2_FFI_CALLABLE ::moq::coop_Budget_poll_yield_future poll_yield();
 	};
@@ -2360,7 +2360,7 @@ namespace moq {
 		friend bool operator>(const clock_Instant &a, const clock_Instant &b);
 		friend bool operator>=(const clock_Instant &a, const clock_Instant &b);
 		friend ::std::weak_ordering operator<=>(const clock_Instant &a, const clock_Instant &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::clock_Instant ZERO();
 		static ::moq::clock_Instant now();
 		::moq::duration elapsed() const;
@@ -2377,8 +2377,8 @@ namespace moq {
 	class clock_Elapsed {
 		friend bool operator==(const clock_Elapsed &a, const clock_Elapsed &b);
 		friend bool operator!=(const clock_Elapsed &a, const clock_Elapsed &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 	};
 	class clock_Wall {
 		friend bool operator==(const clock_Wall &a, const clock_Wall &b);
@@ -2388,7 +2388,7 @@ namespace moq {
 		friend bool operator>(const clock_Wall &a, const clock_Wall &b);
 		friend bool operator>=(const clock_Wall &a, const clock_Wall &b);
 		friend ::std::weak_ordering operator<=>(const clock_Wall &a, const clock_Wall &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::clock_Wall UNIX_EPOCH();
 		static ::moq::clock_Wall from_unix_secs(::std::uint64_t secs);
 		static ::moq::clock_Wall now();
@@ -2413,7 +2413,7 @@ namespace moq {
 	inline ::std::weak_ordering operator<=>(const clock_Wall &a, const clock_Wall &b);
 	inline bool operator==(::moq::clock_MissedTickBehavior a, ::moq::clock_MissedTickBehavior b);
 	inline bool operator!=(::moq::clock_MissedTickBehavior a, ::moq::clock_MissedTickBehavior b);
-	inline ::moq::buf clock_MissedTickBehavior_debug(::moq::clock_MissedTickBehavior self);
+	inline ::moq::str clock_MissedTickBehavior_debug(::moq::clock_MissedTickBehavior self);
 	inline clock_MissedTickBehavior clock_MissedTickBehavior_default();
 	inline ::moq::clock_Instant clock_now();
 	inline ::moq::clock_Wall clock_wall();
@@ -2433,7 +2433,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Park> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::Park> : ref_proxy<::moq::Park> {
 		using ref_proxy<::moq::Park>::ref_proxy;
@@ -2447,7 +2447,7 @@ namespace rs::detail {
 		void register_(const ::rs::ref_mut<::moq::WaiterList> &list) const;
 		::moq::waker waker() const;
 		::moq::waker context() const;
-		template <class F0> ::moq::buf batch(F0 &&poll) const;
+		template <class F0> ::moq::str batch(F0 &&poll) const;
 	};
 	template <> struct ref_mut_proxy<::moq::Waiter> : ref_proxy<::moq::Waiter> {
 		using ref_proxy<::moq::Waiter>::ref_proxy;
@@ -2456,7 +2456,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::WaiterList> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		bool is_empty() const;
 	};
 	template <> struct ref_mut_proxy<::moq::WaiterList> : ref_proxy<::moq::WaiterList> {
@@ -2469,7 +2469,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::clock_Clock> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::clock_Instant now() const;
 		::moq::clock_Wall wall() const;
 		::moq::duration suspended() const;
@@ -2481,7 +2481,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::clock_Deadline> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::clock_Instant> deadline() const;
 	};
 	template <> struct ref_mut_proxy<::moq::clock_Deadline> : ref_proxy<::moq::clock_Deadline> {
@@ -2506,7 +2506,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::clock_Entered> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::clock_Entered> : ref_proxy<::moq::clock_Entered> {
 		using ref_proxy<::moq::clock_Entered>::ref_proxy;
@@ -2515,7 +2515,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::clock_Manual> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::clock_Instant now() const;
 		::moq::clock_Wall wall() const;
 		::moq::duration suspended() const;
@@ -2542,7 +2542,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::coop_Budget> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::coop_Budget> : ref_proxy<::moq::coop_Budget> {
 		using ref_proxy<::moq::coop_Budget>::ref_proxy;
@@ -2563,32 +2563,32 @@ namespace moq {
 		RUST2_FFI_CALLABLE kuic_Limits clone() const;
 		friend bool operator==(const kuic_Limits &a, const kuic_Limits &b);
 		friend bool operator!=(const kuic_Limits &a, const kuic_Limits &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static kuic_Limits default_();
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> max_streams_get() const;
-		RUST2_FFI_CALLABLE void max_streams_set(const ::std::optional<::std::uint64_t> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> receive_window_get() const;
-		RUST2_FFI_CALLABLE void receive_window_set(const ::std::optional<::std::uint64_t> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> stream_receive_window_get() const;
-		RUST2_FFI_CALLABLE void stream_receive_window_set(const ::std::optional<::std::uint64_t> &value);
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> send_window_get() const;
-		RUST2_FFI_CALLABLE void send_window_set(const ::std::optional<::std::uint64_t> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::non_zero<::std::uint64_t>> max_streams_get() const;
+		RUST2_FFI_CALLABLE void max_streams_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::non_zero<::std::uint64_t>> receive_window_get() const;
+		RUST2_FFI_CALLABLE void receive_window_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::non_zero<::std::uint64_t>> stream_receive_window_get() const;
+		RUST2_FFI_CALLABLE void stream_receive_window_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::non_zero<::std::uint64_t>> send_window_get() const;
+		RUST2_FFI_CALLABLE void send_window_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::kuic_Rate> receive_rate_get() const;
 		RUST2_FFI_CALLABLE void receive_rate_set(const ::std::optional<::moq::kuic_Rate> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::kuic_Rate> send_rate_get() const;
 		RUST2_FFI_CALLABLE void send_rate_set(const ::std::optional<::moq::kuic_Rate> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> ping_interval_get() const;
 		RUST2_FFI_CALLABLE void ping_interval_set(const ::std::optional<::moq::duration> &value);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> validate() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::str> validate() const;
 	};
 	struct kuic_Rate_Unlimited {
 	};
 	struct kuic_Rate_BytesPerSecond {
-		::std::uint64_t _0;
+		::moq::non_zero<::std::uint64_t> _0;
 	};
 	inline bool operator==(const ::moq::kuic_Rate &a, const ::moq::kuic_Rate &b);
 	inline bool operator!=(const ::moq::kuic_Rate &a, const ::moq::kuic_Rate &b);
-	inline ::moq::buf kuic_Rate_debug(const ::moq::kuic_Rate &self);
+	inline ::moq::str kuic_Rate_debug(const ::moq::kuic_Rate &self);
 }
 #endif
 
@@ -2614,7 +2614,7 @@ namespace moq {
 		kuic_sock_admission_Admission &operator=(kuic_sock_admission_Admission &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED kuic_sock_admission_Admission(const kuic_sock_admission_Admission &other) = default;
 		kuic_sock_admission_Admission &operator=(const kuic_sock_admission_Admission &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static kuic_sock_admission_Admission default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::kuic_sock_admission_Admitted> enter() const;
 		RUST2_FFI_CALLABLE void drain() const;
@@ -2623,14 +2623,14 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE kuic_sock_admission_Admitted {
 		RUST2_FFI_UNCONSUMED kuic_sock_admission_Admitted(kuic_sock_admission_Admitted &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		kuic_sock_admission_Admitted &operator=(kuic_sock_admission_Admitted &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE kuic_sock_demux_Counters {
 		RUST2_FFI_UNCONSUMED kuic_sock_demux_Counters(kuic_sock_demux_Counters &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		kuic_sock_demux_Counters &operator=(kuic_sock_demux_Counters &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED kuic_sock_demux_Counters(const kuic_sock_demux_Counters &other) = default;
 		kuic_sock_demux_Counters &operator=(const kuic_sock_demux_Counters &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static kuic_sock_demux_Counters default_();
 		RUST2_FFI_CALLABLE void discard(::moq::kuic_sock_demux_Discard reason) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t get(::moq::kuic_sock_demux_Discard reason) const;
@@ -2638,23 +2638,23 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE kuic_sock_demux_Pin {
 		RUST2_FFI_UNCONSUMED kuic_sock_demux_Pin(kuic_sock_demux_Pin &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		kuic_sock_demux_Pin &operator=(kuic_sock_demux_Pin &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	inline bool operator==(::moq::kuic_sock_demux_Discard a, ::moq::kuic_sock_demux_Discard b);
 	inline bool operator!=(::moq::kuic_sock_demux_Discard a, ::moq::kuic_sock_demux_Discard b);
-	inline ::moq::buf kuic_sock_demux_Discard_debug(::moq::kuic_sock_demux_Discard self);
+	inline ::moq::str kuic_sock_demux_Discard_debug(::moq::kuic_sock_demux_Discard self);
 	inline ::std::array<::moq::kuic_sock_demux_Discard, 4> kuic_sock_demux_Discard_ALL();
 	inline ::rs::ref<::moq::values::str> kuic_sock_demux_Discard_as_str(::moq::kuic_sock_demux_Discard self);
 	inline bool operator==(::moq::kuic_sock_udp_EcnCodepoint a, ::moq::kuic_sock_udp_EcnCodepoint b);
 	inline bool operator!=(::moq::kuic_sock_udp_EcnCodepoint a, ::moq::kuic_sock_udp_EcnCodepoint b);
-	inline ::moq::buf kuic_sock_udp_EcnCodepoint_debug(::moq::kuic_sock_udp_EcnCodepoint self);
+	inline ::moq::str kuic_sock_udp_EcnCodepoint_debug(::moq::kuic_sock_udp_EcnCodepoint self);
 	inline ::std::optional<::moq::kuic_sock_udp_EcnCodepoint> kuic_sock_udp_EcnCodepoint_from_bits(::std::uint8_t x);
 }
 namespace rs::detail {
 	template <> struct ref_proxy<::moq::kuic_sock_admission_Admission> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::kuic_sock_admission_Admitted> enter() const;
 		void drain() const;
 		::moq::kuic_sock_admission_Admission_close_future close() const;
@@ -2666,7 +2666,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::kuic_sock_admission_Admitted> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::kuic_sock_admission_Admitted> : ref_proxy<::moq::kuic_sock_admission_Admitted> {
 		using ref_proxy<::moq::kuic_sock_admission_Admitted>::ref_proxy;
@@ -2675,7 +2675,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::kuic_sock_demux_Counters> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		void discard(::moq::kuic_sock_demux_Discard reason) const;
 		::std::uint64_t get(::moq::kuic_sock_demux_Discard reason) const;
 	};
@@ -2686,7 +2686,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::kuic_sock_demux_Pin> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::kuic_sock_demux_Pin> : ref_proxy<::moq::kuic_sock_demux_Pin> {
 		using ref_proxy<::moq::kuic_sock_demux_Pin>::ref_proxy;
@@ -2778,7 +2778,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE hang_Catalog_Ext clone() const;
 		friend bool operator==(const hang_Catalog_Ext &a, const hang_Catalog_Ext &b);
 		friend bool operator!=(const hang_Catalog_Ext &a, const hang_Catalog_Ext &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static hang_Catalog_Ext default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Video> video_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void video_set(::moq::hang_catalog_Video value);
@@ -2797,7 +2797,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_hang_catalog_Echo> echo_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_hang_catalog_Include> include_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::mux_container_ts_Ext> ext_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void ext_set(::moq::mux_container_ts_Ext value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Skipped> skipped_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -2806,7 +2806,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
 		static ::moq::result<::moq::hang_Catalog_Ext, ::moq::hang_Error> from_slice(::rs::argument<::moq::values::slice_u8, ::rs::view> v);
 		static ::moq::result<::moq::hang_Catalog_Ext, ::moq::hang_Error> from_reader(::rs::argument<::moq::values::slice_u8, ::rs::view> reader);
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -2817,7 +2817,7 @@ namespace moq {
 		mux_Clock &operator=(const mux_Clock &other) = default;
 		friend bool operator==(const mux_Clock &a, const mux_Clock &b);
 		friend bool operator!=(const mux_Clock &a, const mux_Clock &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_Clock default_();
 		static ::moq::Timescale TIMESCALE();
 		static ::moq::mux_Clock new_();
@@ -2832,7 +2832,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_Ingest(mux_Ingest &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_Ingest &operator=(mux_Ingest &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_Ingest clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_Ingest default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> max_age_get() const;
 		RUST2_FFI_CALLABLE void max_age_set(const ::std::optional<::moq::duration> &value);
@@ -2873,7 +2873,7 @@ namespace moq {
 		mux_Source &operator=(mux_Source &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_Source clone() const;
 		static ::moq::mux_Source new_(::moq::origin_Consumer origin, ::moq::broadcast_Consumer broadcast);
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_echo_Rendition>> stats() const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_echo_Rendition>> stats() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Consumer broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::mux_Source_catalog_Extra_future catalog_Extra(::moq::mux_catalog_CatalogFormat format) const;
 		RUST2_FFI_CALLABLE ::moq::mux_Source_catalog_Ext_future catalog_Ext(::moq::mux_catalog_CatalogFormat format) const;
@@ -2889,8 +2889,8 @@ namespace moq {
 		mux_Error &operator=(mux_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_Error(const mux_Error &other) = default;
 		mux_Error &operator=(const mux_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_catalog_Consumer {
 		RUST2_FFI_UNCONSUMED mux_catalog_Consumer(mux_catalog_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -2913,7 +2913,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_catalog_Estimate clone() const;
 		friend bool operator==(const mux_catalog_Estimate &a, const mux_catalog_Estimate &b);
 		friend bool operator!=(const mux_catalog_Estimate &a, const mux_catalog_Estimate &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_catalog_Estimate default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> jitter_get() const;
 		RUST2_FFI_CALLABLE void jitter_set(const ::std::optional<::moq::duration> &value);
@@ -2982,13 +2982,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Echo> echo_get() const;
 		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> include_get() const;
-		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_Include>> include_get() const;
+		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Skipped skipped_get() const;
 		RUST2_FFI_CALLABLE void skipped_set(::moq::hang_catalog_Skipped value);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> check_renditions() const;
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -2996,8 +2996,8 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_catalog_Guard_Extra(mux_catalog_Guard_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_catalog_Guard_Extra &operator=(mux_catalog_Guard_Extra &&other) noexcept = default;
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> commit() &&;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_section(::moq::input name, ::moq::Json value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> remove_section(::rs::argument<::moq::values::str, ::rs::view> name);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_section(::moq::str_input name, ::moq::Json value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Json> remove_section(::rs::argument<::moq::values::str, ::rs::str_view> name);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Video video_get() const;
 		RUST2_FFI_CALLABLE void video_set(::moq::hang_catalog_Video value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Audio audio_get() const;
@@ -3014,15 +3014,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Echo> echo_get() const;
 		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> include_get() const;
-		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_Include>> include_get() const;
+		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Extra ext_get() const;
 		RUST2_FFI_CALLABLE void ext_set(::moq::hang_catalog_Extra value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Skipped skipped_get() const;
 		RUST2_FFI_CALLABLE void skipped_set(::moq::hang_catalog_Skipped value);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> check_renditions() const;
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -3046,15 +3046,15 @@ namespace moq {
 		RUST2_FFI_CALLABLE void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::hang_catalog_Echo> echo_get() const;
 		RUST2_FFI_CALLABLE void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_catalog_Include>> include_get() const;
-		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_catalog_Include>> include_get() const;
+		RUST2_FFI_CALLABLE void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Ext ext_get() const;
 		RUST2_FFI_CALLABLE void ext_set(::moq::mux_container_ts_Ext value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Skipped skipped_get() const;
 		RUST2_FFI_CALLABLE void skipped_set(::moq::hang_catalog_Skipped value);
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> check_renditions() const;
 		RUST2_FFI_CALLABLE ::moq::hang_Catalog without_ext() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -3120,12 +3120,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> stats() const;
+		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> stats() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_Config(::moq::track_Producer track, ::moq::mux_json_Config config, ::moq::mux_json_Options options) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_JsonConfig(::moq::track_Producer track, ::moq::hang_catalog_JsonConfig config, ::moq::mux_json_Options options) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Stream_Json, ::moq::mux_Error> json_stream_Config(::moq::track_Producer track, ::moq::mux_json_Config config) const;
@@ -3196,12 +3196,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> stats() const;
+		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> stats() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_Config(::moq::track_Producer track, ::moq::mux_json_Config config, ::moq::mux_json_Options options) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_JsonConfig(::moq::track_Producer track, ::moq::hang_catalog_JsonConfig config, ::moq::mux_json_Options options) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Stream_Json, ::moq::mux_Error> json_stream_Config(::moq::track_Producer track, ::moq::mux_json_Config config) const;
@@ -3272,12 +3272,12 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> stats() const;
+		RUST2_FFI_CALLABLE bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> stats() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_Config(::moq::track_Producer track, ::moq::mux_json_Config config, ::moq::mux_json_Options options) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_JsonConfig(::moq::track_Producer track, ::moq::hang_catalog_JsonConfig config, ::moq::mux_json_Options options) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::mux_json_Stream_Json, ::moq::mux_Error> json_stream_Config(::moq::track_Producer track, ::moq::mux_json_Config config) const;
@@ -3481,7 +3481,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_catalog_VideoHint clone() const;
 		friend bool operator==(const mux_catalog_VideoHint &a, const mux_catalog_VideoHint &b);
 		friend bool operator!=(const mux_catalog_VideoHint &a, const mux_catalog_VideoHint &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_catalog_VideoHint default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_hang_catalog_VideoCodec> codec_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void codec_set(const ::std::optional<::moq::hang_catalog_VideoCodec> &value);
@@ -3518,7 +3518,7 @@ namespace moq {
 		mux_container_Read &operator=(mux_container_Read &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_container_Read(const mux_container_Read &other) = default;
 		mux_container_Read &operator=(const mux_container_Read &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_Consumer_hang_Wire {
 		RUST2_FFI_UNCONSUMED mux_container_Consumer_hang_Wire(mux_container_Consumer_hang_Wire &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -3626,7 +3626,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_Join(mux_container_Join &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_Join &operator=(mux_container_Join &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_container_Join clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_Join default_();
 		static ::moq::duration DEFAULT();
 		static ::moq::mux_container_Join new_(::moq::duration span);
@@ -4006,10 +4006,10 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> commit() &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::path_Relative> broadcast_get() const;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> label_get() const;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> track_get() const;
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> label_get() const;
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_AudioCodec codec_get() const;
 		RUST2_FFI_CALLABLE void codec_set(const ::moq::hang_catalog_AudioCodec &value);
 		RUST2_FFI_CALLABLE ::std::uint32_t sample_rate_get() const;
@@ -4040,20 +4040,20 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> commit() &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::path_Relative> broadcast_get() const;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> track_get() const;
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Mode mode_get() const;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> mime_get() const;
-		RUST2_FFI_CALLABLE void mime_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> mime_get() const;
+		RUST2_FFI_CALLABLE void mime_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> bitrate_get() const;
 		RUST2_FFI_CALLABLE void bitrate_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> jitter_get() const;
 		RUST2_FFI_CALLABLE void jitter_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> delay_get() const;
 		RUST2_FFI_CALLABLE void delay_set(const ::std::optional<::moq::duration> &value);
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::Json>> extra_get() const;
-		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::view, ::moq::Json>> value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::Json>> extra_get() const;
+		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::Json>> value);
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_Guard_JsonConfig {
 		RUST2_FFI_UNCONSUMED mux_container_Guard_JsonConfig(mux_container_Guard_JsonConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -4061,20 +4061,20 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> commit() &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::path_Relative> broadcast_get() const;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> track_get() const;
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Mode mode_get() const;
 		RUST2_FFI_CALLABLE void mode_set(const ::moq::hang_catalog_Mode &value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> schema_get() const;
-		RUST2_FFI_CALLABLE void schema_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> schema_get() const;
+		RUST2_FFI_CALLABLE void schema_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> bitrate_get() const;
 		RUST2_FFI_CALLABLE void bitrate_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> jitter_get() const;
 		RUST2_FFI_CALLABLE void jitter_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> delay_get() const;
 		RUST2_FFI_CALLABLE void delay_set(const ::std::optional<::moq::duration> &value);
-		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::buf, ::moq::Json>> extra_get() const;
-		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::view, ::moq::Json>> value);
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::str, ::moq::Json>> extra_get() const;
+		RUST2_FFI_CALLABLE void extra_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::Json>> value);
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_Guard_TextConfig {
 		RUST2_FFI_UNCONSUMED mux_container_Guard_TextConfig(mux_container_Guard_TextConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -4082,16 +4082,16 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> commit() &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::path_Relative> broadcast_get() const;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> track_get() const;
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_TextFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(const ::moq::hang_catalog_TextFormat &value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_TextRole role_get() const;
 		RUST2_FFI_CALLABLE void role_set(const ::moq::hang_catalog_TextRole &value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> lang_get() const;
-		RUST2_FFI_CALLABLE void lang_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> label_get() const;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> lang_get() const;
+		RUST2_FFI_CALLABLE void lang_set(::std::optional<::moq::str_input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> label_get() const;
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_Container container_get() const;
 		RUST2_FFI_CALLABLE void container_set(::moq::hang_catalog_Container value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> jitter_get() const;
@@ -4105,10 +4105,10 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::mux_Error> commit() &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::path_Relative> broadcast_get() const;
 		RUST2_FFI_CALLABLE void broadcast_set(::std::optional<::moq::path_Relative> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> track_get() const;
-		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> label_get() const;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> track_get() const;
+		RUST2_FFI_CALLABLE void track_set(::std::optional<::moq::str_input> value);
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> label_get() const;
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::moq::hang_catalog_VideoCodec codec_get() const;
 		RUST2_FFI_CALLABLE void codec_set(const ::moq::hang_catalog_VideoCodec &value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> description_get() const;
@@ -5633,13 +5633,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_import_AudioInit clone() const;
 		friend bool operator==(const mux_import_AudioInit &a, const mux_import_AudioInit &b);
 		friend bool operator!=(const mux_import_AudioInit &a, const mux_import_AudioInit &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::mux_import_AudioFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_AudioFormat value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::slice_u8> data_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void data_set(::moq::input value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> label_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_catalog_Container> container_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void container_set(::moq::hang_catalog_Container value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> bitrate_get() const;
@@ -5650,7 +5650,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_import_ContainerInit(mux_import_ContainerInit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_import_ContainerInit &operator=(mux_import_ContainerInit &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_import_ContainerInit clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::mux_import_ContainerFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_ContainerFormat value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::slice_u8> data_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -5664,7 +5664,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_import_ContainerInit_Extra(mux_import_ContainerInit_Extra &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_import_ContainerInit_Extra &operator=(mux_import_ContainerInit_Extra &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_import_ContainerInit_Extra clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::mux_import_ContainerFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_ContainerFormat value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::slice_u8> data_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -5678,7 +5678,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_import_ContainerInit_Ext(mux_import_ContainerInit_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_import_ContainerInit_Ext &operator=(mux_import_ContainerInit_Ext &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_import_ContainerInit_Ext clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::mux_import_ContainerFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_ContainerFormat value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::slice_u8> data_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -5694,13 +5694,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_import_VideoInit clone() const;
 		friend bool operator==(const mux_import_VideoInit &a, const mux_import_VideoInit &b);
 		friend bool operator!=(const mux_import_VideoInit &a, const mux_import_VideoInit &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::mux_import_VideoFormat format_get() const;
 		RUST2_FFI_CALLABLE void format_set(::moq::mux_import_VideoFormat value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::slice_u8> data_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void data_set(::moq::input value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> label_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void label_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::mux_catalog_VideoHint> hint_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void hint_set(::moq::mux_catalog_VideoHint value);
 		RUST2_FFI_CALLABLE ::std::int8_t priority_get() const;
@@ -5723,7 +5723,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> discontinuity();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> set_enabled(bool enabled);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::str name() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_import_TrackStream {
 		RUST2_FFI_UNCONSUMED mux_import_TrackStream(mux_import_TrackStream &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5738,7 +5738,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::mux_Error> cut(const ::std::optional<::moq::Timestamp> &end);
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
-		RUST2_FFI_CALLABLE ::moq::buf name() const;
+		RUST2_FFI_CALLABLE ::moq::str name() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_json_Snapshot_Json {
 		RUST2_FFI_UNCONSUMED mux_json_Snapshot_Json(mux_json_Snapshot_Json &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5773,17 +5773,17 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_json_Config(mux_json_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_json_Config &operator=(mux_json_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_json_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_json_Config default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> schema_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void schema_set(::std::optional<::moq::input> value);
-		RUST2_FFI_CONSUMES ::moq::mux_json_Config with_schema(::moq::input schema) &&;
+		RUST2_FFI_CALLABLE void schema_set(::std::optional<::moq::str_input> value);
+		RUST2_FFI_CONSUMES ::moq::mux_json_Config with_schema(::moq::str_input schema) &&;
 	};
 	class RUST2_FFI_CONSUMABLE mux_json_Options {
 		RUST2_FFI_UNCONSUMED mux_json_Options(mux_json_Options &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_json_Options &operator=(mux_json_Options &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_json_Options clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_json_Options default_();
 		RUST2_FFI_CALLABLE bool deltas_get() const;
 		RUST2_FFI_CALLABLE void deltas_set(bool value);
@@ -5805,7 +5805,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_rate_Policy clone() const;
 		friend bool operator==(const mux_rate_Policy &a, const mux_rate_Policy &b);
 		friend bool operator!=(const mux_rate_Policy &a, const mux_rate_Policy &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::bandwidth_Rate max_get() const;
 		RUST2_FFI_CALLABLE void max_set(const ::moq::bandwidth_Rate &value);
 		RUST2_FFI_CALLABLE ::moq::bandwidth_Rate min_get() const;
@@ -5818,7 +5818,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_rate_Control(mux_rate_Control &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_rate_Control &operator=(mux_rate_Control &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_rate_Control clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::mux_rate_Control new_(::moq::mux_rate_Policy policy);
 		RUST2_FFI_CALLABLE ::moq::mux_rate_Target target() const;
 		RUST2_FFI_CALLABLE void set_probed(bool probed);
@@ -5829,7 +5829,7 @@ namespace moq {
 		mux_select_Broadcast &operator=(mux_select_Broadcast &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_select_Broadcast(const mux_select_Broadcast &other) = default;
 		mux_select_Broadcast &operator=(const mux_select_Broadcast &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_select_Broadcast default_();
 		RUST2_FFI_CONSUMES ::moq::mux_select_Broadcast video(::moq::mux_select_Video video) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_select_Broadcast audio(::moq::mux_select_Audio audio) &&;
@@ -5844,9 +5844,9 @@ namespace moq {
 		mux_select_Video &operator=(mux_select_Video &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_select_Video(const mux_select_Video &other) = default;
 		mux_select_Video &operator=(const mux_select_Video &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_select_Video default_();
-		RUST2_FFI_CONSUMES ::moq::mux_select_Video name(::moq::input name) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_select_Video name(::moq::str_input name) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_select_Video codec(::moq::hang_catalog_VideoCodecKind codec) &&;
 	};
 	class RUST2_FFI_CONSUMABLE mux_select_Audio {
@@ -5854,9 +5854,9 @@ namespace moq {
 		mux_select_Audio &operator=(mux_select_Audio &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_select_Audio(const mux_select_Audio &other) = default;
 		mux_select_Audio &operator=(const mux_select_Audio &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_select_Audio default_();
-		RUST2_FFI_CONSUMES ::moq::mux_select_Audio name(::moq::input name) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_select_Audio name(::moq::str_input name) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_select_Audio codec(::moq::hang_catalog_AudioCodecKind codec) &&;
 	};
 	class RUST2_FFI_CONSUMABLE mux_sync_Track {
@@ -5874,7 +5874,7 @@ namespace moq {
 		mux_sync_Schedule &operator=(const mux_sync_Schedule &other) = default;
 		friend bool operator==(const mux_sync_Schedule &a, const mux_sync_Schedule &b);
 		friend bool operator!=(const mux_sync_Schedule &a, const mux_sync_Schedule &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::duration delay() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> due(const ::moq::Timestamp &timestamp) const;
 	};
@@ -5968,8 +5968,8 @@ namespace moq {
 		mux_codec_aac_Error &operator=(mux_codec_aac_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_codec_aac_Error(const mux_codec_aac_Error &other) = default;
 		mux_codec_aac_Error &operator=(const mux_codec_aac_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_aac_Import {
 		RUST2_FFI_UNCONSUMED mux_codec_aac_Import(mux_codec_aac_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -5990,8 +5990,8 @@ namespace moq {
 		mux_codec_annexb_Error &operator=(mux_codec_annexb_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_codec_annexb_Error(const mux_codec_annexb_Error &other) = default;
 		mux_codec_annexb_Error &operator=(const mux_codec_annexb_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_av1_Import {
 		RUST2_FFI_UNCONSUMED mux_codec_av1_Import(mux_codec_av1_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6043,14 +6043,14 @@ namespace moq {
 		mux_codec_h264_Error &operator=(mux_codec_h264_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_codec_h264_Error(const mux_codec_h264_Error &other) = default;
 		mux_codec_h264_Error &operator=(const mux_codec_h264_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_h264_Avcc {
 		RUST2_FFI_UNCONSUMED mux_codec_h264_Avcc(mux_codec_h264_Avcc &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_codec_h264_Avcc &operator=(mux_codec_h264_Avcc &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_codec_h264_Avcc clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::uint8_t profile_get() const;
 		RUST2_FFI_CALLABLE void profile_set(::std::uint8_t value);
 		RUST2_FFI_CALLABLE ::std::uint8_t constraints_get() const;
@@ -6111,14 +6111,14 @@ namespace moq {
 		mux_codec_h265_Error &operator=(mux_codec_h265_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_codec_h265_Error(const mux_codec_h265_Error &other) = default;
 		mux_codec_h265_Error &operator=(const mux_codec_h265_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_codec_h265_Hvcc {
 		RUST2_FFI_UNCONSUMED mux_codec_h265_Hvcc(mux_codec_h265_Hvcc &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_codec_h265_Hvcc &operator=(mux_codec_h265_Hvcc &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_codec_h265_Hvcc clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::size_t length_size_get() const;
 		RUST2_FFI_CALLABLE void length_size_set(::std::size_t value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_bytes> vps_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -6177,7 +6177,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_codec_opus_Config clone() const;
 		friend bool operator==(const mux_codec_opus_Config &a, const mux_codec_opus_Config &b);
 		friend bool operator!=(const mux_codec_opus_Config &a, const mux_codec_opus_Config &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t sample_rate_get() const;
 		RUST2_FFI_CALLABLE void sample_rate_set(::std::uint32_t value);
 		RUST2_FFI_CALLABLE ::std::uint32_t channel_count_get() const;
@@ -6292,8 +6292,8 @@ namespace moq {
 		mux_container_fmp4_Error &operator=(mux_container_fmp4_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_container_fmp4_Error(const mux_container_fmp4_Error &other) = default;
 		mux_container_fmp4_Error &operator=(const mux_container_fmp4_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_fmp4_Import {
 		RUST2_FFI_UNCONSUMED mux_container_fmp4_Import(mux_container_fmp4_Import &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6414,7 +6414,7 @@ namespace moq {
 		mux_container_mp4_Finish &operator=(mux_container_mp4_Finish &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_container_mp4_Finish(const mux_container_mp4_Finish &other) = default;
 		mux_container_mp4_Finish &operator=(const mux_container_mp4_Finish &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_ts_Ext {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Ext(mux_container_ts_Ext &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6422,7 +6422,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_Ext clone() const;
 		friend bool operator==(const mux_container_ts_Ext &a, const mux_container_ts_Ext &b);
 		friend bool operator!=(const mux_container_ts_Ext &a, const mux_container_ts_Ext &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_Ext default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::mux_container_ts_Mpegts> mpegts_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void mpegts_set(::moq::mux_container_ts_Mpegts value);
@@ -6433,10 +6433,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_Mpegts clone() const;
 		friend bool operator==(const mux_container_ts_Mpegts &a, const mux_container_ts_Mpegts &b);
 		friend bool operator!=(const mux_container_ts_Mpegts &a, const mux_container_ts_Mpegts &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_Mpegts default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_string_mux_container_ts_Track> tracks_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void tracks_set(::moq::taken<::std::tuple<::moq::view, ::moq::mux_container_ts_Track>> value);
+		RUST2_FFI_CALLABLE void tracks_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::mux_container_ts_Track>> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_mux_container_ts_Descriptor> program_descriptors_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void program_descriptors_set(const ::std::vector<::moq::mux_container_ts_Descriptor> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_mux_container_ts_Program> program_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -6447,7 +6447,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void mux_rate_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_mux_container_ts_PassthroughTrack> passthrough_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void passthrough_set(::std::optional<::moq::mux_container_ts_PassthroughTrack> value);
-		static ::moq::result<::moq::mux_container_ts_Mpegts, ::moq::buf> deserialize(::moq::Json deserializer);
+		static ::moq::result<::moq::mux_container_ts_Mpegts, ::moq::str> deserialize(::moq::Json deserializer);
 		RUST2_FFI_CALLABLE bool is_empty() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_ts_PassthroughTrack {
@@ -6456,14 +6456,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_PassthroughTrack clone() const;
 		friend bool operator==(const mux_container_ts_PassthroughTrack &a, const mux_container_ts_PassthroughTrack &b);
 		friend bool operator!=(const mux_container_ts_PassthroughTrack &a, const mux_container_ts_PassthroughTrack &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::moq::input value);
+		RUST2_FFI_CALLABLE void track_set(::moq::str_input value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint16_t> pcr_pid_get() const;
 		RUST2_FFI_CALLABLE void pcr_pid_set(const ::std::optional<::std::uint16_t> &value);
 		RUST2_FFI_CALLABLE bool random_access_get() const;
 		RUST2_FFI_CALLABLE void random_access_set(bool value);
-		static ::moq::mux_container_ts_PassthroughTrack new_(::moq::input track);
+		static ::moq::mux_container_ts_PassthroughTrack new_(::moq::str_input track);
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_ts_PesPacket {
 		RUST2_FFI_UNCONSUMED mux_container_ts_PesPacket(mux_container_ts_PesPacket &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6471,7 +6471,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_PesPacket clone() const;
 		friend bool operator==(const mux_container_ts_PesPacket &a, const mux_container_ts_PesPacket &b);
 		friend bool operator!=(const mux_container_ts_PesPacket &a, const mux_container_ts_PesPacket &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_PesPacket default_();
 		RUST2_FFI_CALLABLE ::std::uint8_t stream_type_get() const;
 		RUST2_FFI_CALLABLE void stream_type_set(::std::uint8_t value);
@@ -6483,7 +6483,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_Program clone() const;
 		friend bool operator==(const mux_container_ts_Program &a, const mux_container_ts_Program &b);
 		friend bool operator!=(const mux_container_ts_Program &a, const mux_container_ts_Program &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_Program default_();
 		RUST2_FFI_CALLABLE ::std::uint16_t transport_stream_id_get() const;
 		RUST2_FFI_CALLABLE void transport_stream_id_set(::std::uint16_t value);
@@ -6498,10 +6498,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_SiEntry clone() const;
 		friend bool operator==(const mux_container_ts_SiEntry &a, const mux_container_ts_SiEntry &b);
 		friend bool operator!=(const mux_container_ts_SiEntry &a, const mux_container_ts_SiEntry &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_SiEntry default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::moq::input value);
+		RUST2_FFI_CALLABLE void track_set(::moq::str_input value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> interval_get() const;
 		RUST2_FFI_CALLABLE void interval_set(const ::std::optional<::moq::duration> &value);
 	};
@@ -6511,7 +6511,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_Track clone() const;
 		friend bool operator==(const mux_container_ts_Track &a, const mux_container_ts_Track &b);
 		friend bool operator!=(const mux_container_ts_Track &a, const mux_container_ts_Track &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_Track default_();
 		RUST2_FFI_CALLABLE ::std::uint16_t pid_get() const;
 		RUST2_FFI_CALLABLE void pid_set(::std::uint16_t value);
@@ -6529,7 +6529,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_Verbatim clone() const;
 		friend bool operator==(const mux_container_ts_Verbatim &a, const mux_container_ts_Verbatim &b);
 		friend bool operator!=(const mux_container_ts_Verbatim &a, const mux_container_ts_Verbatim &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_Verbatim default_();
 		RUST2_FFI_CALLABLE ::std::uint8_t stream_type_get() const;
 		RUST2_FFI_CALLABLE void stream_type_set(::std::uint8_t value);
@@ -6542,8 +6542,8 @@ namespace moq {
 		mux_container_ts_Error &operator=(mux_container_ts_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED mux_container_ts_Error(const mux_container_ts_Error &other) = default;
 		mux_container_ts_Error &operator=(const mux_container_ts_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE mux_container_ts_Export_Consumer {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Export_Consumer(mux_container_ts_Export_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6642,7 +6642,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_container_ts_Republished(mux_container_ts_Republished &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_container_ts_Republished &operator=(mux_container_ts_Republished &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_container_ts_Republished clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_Step step_get() const;
 		RUST2_FFI_CALLABLE void step_set(const ::moq::mux_container_ts_Step &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::mux_container_ts_stats_Snapshot> stats_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -6727,7 +6727,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_codec_aac_adts_Header(mux_codec_aac_adts_Header &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_codec_aac_adts_Header &operator=(mux_codec_aac_adts_Header &&other) noexcept = default;
 		RUST2_FFI_CALLABLE mux_codec_aac_adts_Header clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::uint8_t object_type_get() const;
 		RUST2_FFI_CALLABLE void object_type_set(::std::uint8_t value);
 		RUST2_FFI_CALLABLE ::std::uint32_t sample_rate_get() const;
@@ -6777,7 +6777,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_stats_Report clone() const;
 		friend bool operator==(const mux_container_ts_stats_Report &a, const mux_container_ts_stats_Report &b);
 		friend bool operator!=(const mux_container_ts_stats_Report &a, const mux_container_ts_stats_Report &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_stats_Report default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_mux_container_ts_stats_Snapshot> mpegts_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void mpegts_set(::std::optional<::moq::mux_container_ts_stats_Snapshot> value);
@@ -6790,7 +6790,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_stats_Snapshot clone() const;
 		friend bool operator==(const mux_container_ts_stats_Snapshot &a, const mux_container_ts_stats_Snapshot &b);
 		friend bool operator!=(const mux_container_ts_stats_Snapshot &a, const mux_container_ts_stats_Snapshot &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_stats_Snapshot default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_u16_mux_container_ts_stats_Stream> streams_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void streams_set(::std::vector<::std::tuple<::std::uint16_t, ::moq::mux_container_ts_stats_Stream>> value);
@@ -6822,10 +6822,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_stats_Stream clone() const;
 		friend bool operator==(const mux_container_ts_stats_Stream &a, const mux_container_ts_stats_Stream &b);
 		friend bool operator!=(const mux_container_ts_stats_Stream &a, const mux_container_ts_stats_Stream &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_stats_Stream default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::string> track_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void track_set(::moq::input value);
+		RUST2_FFI_CALLABLE void track_set(::moq::str_input value);
 		RUST2_FFI_CALLABLE ::moq::mux_container_ts_stats_Class class_get() const;
 		RUST2_FFI_CALLABLE void class_set(::moq::mux_container_ts_stats_Class value);
 		RUST2_FFI_CALLABLE ::std::uint64_t units_get() const;
@@ -6857,7 +6857,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_stats_Export clone() const;
 		friend bool operator==(const mux_container_ts_stats_Export &a, const mux_container_ts_stats_Export &b);
 		friend bool operator!=(const mux_container_ts_stats_Export &a, const mux_container_ts_stats_Export &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_stats_Export default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::map_tuple_u16_mux_container_ts_stats_Stream> streams_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void streams_set(::std::vector<::std::tuple<::std::uint16_t, ::moq::mux_container_ts_stats_Stream>> value);
@@ -6870,7 +6870,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE mux_container_ts_stats_Release clone() const;
 		friend bool operator==(const mux_container_ts_stats_Release &a, const mux_container_ts_stats_Release &b);
 		friend bool operator!=(const mux_container_ts_stats_Release &a, const mux_container_ts_stats_Release &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static mux_container_ts_stats_Release default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t dropped_get() const;
 		RUST2_FFI_CALLABLE void dropped_set(::std::uint64_t value);
@@ -6901,7 +6901,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE moq_json_Timed_Catalog_Ext clone() const;
 		friend bool operator==(const moq_json_Timed_Catalog_Ext &a, const moq_json_Timed_Catalog_Ext &b);
 		friend bool operator!=(const moq_json_Timed_Catalog_Ext &a, const moq_json_Timed_Catalog_Ext &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::hang_Catalog_Ext> value_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void value_set(::moq::hang_Catalog_Ext value);
 		RUST2_FFI_CALLABLE ::moq::Timestamp at_get() const;
@@ -6914,22 +6914,22 @@ namespace moq {
 		::std::optional<::moq::Timestamp> duration;
 		::moq::buf payload;
 		bool keyframe;
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct mux_container_TimestampRewind {
 		::moq::Timestamp timestamp;
 		::moq::Timestamp floor;
 		friend bool operator==(const mux_container_TimestampRewind &a, const mux_container_TimestampRewind &b);
 		friend bool operator!=(const mux_container_TimestampRewind &a, const mux_container_TimestampRewind &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 	};
 	struct mux_container_Delay {
 		::std::optional<::moq::duration> min;
 		::std::optional<::moq::duration> max;
 		friend bool operator==(const mux_container_Delay &a, const mux_container_Delay &b);
 		friend bool operator!=(const mux_container_Delay &a, const mux_container_Delay &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static mux_container_Delay default_();
 		::moq::mux_container_Delay with_min(const ::std::optional<::moq::duration> &min_) const;
 		::moq::mux_container_Delay with_max(const ::std::optional<::moq::duration> &max_) const;
@@ -6941,7 +6941,7 @@ namespace moq {
 		::moq::duration warmup;
 		friend bool operator==(const mux_container_Playout &a, const mux_container_Playout &b);
 		friend bool operator!=(const mux_container_Playout &a, const mux_container_Playout &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static mux_container_Playout default_();
 		static ::moq::mux_container_Playout new_(const ::moq::mux_container_Delay &delay_, ::moq::duration warmup_);
 		::moq::track_Subscription subscription(::moq::track_Subscription subscription) const;
@@ -6964,7 +6964,7 @@ namespace moq {
 		::std::array<::std::uint8_t, 16> md5;
 		friend bool operator==(const mux_codec_flac_Config &a, const mux_codec_flac_Config &b);
 		friend bool operator!=(const mux_codec_flac_Config &a, const mux_codec_flac_Config &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::result<::moq::mux_codec_flac_Config, ::moq::mux_codec_flac_Error> parse_stream_info(::moq::buf &buf_);
 		static ::moq::result<::moq::mux_codec_flac_Config, ::moq::mux_codec_flac_Error> parse(::moq::buf &buf_);
 		::moq::buf encode_stream_info() const;
@@ -6976,7 +6976,7 @@ namespace moq {
 		::std::uint8_t level;
 		::std::uint32_t coded_width;
 		::std::uint32_t coded_height;
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::result<::moq::mux_codec_h264_Sps, ::moq::mux_codec_h264_Error> parse(::rs::argument<::moq::values::slice_u8, ::rs::view> nal);
 	};
 	struct mux_codec_mp3_Config {
@@ -6987,7 +6987,7 @@ namespace moq {
 	class mux_codec_opus_Mapping {
 		friend bool operator==(const mux_codec_opus_Mapping &a, const mux_codec_opus_Mapping &b);
 		friend bool operator!=(const mux_codec_opus_Mapping &a, const mux_codec_opus_Mapping &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		::std::uint8_t family() const;
 		::std::uint8_t streams() const;
 		::std::uint8_t coupled() const;
@@ -7000,7 +7000,7 @@ namespace moq {
 		::moq::buf data;
 		bool independent;
 		::moq::duration duration;
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct mux_container_legacy_Wire {
 		::moq::mux_container_Kind _0;
@@ -7010,10 +7010,10 @@ namespace moq {
 	};
 	struct mux_container_mp4_Chapter {
 		::moq::Timestamp time;
-		::moq::buf title;
+		::moq::str title;
 		friend bool operator==(const mux_container_mp4_Chapter &a, const mux_container_mp4_Chapter &b);
 		friend bool operator!=(const mux_container_mp4_Chapter &a, const mux_container_mp4_Chapter &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct mux_container_raw_Wire {
 		::moq::mux_container_Kind _0;
@@ -7023,12 +7023,12 @@ namespace moq {
 		::moq::buf data;
 		friend bool operator==(const mux_container_ts_Descriptor &a, const mux_container_ts_Descriptor &b);
 		friend bool operator!=(const mux_container_ts_Descriptor &a, const mux_container_ts_Descriptor &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct mux_container_ReorderError_Depth {
 		::std::uint8_t reorder;
 		::std::uint32_t max;
-		::moq::buf codec;
+		::moq::str codec;
 	};
 	struct mux_container_ReorderError_Deepened {
 		::std::uint8_t declared;
@@ -7058,70 +7058,70 @@ namespace moq {
 	struct mux_rate_Target_Disabled {
 	};
 	struct mux_catalog_msf_Error_UnresolvableNamespace {
-		::moq::buf name;
-		::moq::buf namespace_;
+		::moq::str name;
+		::moq::str namespace_;
 	};
 	struct mux_catalog_msf_Error_InvalidUtf8 {
 	};
 	struct mux_catalog_msf_Error_ParseFrame {
 	};
 	struct mux_catalog_msf_Error_MissingCmafInit {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MalformedInitData {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MissingVideoCodec {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MissingAudioCodec {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_UnsupportedPackaging {
-		::moq::buf name;
-		::moq::buf packaging;
+		::moq::str name;
+		::moq::str packaging;
 	};
 	struct mux_catalog_msf_Error_MissingTextCodec {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_InvalidVideoCodec {
-		::moq::buf name;
-		::moq::buf codec;
+		::moq::str name;
+		::moq::str codec;
 	};
 	struct mux_catalog_msf_Error_InvalidAudioCodec {
-		::moq::buf name;
-		::moq::buf codec;
+		::moq::str name;
+		::moq::str codec;
 	};
 	struct mux_catalog_msf_Error_MissingAudioParams {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_UnsupportedDerivationPackaging {
-		::moq::buf name;
-		::moq::buf packaging;
+		::moq::str name;
+		::moq::str packaging;
 	};
 	struct mux_catalog_msf_Error_MalformedAac {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MalformedOpus {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MalformedFlac {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_OpusTrailingBytes {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_UnsupportedDerivationCodec {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MalformedInitSegment {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MissingInitMoov {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_catalog_msf_Error_MissingAudioSampleEntry {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct mux_codec_legacy_Error_Ac3HeaderTooShort {
 	};
@@ -7223,10 +7223,10 @@ namespace moq {
 	};
 	namespace values {
 		class map_tuple_string_mux_container_ts_Track {
-			explicit map_tuple_string_mux_container_ts_Track(::std::vector<::std::tuple<::moq::buf, ::moq::mux_container_ts_Track>> &&v);
+			explicit map_tuple_string_mux_container_ts_Track(::std::vector<::std::tuple<::moq::str, ::moq::mux_container_ts_Track>> &&v);
 			::rs::ref<map_tuple_string_mux_container_ts_Track> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_mux_container_ts_Track> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::mux_container_ts_Track>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::mux_container_ts_Track>> clone() const;
 		};
 		class map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry {
 			explicit map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry(::std::vector<::std::tuple<::std::uint16_t, ::std::vector<::std::tuple<::std::uint8_t, ::moq::mux_container_ts_SiEntry>>>> &&v);
@@ -7359,78 +7359,78 @@ namespace moq {
 	inline bool operator==(const mux_container_ts_Descriptor &a, const mux_container_ts_Descriptor &b);
 	inline bool operator==(::moq::mux_catalog_CatalogFormat a, ::moq::mux_catalog_CatalogFormat b);
 	inline bool operator!=(::moq::mux_catalog_CatalogFormat a, ::moq::mux_catalog_CatalogFormat b);
-	inline ::moq::buf mux_catalog_CatalogFormat_debug(::moq::mux_catalog_CatalogFormat self);
+	inline ::moq::str mux_catalog_CatalogFormat_debug(::moq::mux_catalog_CatalogFormat self);
 	inline mux_catalog_CatalogFormat mux_catalog_CatalogFormat_default();
 	inline ::moq::mux_catalog_CatalogFormat mux_catalog_CatalogFormat_DEFAULT();
 	inline ::rs::ref<::moq::values::str> mux_catalog_CatalogFormat_extension(::moq::mux_catalog_CatalogFormat self);
-	inline ::std::optional<::moq::mux_catalog_CatalogFormat> mux_catalog_CatalogFormat_detect(::rs::argument<::moq::values::str, ::rs::view> name);
+	inline ::std::optional<::moq::mux_catalog_CatalogFormat> mux_catalog_CatalogFormat_detect(::rs::argument<::moq::values::str, ::rs::str_view> name);
 	inline bool operator==(::moq::mux_container_Kind a, ::moq::mux_container_Kind b);
 	inline bool operator!=(::moq::mux_container_Kind a, ::moq::mux_container_Kind b);
-	inline ::moq::buf mux_container_Kind_debug(::moq::mux_container_Kind self);
+	inline ::moq::str mux_container_Kind_debug(::moq::mux_container_Kind self);
 	inline bool operator==(const ::moq::mux_container_ReorderError &a, const ::moq::mux_container_ReorderError &b);
 	inline bool operator!=(const ::moq::mux_container_ReorderError &a, const ::moq::mux_container_ReorderError &b);
-	inline ::moq::buf mux_container_ReorderError_to_string(const ::moq::mux_container_ReorderError &self);
-	inline ::moq::buf mux_container_ReorderError_debug(const ::moq::mux_container_ReorderError &self);
+	inline ::moq::str mux_container_ReorderError_to_string(const ::moq::mux_container_ReorderError &self);
+	inline ::moq::str mux_container_ReorderError_debug(const ::moq::mux_container_ReorderError &self);
 	inline bool operator==(::moq::mux_import_AudioFormat a, ::moq::mux_import_AudioFormat b);
 	inline bool operator!=(::moq::mux_import_AudioFormat a, ::moq::mux_import_AudioFormat b);
-	inline ::moq::buf mux_import_AudioFormat_to_string(::moq::mux_import_AudioFormat self);
-	inline ::moq::buf mux_import_AudioFormat_debug(::moq::mux_import_AudioFormat self);
+	inline ::moq::str mux_import_AudioFormat_to_string(::moq::mux_import_AudioFormat self);
+	inline ::moq::str mux_import_AudioFormat_debug(::moq::mux_import_AudioFormat self);
 	inline ::rs::ref<::moq::values::str> mux_import_AudioFormat_track_suffix(::moq::mux_import_AudioFormat self);
 	inline bool operator==(::moq::mux_import_ContainerFormat a, ::moq::mux_import_ContainerFormat b);
 	inline bool operator!=(::moq::mux_import_ContainerFormat a, ::moq::mux_import_ContainerFormat b);
-	inline ::moq::buf mux_import_ContainerFormat_to_string(::moq::mux_import_ContainerFormat self);
-	inline ::moq::buf mux_import_ContainerFormat_debug(::moq::mux_import_ContainerFormat self);
+	inline ::moq::str mux_import_ContainerFormat_to_string(::moq::mux_import_ContainerFormat self);
+	inline ::moq::str mux_import_ContainerFormat_debug(::moq::mux_import_ContainerFormat self);
 	inline bool operator==(const ::moq::mux_import_Format &a, const ::moq::mux_import_Format &b);
 	inline bool operator!=(const ::moq::mux_import_Format &a, const ::moq::mux_import_Format &b);
-	inline ::moq::buf mux_import_Format_to_string(const ::moq::mux_import_Format &self);
-	inline ::moq::buf mux_import_Format_debug(const ::moq::mux_import_Format &self);
+	inline ::moq::str mux_import_Format_to_string(const ::moq::mux_import_Format &self);
+	inline ::moq::str mux_import_Format_debug(const ::moq::mux_import_Format &self);
 	inline ::moq::mux_import_Kind mux_import_Format_kind(const ::moq::mux_import_Format &self);
 	inline bool operator==(::moq::mux_import_Kind a, ::moq::mux_import_Kind b);
 	inline bool operator!=(::moq::mux_import_Kind a, ::moq::mux_import_Kind b);
-	inline ::moq::buf mux_import_Kind_debug(::moq::mux_import_Kind self);
+	inline ::moq::str mux_import_Kind_debug(::moq::mux_import_Kind self);
 	inline ::rs::ref<::moq::values::str> mux_import_Kind_name(::moq::mux_import_Kind self);
 	inline bool operator==(::moq::mux_import_VideoFormat a, ::moq::mux_import_VideoFormat b);
 	inline bool operator!=(::moq::mux_import_VideoFormat a, ::moq::mux_import_VideoFormat b);
-	inline ::moq::buf mux_import_VideoFormat_to_string(::moq::mux_import_VideoFormat self);
-	inline ::moq::buf mux_import_VideoFormat_debug(::moq::mux_import_VideoFormat self);
+	inline ::moq::str mux_import_VideoFormat_to_string(::moq::mux_import_VideoFormat self);
+	inline ::moq::str mux_import_VideoFormat_debug(::moq::mux_import_VideoFormat self);
 	inline ::rs::ref<::moq::values::str> mux_import_VideoFormat_track_suffix(::moq::mux_import_VideoFormat self);
 	inline bool operator==(const ::moq::mux_rate_Target &a, const ::moq::mux_rate_Target &b);
 	inline bool operator!=(const ::moq::mux_rate_Target &a, const ::moq::mux_rate_Target &b);
-	inline ::moq::buf mux_rate_Target_debug(const ::moq::mux_rate_Target &self);
-	inline ::moq::buf mux_catalog_msf_Error_to_string(const ::moq::mux_catalog_msf_Error &self);
-	inline ::moq::buf mux_catalog_msf_Error_debug(const ::moq::mux_catalog_msf_Error &self);
-	inline ::moq::buf mux_codec_flac_Error_to_string(::moq::mux_codec_flac_Error self);
-	inline ::moq::buf mux_codec_flac_Error_debug(::moq::mux_codec_flac_Error self);
-	inline ::moq::buf mux_codec_legacy_Error_to_string(const ::moq::mux_codec_legacy_Error &self);
-	inline ::moq::buf mux_codec_legacy_Error_debug(const ::moq::mux_codec_legacy_Error &self);
-	inline ::moq::buf mux_codec_mp3_Error_to_string(::moq::mux_codec_mp3_Error self);
-	inline ::moq::buf mux_codec_mp3_Error_debug(::moq::mux_codec_mp3_Error self);
-	inline ::moq::buf mux_codec_opus_Error_to_string(const ::moq::mux_codec_opus_Error &self);
-	inline ::moq::buf mux_codec_opus_Error_debug(const ::moq::mux_codec_opus_Error &self);
-	inline ::moq::buf mux_codec_vp8_Error_to_string(::moq::mux_codec_vp8_Error self);
-	inline ::moq::buf mux_codec_vp8_Error_debug(::moq::mux_codec_vp8_Error self);
-	inline ::moq::buf mux_codec_vp9_Error_to_string(::moq::mux_codec_vp9_Error self);
-	inline ::moq::buf mux_codec_vp9_Error_debug(::moq::mux_codec_vp9_Error self);
-	inline ::moq::buf mux_container_fmp4_Chunk_debug(const ::moq::mux_container_fmp4_Chunk &self);
+	inline ::moq::str mux_rate_Target_debug(const ::moq::mux_rate_Target &self);
+	inline ::moq::str mux_catalog_msf_Error_to_string(const ::moq::mux_catalog_msf_Error &self);
+	inline ::moq::str mux_catalog_msf_Error_debug(const ::moq::mux_catalog_msf_Error &self);
+	inline ::moq::str mux_codec_flac_Error_to_string(::moq::mux_codec_flac_Error self);
+	inline ::moq::str mux_codec_flac_Error_debug(::moq::mux_codec_flac_Error self);
+	inline ::moq::str mux_codec_legacy_Error_to_string(const ::moq::mux_codec_legacy_Error &self);
+	inline ::moq::str mux_codec_legacy_Error_debug(const ::moq::mux_codec_legacy_Error &self);
+	inline ::moq::str mux_codec_mp3_Error_to_string(::moq::mux_codec_mp3_Error self);
+	inline ::moq::str mux_codec_mp3_Error_debug(::moq::mux_codec_mp3_Error self);
+	inline ::moq::str mux_codec_opus_Error_to_string(const ::moq::mux_codec_opus_Error &self);
+	inline ::moq::str mux_codec_opus_Error_debug(const ::moq::mux_codec_opus_Error &self);
+	inline ::moq::str mux_codec_vp8_Error_to_string(::moq::mux_codec_vp8_Error self);
+	inline ::moq::str mux_codec_vp8_Error_debug(::moq::mux_codec_vp8_Error self);
+	inline ::moq::str mux_codec_vp9_Error_to_string(::moq::mux_codec_vp9_Error self);
+	inline ::moq::str mux_codec_vp9_Error_debug(::moq::mux_codec_vp9_Error self);
+	inline ::moq::str mux_container_fmp4_Chunk_debug(const ::moq::mux_container_fmp4_Chunk &self);
 	inline ::moq::buf mux_container_fmp4_Chunk_data(const ::moq::mux_container_fmp4_Chunk &self);
 	inline ::moq::buf mux_container_fmp4_Chunk_into_data(const ::moq::mux_container_fmp4_Chunk &self);
 	inline ::std::optional<::moq::buf> mux_container_fmp4_Chunk_init(const ::moq::mux_container_fmp4_Chunk &self);
 	inline ::std::optional<::moq::mux_container_fmp4_Fragment> mux_container_fmp4_Chunk_fragment(const ::moq::mux_container_fmp4_Chunk &self);
 	inline bool operator==(::moq::mux_container_ts_Framing a, ::moq::mux_container_ts_Framing b);
 	inline bool operator!=(::moq::mux_container_ts_Framing a, ::moq::mux_container_ts_Framing b);
-	inline ::moq::buf mux_container_ts_Framing_debug(::moq::mux_container_ts_Framing self);
+	inline ::moq::str mux_container_ts_Framing_debug(::moq::mux_container_ts_Framing self);
 	inline mux_container_ts_Framing mux_container_ts_Framing_default();
 	inline bool operator==(const ::moq::mux_container_ts_Step &a, const ::moq::mux_container_ts_Step &b);
 	inline bool operator!=(const ::moq::mux_container_ts_Step &a, const ::moq::mux_container_ts_Step &b);
-	inline ::moq::buf mux_container_ts_Step_to_string(const ::moq::mux_container_ts_Step &self);
-	inline ::moq::buf mux_container_ts_Step_debug(const ::moq::mux_container_ts_Step &self);
+	inline ::moq::str mux_container_ts_Step_to_string(const ::moq::mux_container_ts_Step &self);
+	inline ::moq::str mux_container_ts_Step_debug(const ::moq::mux_container_ts_Step &self);
 	inline bool operator==(const ::moq::mux_codec_aac_adts_Error &a, const ::moq::mux_codec_aac_adts_Error &b);
 	inline bool operator!=(const ::moq::mux_codec_aac_adts_Error &a, const ::moq::mux_codec_aac_adts_Error &b);
-	inline ::moq::buf mux_codec_aac_adts_Error_to_string(const ::moq::mux_codec_aac_adts_Error &self);
-	inline ::moq::buf mux_codec_aac_adts_Error_debug(const ::moq::mux_codec_aac_adts_Error &self);
+	inline ::moq::str mux_codec_aac_adts_Error_to_string(const ::moq::mux_codec_aac_adts_Error &self);
+	inline ::moq::str mux_codec_aac_adts_Error_debug(const ::moq::mux_codec_aac_adts_Error &self);
 	inline bool operator==(::moq::mux_container_ts_stats_Class a, ::moq::mux_container_ts_stats_Class b);
 	inline bool operator!=(::moq::mux_container_ts_stats_Class a, ::moq::mux_container_ts_stats_Class b);
-	inline ::moq::buf mux_container_ts_stats_Class_debug(::moq::mux_container_ts_stats_Class self);
+	inline ::moq::str mux_container_ts_stats_Class_debug(::moq::mux_container_ts_stats_Class self);
 	inline mux_container_ts_stats_Class mux_container_ts_stats_Class_default();
 	inline ::moq::duration mux_container_DELAY_MAX();
 	inline ::moq::duration mux_rate_RETRY();
@@ -7454,7 +7454,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::hang_Catalog_Ext> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_catalog_Video> video_get() const;
 		::rs::ref<::moq::hang_catalog_Audio> audio_get() const;
 		::moq::hang_catalog_Timeline sync_get() const;
@@ -7468,7 +7468,7 @@ namespace rs::detail {
 		::rs::ref<::moq::hang_catalog_Skipped> skipped_get() const;
 		::moq::result<void, ::moq::hang_Error> check_renditions() const;
 		::moq::hang_Catalog without_ext() const;
-		::moq::result<::moq::buf, ::moq::hang_Error> to_json() const;
+		::moq::result<::moq::str, ::moq::hang_Error> to_json() const;
 		::moq::result<::moq::buf, ::moq::hang_Error> to_vec() const;
 		::moq::result<void, ::moq::hang_Error> to_writer(::moq::input writer) const;
 	};
@@ -7483,14 +7483,14 @@ namespace rs::detail {
 		void binary_set(::moq::hang_catalog_Binary value);
 		void stats_set(::std::optional<::moq::hang_catalog_Stats> value);
 		void echo_set(::std::optional<::moq::hang_catalog_Echo> value);
-		void include_set(::moq::taken<::std::tuple<::moq::view, ::moq::hang_catalog_Include>> value);
+		void include_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::hang_catalog_Include>> value);
 		void ext_set(::moq::mux_container_ts_Ext value);
 		void skipped_set(::moq::hang_catalog_Skipped value);
 	};
 	template <> struct ref_proxy<::moq::mux_Clock> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::Timestamp now() const;
 		::moq::result<::moq::Timestamp, ::moq::mux_Error> capture(const ::moq::clock_Instant &at) const;
 		::moq::Timescale timescale() const;
@@ -7504,7 +7504,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_Ingest> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::duration> max_age_get() const;
 		::rs::ref<::moq::bandwidth_Allocator> bandwidth_get() const;
 		::moq::duration linger_get() const;
@@ -7543,7 +7543,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_Source> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_echo_Rendition>> stats() const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_echo_Rendition>> stats() const;
 		::moq::broadcast_Consumer broadcast() const;
 		::moq::mux_Source_catalog_Extra_future catalog_Extra(::moq::mux_catalog_CatalogFormat format) const;
 		::moq::mux_Source_catalog_Ext_future catalog_Ext(::moq::mux_catalog_CatalogFormat format) const;
@@ -7561,8 +7561,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_Error> : ref_proxy<::moq::mux_Error> {
 		using ref_proxy<::moq::mux_Error>::ref_proxy;
@@ -7571,7 +7571,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_catalog_Estimate> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::duration> jitter_get() const;
 		::std::optional<::std::uint64_t> bitrate_get() const;
 		::std::optional<::moq::duration> delay_get() const;
@@ -7643,12 +7643,12 @@ namespace rs::detail {
 		::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> stats() const;
+		bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> stats() const;
 		::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_Config(::moq::track_Producer track, ::moq::mux_json_Config config, ::moq::mux_json_Options options) const;
 		::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_JsonConfig(::moq::track_Producer track, ::moq::hang_catalog_JsonConfig config, ::moq::mux_json_Options options) const;
 		::moq::result<::moq::mux_json_Stream_Json, ::moq::mux_Error> json_stream_Config(::moq::track_Producer track, ::moq::mux_json_Config config) const;
@@ -7719,12 +7719,12 @@ namespace rs::detail {
 		::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> stats() const;
+		bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> stats() const;
 		::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_Config(::moq::track_Producer track, ::moq::mux_json_Config config, ::moq::mux_json_Options options) const;
 		::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_JsonConfig(::moq::track_Producer track, ::moq::hang_catalog_JsonConfig config, ::moq::mux_json_Options options) const;
 		::moq::result<::moq::mux_json_Stream_Json, ::moq::mux_Error> json_stream_Config(::moq::track_Producer track, ::moq::mux_json_Config config) const;
@@ -7795,12 +7795,12 @@ namespace rs::detail {
 		::moq::result<::moq::mux_container_Producer_raw_Wire_VideoConfig, ::moq::mux_Error> track_raw_Wire_VideoConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_VideoConfig> config) const;
 		::moq::result<::moq::mux_container_Producer_raw_Wire_AudioConfig, ::moq::mux_Error> track_raw_Wire_AudioConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_AudioConfig> config) const;
 		::moq::result<::moq::mux_container_Producer_raw_Wire_TextConfig, ::moq::mux_Error> track_raw_Wire_TextConfig(::moq::track_Producer track, const ::moq::mux_container_raw_Wire &container, ::std::optional<::moq::hang_catalog_TextConfig> config) const;
-		bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::std::vector<::std::tuple<::moq::buf, ::moq::hang_stats_Rendition>> stats() const;
+		bool is_claimed_JsonConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_BinaryConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_VideoConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_AudioConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		bool is_claimed_TextConfig(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::std::vector<::std::tuple<::moq::str, ::moq::hang_stats_Rendition>> stats() const;
 		::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_Config(::moq::track_Producer track, ::moq::mux_json_Config config, ::moq::mux_json_Options options) const;
 		::moq::result<::moq::mux_json_Snapshot_Json, ::moq::mux_Error> json_snapshot_JsonConfig(::moq::track_Producer track, ::moq::hang_catalog_JsonConfig config, ::moq::mux_json_Options options) const;
 		::moq::result<::moq::mux_json_Stream_Json, ::moq::mux_Error> json_stream_Config(::moq::track_Producer track, ::moq::mux_json_Config config) const;
@@ -8020,7 +8020,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_catalog_VideoHint> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_hang_catalog_VideoCodec> codec_get() const;
 		::std::optional<::std::uint32_t> coded_width_get() const;
 		::std::optional<::std::uint32_t> coded_height_get() const;
@@ -8058,7 +8058,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_Read> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_container_Read> : ref_proxy<::moq::mux_container_Read> {
 		using ref_proxy<::moq::mux_container_Read>::ref_proxy;
@@ -10080,7 +10080,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_import_AudioInit> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::mux_import_AudioFormat format_get() const;
 		::rs::ref<::moq::values::slice_u8> data_get() const;
 		::rs::ref<::moq::values::option_string> label_get() const;
@@ -10092,14 +10092,14 @@ namespace rs::detail {
 		ref_mut_proxy *operator->() noexcept;
 		void format_set(::moq::mux_import_AudioFormat value);
 		void data_set(::moq::input value);
-		void label_set(::std::optional<::moq::input> value);
+		void label_set(::std::optional<::moq::str_input> value);
 		void container_set(::moq::hang_catalog_Container value);
 		void bitrate_set(const ::std::optional<::std::uint64_t> &value);
 	};
 	template <> struct ref_proxy<::moq::mux_import_ContainerInit> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::mux_import_ContainerFormat format_get() const;
 		::rs::ref<::moq::values::slice_u8> data_get() const;
 		::rs::ref<::moq::values::option_mux_catalog_Timebase> timebase_get() const;
@@ -10114,7 +10114,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_import_ContainerInit_Extra> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::mux_import_ContainerFormat format_get() const;
 		::rs::ref<::moq::values::slice_u8> data_get() const;
 		::rs::ref<::moq::values::option_mux_catalog_Timebase_Extra> timebase_get() const;
@@ -10129,7 +10129,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_import_ContainerInit_Ext> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::mux_import_ContainerFormat format_get() const;
 		::rs::ref<::moq::values::slice_u8> data_get() const;
 		::rs::ref<::moq::values::option_mux_catalog_Timebase_Ext> timebase_get() const;
@@ -10144,7 +10144,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_import_VideoInit> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::mux_import_VideoFormat format_get() const;
 		::rs::ref<::moq::values::slice_u8> data_get() const;
 		::rs::ref<::moq::values::option_string> label_get() const;
@@ -10156,7 +10156,7 @@ namespace rs::detail {
 		ref_mut_proxy *operator->() noexcept;
 		void format_set(::moq::mux_import_VideoFormat value);
 		void data_set(::moq::input value);
-		void label_set(::std::optional<::moq::input> value);
+		void label_set(::std::optional<::moq::str_input> value);
 		void hint_set(::moq::mux_catalog_VideoHint value);
 		void priority_set(::std::int8_t value);
 	};
@@ -10164,7 +10164,7 @@ namespace rs::detail {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
 		::moq::track_Demand demand() const;
-		::moq::buf name() const;
+		::moq::str name() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_import_Track> : ref_proxy<::moq::mux_import_Track> {
 		using ref_proxy<::moq::mux_import_Track>::ref_proxy;
@@ -10178,7 +10178,7 @@ namespace rs::detail {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
 		::moq::track_Demand demand() const;
-		::moq::buf name() const;
+		::moq::str name() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_import_TrackStream> : ref_proxy<::moq::mux_import_TrackStream> {
 		using ref_proxy<::moq::mux_import_TrackStream>::ref_proxy;
@@ -10227,18 +10227,18 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_json_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_string> schema_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_json_Config> : ref_proxy<::moq::mux_json_Config> {
 		using ref_proxy<::moq::mux_json_Config>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void schema_set(::std::optional<::moq::input> value);
+		void schema_set(::std::optional<::moq::str_input> value);
 	};
 	template <> struct ref_proxy<::moq::mux_json_Options> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		bool deltas_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_json_Options> : ref_proxy<::moq::mux_json_Options> {
@@ -10262,7 +10262,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_rate_Policy> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::bandwidth_Rate max_get() const;
 		::moq::bandwidth_Rate min_get() const;
 		::std::optional<::moq::bandwidth_Rate> lower_get() const;
@@ -10277,7 +10277,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_rate_Control> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::mux_rate_Target target() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_rate_Control> : ref_proxy<::moq::mux_rate_Control> {
@@ -10289,7 +10289,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_select_Broadcast> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		bool has_video() const;
 		bool has_audio() const;
 		void retain_Extra(const ::rs::ref_mut<::moq::hang_Catalog_Extra> &catalog) const;
@@ -10303,7 +10303,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_select_Video> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_select_Video> : ref_proxy<::moq::mux_select_Video> {
 		using ref_proxy<::moq::mux_select_Video>::ref_proxy;
@@ -10312,7 +10312,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_select_Audio> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_select_Audio> : ref_proxy<::moq::mux_select_Audio> {
 		using ref_proxy<::moq::mux_select_Audio>::ref_proxy;
@@ -10430,8 +10430,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_codec_aac_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_codec_aac_Error> : ref_proxy<::moq::mux_codec_aac_Error> {
 		using ref_proxy<::moq::mux_codec_aac_Error>::ref_proxy;
@@ -10453,8 +10453,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_codec_annexb_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_codec_annexb_Error> : ref_proxy<::moq::mux_codec_annexb_Error> {
 		using ref_proxy<::moq::mux_codec_annexb_Error>::ref_proxy;
@@ -10510,8 +10510,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_codec_h264_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_codec_h264_Error> : ref_proxy<::moq::mux_codec_h264_Error> {
 		using ref_proxy<::moq::mux_codec_h264_Error>::ref_proxy;
@@ -10520,7 +10520,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_codec_h264_Avcc> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint8_t profile_get() const;
 		::std::uint8_t constraints_get() const;
 		::std::uint8_t level_get() const;
@@ -10585,8 +10585,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_codec_h265_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_codec_h265_Error> : ref_proxy<::moq::mux_codec_h265_Error> {
 		using ref_proxy<::moq::mux_codec_h265_Error>::ref_proxy;
@@ -10595,7 +10595,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_codec_h265_Hvcc> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::size_t length_size_get() const;
 		::rs::ref<::moq::values::vec_bytes> vps_get() const;
 		::rs::ref<::moq::values::vec_bytes> sps_get() const;
@@ -10722,8 +10722,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_fmp4_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_container_fmp4_Error> : ref_proxy<::moq::mux_container_fmp4_Error> {
 		using ref_proxy<::moq::mux_container_fmp4_Error>::ref_proxy;
@@ -10808,7 +10808,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_mp4_Finish> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_container_mp4_Finish> : ref_proxy<::moq::mux_container_mp4_Finish> {
 		using ref_proxy<::moq::mux_container_mp4_Finish>::ref_proxy;
@@ -10817,7 +10817,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_Ext> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::mux_container_ts_Mpegts> mpegts_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_container_ts_Ext> : ref_proxy<::moq::mux_container_ts_Ext> {
@@ -10828,7 +10828,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_Mpegts> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_string_mux_container_ts_Track> tracks_get() const;
 		::rs::ref<::moq::values::vec_mux_container_ts_Descriptor> program_descriptors_get() const;
 		::rs::ref<::moq::values::option_mux_container_ts_Program> program_get() const;
@@ -10840,7 +10840,7 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::mux_container_ts_Mpegts> : ref_proxy<::moq::mux_container_ts_Mpegts> {
 		using ref_proxy<::moq::mux_container_ts_Mpegts>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void tracks_set(::moq::taken<::std::tuple<::moq::view, ::moq::mux_container_ts_Track>> value);
+		void tracks_set(::moq::taken<::std::tuple<::moq::str_view, ::moq::mux_container_ts_Track>> value);
 		void program_descriptors_set(const ::std::vector<::moq::mux_container_ts_Descriptor> &value);
 		void program_set(::std::optional<::moq::mux_container_ts_Program> value);
 		void si_set(::std::vector<::std::tuple<::std::uint16_t, ::std::vector<::std::tuple<::std::uint8_t, ::moq::mux_container_ts_SiEntry>>>> value);
@@ -10850,7 +10850,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_PassthroughTrack> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::string> track_get() const;
 		::std::optional<::std::uint16_t> pcr_pid_get() const;
 		bool random_access_get() const;
@@ -10858,14 +10858,14 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::mux_container_ts_PassthroughTrack> : ref_proxy<::moq::mux_container_ts_PassthroughTrack> {
 		using ref_proxy<::moq::mux_container_ts_PassthroughTrack>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void track_set(::moq::input value);
+		void track_set(::moq::str_input value);
 		void pcr_pid_set(const ::std::optional<::std::uint16_t> &value);
 		void random_access_set(bool value);
 	};
 	template <> struct ref_proxy<::moq::mux_container_ts_PesPacket> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint8_t stream_type_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_container_ts_PesPacket> : ref_proxy<::moq::mux_container_ts_PesPacket> {
@@ -10876,7 +10876,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_Program> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint16_t transport_stream_id_get() const;
 		::std::uint16_t program_number_get() const;
 		::std::uint16_t pmt_pid_get() const;
@@ -10891,20 +10891,20 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_SiEntry> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::string> track_get() const;
 		::std::optional<::moq::duration> interval_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_container_ts_SiEntry> : ref_proxy<::moq::mux_container_ts_SiEntry> {
 		using ref_proxy<::moq::mux_container_ts_SiEntry>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void track_set(::moq::input value);
+		void track_set(::moq::str_input value);
 		void interval_set(const ::std::optional<::moq::duration> &value);
 	};
 	template <> struct ref_proxy<::moq::mux_container_ts_Track> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint16_t pid_get() const;
 		::rs::ref<::moq::values::vec_mux_container_ts_Descriptor> descriptors_get() const;
 		::rs::ref<::moq::values::option_mux_container_ts_Verbatim> verbatim_get() const;
@@ -10921,7 +10921,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_Verbatim> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint8_t stream_type_get() const;
 		::moq::mux_container_ts_Framing framing_get() const;
 	};
@@ -10934,8 +10934,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::mux_container_ts_Error> : ref_proxy<::moq::mux_container_ts_Error> {
 		using ref_proxy<::moq::mux_container_ts_Error>::ref_proxy;
@@ -11041,7 +11041,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_Republished> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::mux_container_ts_Step step_get() const;
 		::rs::ref<::moq::mux_container_ts_stats_Snapshot> stats_get() const;
 	};
@@ -11167,7 +11167,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_stats_Report> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_mux_container_ts_stats_Snapshot> mpegts_get() const;
 		::rs::ref<::moq::values::option_mux_container_ts_stats_Release> release_get() const;
 	};
@@ -11180,7 +11180,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_stats_Snapshot> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_u16_mux_container_ts_stats_Stream> streams_get() const;
 		::std::uint64_t crc_error_get() const;
 		::std::uint64_t ts_sync_loss_get() const;
@@ -11212,7 +11212,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_stats_Stream> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::string> track_get() const;
 		::moq::mux_container_ts_stats_Class class_get() const;
 		::std::uint64_t units_get() const;
@@ -11230,7 +11230,7 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::mux_container_ts_stats_Stream> : ref_proxy<::moq::mux_container_ts_stats_Stream> {
 		using ref_proxy<::moq::mux_container_ts_stats_Stream>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void track_set(::moq::input value);
+		void track_set(::moq::str_input value);
 		void class_set(::moq::mux_container_ts_stats_Class value);
 		void units_set(::std::uint64_t value);
 		void quiet_set(const ::std::optional<::moq::duration> &value);
@@ -11247,7 +11247,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_stats_Export> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::map_tuple_u16_mux_container_ts_stats_Stream> streams_get() const;
 		::rs::ref<::moq::mux_container_ts_stats_Release> release_get() const;
 	};
@@ -11260,7 +11260,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::mux_container_ts_stats_Release> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint64_t dropped_get() const;
 		::std::uint64_t trimmed_get() const;
 		::std::uint64_t gaps_get() const;
@@ -11293,7 +11293,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_json_Timed_Catalog_Ext> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::hang_Catalog_Ext> value_get() const;
 		::moq::Timestamp at_get() const;
 	};
@@ -11477,13 +11477,13 @@ namespace moq {
 		DecodeError &operator=(DecodeError &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED DecodeError(const DecodeError &other) = default;
 		DecodeError &operator=(const DecodeError &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE Driver {
 		RUST2_FFI_UNCONSUMED Driver(Driver &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Driver &operator=(Driver &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::clock_Instant>, ::moq::Error> poll(const ::moq::clock_Instant &now, ::rs::ref<::moq::Waiter> waiter);
 	};
 	class RUST2_FFI_CONSUMABLE Identity {
@@ -11499,8 +11499,8 @@ namespace moq {
 		friend bool operator>=(const Identity &a, const Identity &b);
 		friend ::std::weak_ordering operator<=>(const Identity &a, const Identity &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::Identity random();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> as_str() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE bool is_minted() const;
@@ -11518,10 +11518,10 @@ namespace moq {
 		friend bool operator>=(const Path &a, const Path &b);
 		friend ::std::weak_ordering operator<=>(const Path &a, const Path &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static Path default_();
-		static ::moq::result<::moq::Path, ::moq::path_Error> new_(::rs::argument<::moq::values::str, ::rs::view> s);
+		static ::moq::result<::moq::Path, ::moq::path_Error> new_(::rs::argument<::moq::values::str, ::rs::str_view> s);
 		static ::moq::Path from_static(const ::rs::static_str &s);
 		RUST2_FFI_CALLABLE bool has_prefix(::rs::ref<::moq::Path> prefix) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Path> strip_prefix(::rs::ref<::moq::Path> prefix) const;
@@ -11548,16 +11548,16 @@ namespace moq {
 		friend bool operator>=(const Prefix &a, const Prefix &b);
 		friend ::std::weak_ordering operator<=>(const Prefix &a, const Prefix &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static Prefix default_();
 		static ::moq::Prefix all();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> as_str() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE bool is_empty() const;
-		RUST2_FFI_CALLABLE bool matches(::rs::argument<::moq::values::str, ::rs::view> path) const;
-		RUST2_FFI_CALLABLE bool overlaps(::rs::argument<::moq::values::str, ::rs::view> path) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Prefix, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::view> root) const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::Prefix> rebase(::rs::argument<::moq::values::str, ::rs::view> root) const;
+		RUST2_FFI_CALLABLE bool matches(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
+		RUST2_FFI_CALLABLE bool overlaps(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Prefix, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::Prefix> rebase(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
 	};
 	class RUST2_FFI_CONSUMABLE Prefixes {
 		RUST2_FFI_UNCONSUMED Prefixes(Prefixes &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -11566,17 +11566,17 @@ namespace moq {
 		friend bool operator==(const Prefixes &a, const Prefixes &b);
 		friend bool operator!=(const Prefixes &a, const Prefixes &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static Prefixes default_();
 		static ::moq::Prefixes new_();
 		static ::moq::Prefixes all();
 		RUST2_FFI_CALLABLE bool insert(::moq::Prefix prefix);
-		RUST2_FFI_CALLABLE bool matches(::rs::argument<::moq::values::str, ::rs::view> path) const;
+		RUST2_FFI_CALLABLE bool matches(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
 		RUST2_FFI_CALLABLE bool covers(::rs::ref<::moq::Prefixes> other) const;
-		RUST2_FFI_CALLABLE bool overlaps(::rs::argument<::moq::values::str, ::rs::view> path) const;
+		RUST2_FFI_CALLABLE bool overlaps(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
 		RUST2_FFI_CALLABLE ::moq::Prefixes intersect(::rs::ref<::moq::Prefixes> other) const;
-		RUST2_FFI_CALLABLE ::moq::Prefixes rebase(::rs::argument<::moq::values::str, ::rs::view> root) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Prefixes, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::view> root) const;
+		RUST2_FFI_CALLABLE ::moq::Prefixes rebase(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Prefixes, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
 		RUST2_FFI_CALLABLE ::std::vector<::moq::Prefix> iter() const;
 		RUST2_FFI_CALLABLE ::std::size_t len() const;
 		RUST2_FFI_CALLABLE bool is_empty() const;
@@ -11594,10 +11594,10 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::Server with_stats(::moq::stats_Session stats) &&;
 		RUST2_FFI_CONSUMES ::moq::Server with_limits(const ::moq::session_Limits &limits) &&;
 		RUST2_FFI_CONSUMES ::moq::Server with_versions(::moq::Versions versions) &&;
-		RUST2_FFI_CONSUMES ::moq::Server with_implementation(::moq::input implementation) &&;
+		RUST2_FFI_CONSUMES ::moq::Server with_implementation(::moq::str_input implementation) &&;
 		RUST2_FFI_CONSUMES ::moq::Server with_timeout(const ::std::optional<::moq::duration> &timeout) &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> deadline(const ::moq::clock_Instant &arrived) const;
-		RUST2_FFI_CONSUMES ::moq::Server with_receive_window(::std::uint64_t window) &&;
+		RUST2_FFI_CONSUMES ::moq::Server with_receive_window(::moq::non_zero<::std::uint64_t> window) &&;
 		RUST2_FFI_CONSUMES ::moq::Server with_cost(const ::moq::origin_Cost &cost) &&;
 		RUST2_FFI_CALLABLE ::moq::net_Server_accept_Session_future accept_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
 		RUST2_FFI_CALLABLE ::moq::net_Server_handshake_Session_future handshake_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
@@ -11608,7 +11608,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE Session clone() const;
 		friend bool operator==(const Session &a, const Session &b);
 		friend bool operator!=(const Session &a, const Session &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::Version version() const;
 		RUST2_FFI_CALLABLE ::moq::net_Session_peer_implementation_future peer_implementation() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::bandwidth_Consumer> send_bandwidth() const;
@@ -11644,9 +11644,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::Url>> url() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CONSUMES ::moq::Client with_token(const ::moq::setup_Token &token) &&;
 		RUST2_FFI_CONSUMES ::moq::Client with_auth(::moq::auth_Handle auth) &&;
-		RUST2_FFI_CONSUMES ::moq::Client with_implementation(::moq::input implementation) &&;
+		RUST2_FFI_CONSUMES ::moq::Client with_implementation(::moq::str_input implementation) &&;
 		RUST2_FFI_CONSUMES ::moq::Client with_cost(const ::moq::origin_Cost &cost) &&;
-		RUST2_FFI_CONSUMES ::moq::Client with_peer_node(::std::uint64_t node) &&;
+		RUST2_FFI_CONSUMES ::moq::Client with_peer_node(::moq::non_zero<::std::uint64_t> node) &&;
 		RUST2_FFI_CALLABLE ::moq::net_Client_connect_Session_future connect_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
 	};
 	class RUST2_FFI_CONSUMABLE Error {
@@ -11654,8 +11654,8 @@ namespace moq {
 		Error &operator=(Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED Error(const Error &other) = default;
 		Error &operator=(const Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::values::SessionError>> session() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::values::StreamError>> stream() const RUST2_FFI_LIFETIMEBOUND;
 		static ::moq::Error from_transport_Error(::moq::Error err);
@@ -11670,8 +11670,8 @@ namespace moq {
 		friend bool operator==(const Version &a, const Version &b);
 		friend bool operator!=(const Version &a, const Version &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::std::vector<::moq::Version> ALL();
 		RUST2_FFI_CALLABLE bool has_request_path() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> as_str() const;
@@ -11683,9 +11683,9 @@ namespace moq {
 		Versions &operator=(Versions &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED Versions(const Versions &other) = default;
 		Versions &operator=(const Versions &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static Versions default_();
-		RUST2_FFI_CALLABLE ::std::vector<::moq::buf> alpns() const;
+		RUST2_FFI_CALLABLE ::std::vector<::moq::str> alpns() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Versions> filter(::rs::ref<::moq::Versions> other) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Version> select(const ::moq::Version &version) const;
 		RUST2_FFI_CALLABLE bool contains(const ::moq::Version &version) const;
@@ -11708,13 +11708,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::slice_u8> token() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::moq::net_auth_Request_closed_future closed() const;
 		RUST2_FFI_CONSUMES ::moq::auth_Issued accept(::moq::auth_Grant grant) &&;
-		RUST2_FFI_CONSUMES void reject(const ::moq::SessionError &code, ::moq::input reason) &&;
+		RUST2_FFI_CONSUMES void reject(const ::moq::SessionError &code, ::moq::str_input reason) &&;
 	};
 	class RUST2_FFI_CONSUMABLE auth_Issued {
 		RUST2_FFI_UNCONSUMED auth_Issued(auth_Issued &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		auth_Issued &operator=(auth_Issued &&other) noexcept = default;
 		RUST2_FFI_CALLABLE void update(::moq::auth_Grant grant) const;
-		RUST2_FFI_CONSUMES void revoke(const ::moq::SessionError &code, ::moq::input reason) &&;
+		RUST2_FFI_CONSUMES void revoke(const ::moq::SessionError &code, ::moq::str_input reason) &&;
 		RUST2_FFI_CALLABLE ::moq::net_auth_Issued_closed_future closed() const;
 	};
 	class RUST2_FFI_CONSUMABLE auth_Grant {
@@ -11723,7 +11723,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE auth_Grant clone() const;
 		friend bool operator==(const auth_Grant &a, const auth_Grant &b);
 		friend bool operator!=(const auth_Grant &a, const auth_Grant &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static auth_Grant default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Prefixes> publish_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void publish_set(::moq::Prefixes value);
@@ -11751,7 +11751,7 @@ namespace moq {
 		auth_Credential &operator=(const auth_Credential &other) = default;
 		friend bool operator==(const auth_Credential &a, const auth_Credential &b);
 		friend bool operator!=(const auth_Credential &a, const auth_Credential &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::auth_Watch grant() const;
 		RUST2_FFI_CALLABLE ::moq::net_auth_Credential_closed_future closed() const;
 		RUST2_FFI_CALLABLE ::moq::net_auth_Credential_answered_future answered() const;
@@ -11763,7 +11763,7 @@ namespace moq {
 		auth_Token &operator=(const auth_Token &other) = default;
 		friend bool operator==(const auth_Token &a, const auth_Token &b);
 		friend bool operator!=(const auth_Token &a, const auth_Token &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> as_str() const RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE auth_Tokens {
@@ -11782,10 +11782,10 @@ namespace moq {
 		goaway_Goaway &operator=(const goaway_Goaway &other) = default;
 		friend bool operator==(const goaway_Goaway &a, const goaway_Goaway &b);
 		friend bool operator!=(const goaway_Goaway &a, const goaway_Goaway &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static goaway_Goaway default_();
 		static ::moq::goaway_Goaway new_();
-		static ::moq::goaway_Goaway redirect(::moq::input uri);
+		static ::moq::goaway_Goaway redirect(::moq::str_input uri);
 		RUST2_FFI_CONSUMES ::moq::goaway_Goaway with_timeout(const ::std::optional<::moq::duration> &timeout) &&;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> uri() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> timeout() const;
@@ -11804,10 +11804,10 @@ namespace moq {
 		friend bool operator==(const path_Relative &a, const path_Relative &b);
 		friend bool operator!=(const path_Relative &a, const path_Relative &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static path_Relative default_();
-		static ::moq::result<::moq::path_Relative, ::moq::path_Error> new_(::rs::argument<::moq::values::str, ::rs::view> s);
+		static ::moq::result<::moq::path_Relative, ::moq::path_Error> new_(::rs::argument<::moq::values::str, ::rs::str_view> s);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> as_str() const RUST2_FFI_LIFETIMEBOUND;
 		static ::moq::path_Relative empty();
 		RUST2_FFI_CALLABLE bool is_empty() const;
@@ -11819,7 +11819,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE reconnect_Backoff clone() const;
 		friend bool operator==(const reconnect_Backoff &a, const reconnect_Backoff &b);
 		friend bool operator!=(const reconnect_Backoff &a, const reconnect_Backoff &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static reconnect_Backoff default_();
 		RUST2_FFI_CALLABLE ::moq::duration initial_get() const;
 		RUST2_FFI_CALLABLE void initial_set(::moq::duration value);
@@ -11838,7 +11838,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE reconnect_Handover clone() const;
 		friend bool operator==(const reconnect_Handover &a, const reconnect_Handover &b);
 		friend bool operator!=(const reconnect_Handover &a, const reconnect_Handover &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static reconnect_Handover default_();
 		RUST2_FFI_CALLABLE ::moq::reconnect_Redirect redirect_get() const;
 		RUST2_FFI_CALLABLE void redirect_set(::moq::reconnect_Redirect value);
@@ -11851,7 +11851,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE reconnect_Config clone() const;
 		friend bool operator==(const reconnect_Config &a, const reconnect_Config &b);
 		friend bool operator!=(const reconnect_Config &a, const reconnect_Config &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static reconnect_Config default_();
 		RUST2_FFI_CALLABLE ::moq::reconnect_Backoff backoff_get() const;
 		RUST2_FFI_CALLABLE void backoff_set(const ::moq::reconnect_Backoff &value);
@@ -11871,7 +11871,7 @@ namespace moq {
 		server_Handshake &operator=(server_Handshake &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> path() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::setup_Role> role() const;
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> peer_node() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::non_zero<::std::uint64_t>> peer_node() const;
 		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::values::str>> peer_implementation() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::moq::auth_Handle auth() const;
 		RUST2_FFI_CALLABLE ::moq::auth_Requests requests();
@@ -11879,11 +11879,11 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_publisher_Producer(::rs::ref<::moq::origin_Producer> publish) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_publisher_Consumer(::rs::ref<::moq::origin_Consumer> publish) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_subscriber(::moq::origin_Producer subscribe) &&;
-		RUST2_FFI_CONSUMES ::moq::server_Handshake with_peer_node(::std::uint64_t node) &&;
+		RUST2_FFI_CONSUMES ::moq::server_Handshake with_peer_node(::moq::non_zero<::std::uint64_t> node) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_stats(::moq::stats_Session stats) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_limits(const ::moq::session_Limits &limits) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_cost(const ::moq::origin_Cost &cost) &&;
-		RUST2_FFI_CONSUMES ::moq::server_Handshake with_receive_window(::std::uint64_t window) &&;
+		RUST2_FFI_CONSUMES ::moq::server_Handshake with_receive_window(::moq::non_zero<::std::uint64_t> window) &&;
 		RUST2_FFI_CALLABLE ::moq::net_server_Handshake_expired_future expired();
 		RUST2_FFI_CONSUMES ::moq::net_server_Handshake_ok_future ok() &&;
 		RUST2_FFI_CONSUMES void close(::moq::Error err) &&;
@@ -11894,7 +11894,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE session_Stats clone() const;
 		friend bool operator==(const session_Stats &a, const session_Stats &b);
 		friend bool operator!=(const session_Stats &a, const session_Stats &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static session_Stats default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> rtt_get() const;
 		RUST2_FFI_CALLABLE void rtt_set(const ::std::optional<::moq::duration> &value);
@@ -11929,7 +11929,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE session_Limits clone() const;
 		friend bool operator==(const session_Limits &a, const session_Limits &b);
 		friend bool operator!=(const session_Limits &a, const session_Limits &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static session_Limits default_();
 		RUST2_FFI_CALLABLE ::std::size_t announces_get() const;
 		RUST2_FFI_CALLABLE void announces_set(::std::size_t value);
@@ -11944,8 +11944,8 @@ namespace moq {
 		friend bool operator==(const stats_Tier &a, const stats_Tier &b);
 		friend bool operator!=(const stats_Tier &a, const stats_Tier &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static stats_Tier default_();
 		static ::moq::stats_Tier new_(::moq::Path label);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> label() const RUST2_FFI_LIFETIMEBOUND;
@@ -11958,7 +11958,7 @@ namespace moq {
 		stats_Snapshot &operator=(const stats_Snapshot &other) = default;
 		friend bool operator==(const stats_Snapshot &a, const stats_Snapshot &b);
 		friend bool operator!=(const stats_Snapshot &a, const stats_Snapshot &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static stats_Snapshot default_();
 		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::stats_Tier, ::moq::stats_Message, ::moq::stats_Totals>> control() const;
 		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::moq::stats_Tier, ::moq::stats_Role, ::moq::stats_Traffic>> traffic() const;
@@ -11969,7 +11969,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED stats_Report(stats_Report &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		stats_Report &operator=(stats_Report &&other) noexcept = default;
 		RUST2_FFI_CALLABLE stats_Report clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static stats_Report default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_stats_TrafficEntry> traffic_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void traffic_set(::std::vector<::moq::stats_TrafficEntry> value);
@@ -11980,7 +11980,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED stats_TrafficEntry(stats_TrafficEntry &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		stats_TrafficEntry &operator=(stats_TrafficEntry &&other) noexcept = default;
 		RUST2_FFI_CALLABLE stats_TrafficEntry clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> path_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void path_set(::moq::Path value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::stats_Tier> tier_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -12000,7 +12000,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE stats_Announced clone() const;
 		friend bool operator==(const stats_Announced &a, const stats_Announced &b);
 		friend bool operator!=(const stats_Announced &a, const stats_Announced &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static stats_Announced default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Wall> publisher_get() const;
 		RUST2_FFI_CALLABLE void publisher_set(const ::std::optional<::moq::clock_Wall> &value);
@@ -12011,7 +12011,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED stats_SessionEntry(stats_SessionEntry &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		stats_SessionEntry &operator=(stats_SessionEntry &&other) noexcept = default;
 		RUST2_FFI_CALLABLE stats_SessionEntry clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::stats_Tier> tier_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void tier_set(::moq::stats_Tier value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> root_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -12027,7 +12027,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED stats_Config(stats_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		stats_Config &operator=(stats_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE stats_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static stats_Config default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Prefixes> exclude_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void exclude_set(::moq::Prefixes value);
@@ -12064,7 +12064,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED stats_Refusal(stats_Refusal &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		stats_Refusal &operator=(stats_Refusal &&other) noexcept = default;
 		RUST2_FFI_CALLABLE stats_Refusal clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> label_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void label_set(::moq::Path value);
 		RUST2_FFI_CALLABLE ::moq::stats_RefusalKind reason_get() const;
@@ -12075,7 +12075,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED stats_SessionInfo(stats_SessionInfo &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		stats_SessionInfo &operator=(stats_SessionInfo &&other) noexcept = default;
 		RUST2_FFI_CALLABLE stats_SessionInfo clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> label_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void label_set(::moq::Path value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> root_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -12102,7 +12102,7 @@ namespace moq {
 		stats_Bill &operator=(stats_Bill &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED stats_Bill(const stats_Bill &other) = default;
 		stats_Bill &operator=(const stats_Bill &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static stats_Bill default_();
 		RUST2_FFI_CALLABLE void deliver(::std::uint64_t bytes) const;
 	};
@@ -12111,7 +12111,7 @@ namespace moq {
 		transport_Wire &operator=(transport_Wire &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED transport_Wire(const transport_Wire &other) = default;
 		transport_Wire &operator=(const transport_Wire &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static transport_Wire default_();
 		static ::moq::transport_Wire new_();
 		RUST2_FFI_CALLABLE ::std::uint64_t sent_bytes() const;
@@ -12135,7 +12135,7 @@ namespace moq {
 		transport_Probe &operator=(transport_Probe &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED transport_Probe(const transport_Probe &other) = default;
 		transport_Probe &operator=(const transport_Probe &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static transport_Probe default_();
 		static ::moq::transport_Probe new_();
 		RUST2_FFI_CALLABLE ::moq::bandwidth_Rate target() const;
@@ -12145,7 +12145,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED bandwidth_Limit(bandwidth_Limit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		bandwidth_Limit &operator=(bandwidth_Limit &&other) noexcept = default;
 		RUST2_FFI_CALLABLE bandwidth_Limit clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static bandwidth_Limit default_();
 		static ::moq::bandwidth_Limit new_(const ::moq::bandwidth_Cap *cap);
 		RUST2_FFI_CALLABLE void set(const ::moq::bandwidth_Cap *cap) const;
@@ -12179,7 +12179,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE bandwidth_Cap clone() const;
 		friend bool operator==(const bandwidth_Cap &a, const bandwidth_Cap &b);
 		friend bool operator!=(const bandwidth_Cap &a, const bandwidth_Cap &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::bandwidth_Rate rate_get() const;
 		RUST2_FFI_CALLABLE void rate_set(const ::moq::bandwidth_Rate &value);
 		RUST2_FFI_CALLABLE ::moq::duration burst_get() const;
@@ -12209,7 +12209,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED bandwidth_Allocator(bandwidth_Allocator &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		bandwidth_Allocator &operator=(bandwidth_Allocator &&other) noexcept = default;
 		RUST2_FFI_CALLABLE bandwidth_Allocator clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static bandwidth_Allocator default_();
 		static ::moq::bandwidth_Allocator new_(::moq::bandwidth_Consumer estimate);
 		RUST2_FFI_CALLABLE void set_target(const ::std::optional<::moq::bandwidth_Rate> &target) const;
@@ -12220,7 +12220,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED bandwidth_Viewers(bandwidth_Viewers &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		bandwidth_Viewers &operator=(bandwidth_Viewers &&other) noexcept = default;
 		RUST2_FFI_CALLABLE bandwidth_Viewers clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static bandwidth_Viewers default_();
 		static ::moq::bandwidth_Rate MAX_TARGET();
 		static ::moq::bandwidth_Viewers new_(::moq::bandwidth_Weak estimate);
@@ -12247,9 +12247,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE broadcast_Consumer clone() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::broadcast_Tracks, ::moq::Error> tracks() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::broadcast_Info> info() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::track_Consumer, ::moq::Error> track(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::meta_Consumer, ::moq::Error> meta(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::datagram_Consumer, ::moq::Error> datagrams(::rs::argument<::moq::values::str, ::rs::view> name) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::track_Consumer, ::moq::Error> track(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::meta_Consumer, ::moq::Error> meta(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::datagram_Consumer, ::moq::Error> datagrams(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::moq::net_broadcast_Consumer_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_clone(::rs::ref<::moq::broadcast_Consumer> other) const;
@@ -12265,7 +12265,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED broadcast_Info(broadcast_Info &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		broadcast_Info &operator=(broadcast_Info &&other) noexcept = default;
 		RUST2_FFI_CALLABLE broadcast_Info clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static broadcast_Info default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::cache_Pool> pool_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void pool_set(::moq::cache_Pool value);
@@ -12285,12 +12285,12 @@ namespace moq {
 		static ::moq::broadcast_Producer new_(::moq::broadcast_Info info);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::broadcast_Info> info() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Demand demand() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Producer> create_track(::rs::argument<::moq::values::str, ::rs::view> name, ::std::optional<::moq::track_Info> info) const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::datagram_Producer> create_datagrams(::rs::argument<::moq::values::str, ::rs::view> name, const ::moq::datagram_Info &info) const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Request> reserve_track(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Request> reserve_unlisted_track(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::moq::track_Producer unique_track(::rs::argument<::moq::values::str, ::rs::view> suffix, ::std::optional<::moq::track_Info> info) const;
-		RUST2_FFI_CALLABLE ::moq::buf unique_name(::rs::argument<::moq::values::str, ::rs::view> suffix) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Producer> create_track(::rs::argument<::moq::values::str, ::rs::str_view> name, ::std::optional<::moq::track_Info> info) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::datagram_Producer> create_datagrams(::rs::argument<::moq::values::str, ::rs::str_view> name, const ::moq::datagram_Info &info) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Request> reserve_track(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Request> reserve_unlisted_track(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::moq::track_Producer unique_track(::rs::argument<::moq::values::str, ::rs::str_view> suffix, ::std::optional<::moq::track_Info> info) const;
+		RUST2_FFI_CALLABLE ::moq::str unique_name(::rs::argument<::moq::values::str, ::rs::str_view> suffix) const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Requests requests() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Consumer consume() const;
 		RUST2_FFI_CALLABLE void close() const;
@@ -12313,9 +12313,9 @@ namespace moq {
 		broadcast_Lister &operator=(broadcast_Lister &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::net_broadcast_Lister_poll_wanted_future poll_wanted() const;
 		RUST2_FFI_CALLABLE ::moq::net_broadcast_Lister_poll_unwanted_future poll_unwanted() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> add(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::track_Info info) const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> remove(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::view> name) const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> finish(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::view> name) const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> add(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::track_Info info) const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> remove(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> finish(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::str_view> name) const;
 		RUST2_FFI_CALLABLE void synced() const;
 		RUST2_FFI_CALLABLE void clear() const;
 		RUST2_FFI_CALLABLE void end() const;
@@ -12332,14 +12332,14 @@ namespace moq {
 		broadcast_TracksEvent &operator=(broadcast_TracksEvent &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED broadcast_TracksEvent(const broadcast_TracksEvent &other) = default;
 		broadcast_TracksEvent &operator=(const broadcast_TracksEvent &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE cache_Config {
 		RUST2_FFI_UNCONSUMED cache_Config(cache_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		cache_Config &operator=(cache_Config &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED cache_Config(const cache_Config &other) = default;
 		cache_Config &operator=(const cache_Config &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static cache_Config default_();
 		RUST2_FFI_CONSUMES ::moq::cache_Config with_capacity(const ::std::optional<::std::uint64_t> &capacity) &&;
 		RUST2_FFI_CONSUMES ::moq::cache_Config with_expiry(const ::std::optional<::moq::duration> &expiry) &&;
@@ -12349,7 +12349,7 @@ namespace moq {
 		cache_Pool &operator=(cache_Pool &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED cache_Pool(const cache_Pool &other) = default;
 		cache_Pool &operator=(const cache_Pool &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static cache_Pool default_();
 		static ::moq::cache_Pool new_(::moq::cache_Config config);
 		static ::moq::cache_Pool unbounded();
@@ -12366,7 +12366,7 @@ namespace moq {
 		cache_PoolWeak &operator=(cache_PoolWeak &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED cache_PoolWeak(const cache_PoolWeak &other) = default;
 		cache_PoolWeak &operator=(const cache_PoolWeak &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::cache_Pool> upgrade() const;
 	};
 	class RUST2_FFI_CONSUMABLE datagram_Producer {
@@ -12406,7 +12406,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE datagram_Info clone() const;
 		friend bool operator==(const datagram_Info &a, const datagram_Info &b);
 		friend bool operator!=(const datagram_Info &a, const datagram_Info &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static datagram_Info default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timescale> timescale_get() const;
 		RUST2_FFI_CALLABLE void timescale_set(const ::std::optional<::moq::Timescale> &value);
@@ -12490,7 +12490,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED group_Fetch(group_Fetch &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		group_Fetch &operator=(group_Fetch &&other) noexcept = default;
 		RUST2_FFI_CALLABLE group_Fetch clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static group_Fetch default_();
 		RUST2_FFI_CALLABLE ::std::int8_t priority_get() const;
 		RUST2_FFI_CALLABLE void priority_set(::std::int8_t value);
@@ -12510,7 +12510,7 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE meta_Group {
 		RUST2_FFI_UNCONSUMED meta_Group(meta_Group &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		meta_Group &operator=(meta_Group &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t index() const;
 		RUST2_FFI_CALLABLE ::moq::net_meta_Group_next_header_future next_header();
 		RUST2_FFI_CALLABLE ::std::uint64_t start_get() const;
@@ -12619,7 +12619,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE track_Info clone() const;
 		friend bool operator==(const track_Info &a, const track_Info &b);
 		friend bool operator!=(const track_Info &a, const track_Info &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static track_Info default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timescale> timescale_get() const;
 		RUST2_FFI_CALLABLE void timescale_set(const ::std::optional<::moq::Timescale> &value);
@@ -12646,7 +12646,7 @@ namespace moq {
 		friend bool operator==(const track_Refresh &a, const track_Refresh &b);
 		friend bool operator!=(const track_Refresh &a, const track_Refresh &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static track_Refresh default_();
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint32_t> ratio_get() const;
 		RUST2_FFI_CALLABLE void ratio_set(const ::std::optional<::std::uint32_t> &value);
@@ -12717,7 +12717,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE track_Subscription clone() const;
 		friend bool operator==(const track_Subscription &a, const track_Subscription &b);
 		friend bool operator!=(const track_Subscription &a, const track_Subscription &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static track_Subscription default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_track_Range> ranges_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void ranges_set(const ::std::vector<::moq::track_Range> &value);
@@ -12763,10 +12763,10 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED origin_Config(origin_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_Config &operator=(origin_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE origin_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static origin_Config default_();
-		RUST2_FFI_CALLABLE ::std::size_t max_hops_get() const;
-		RUST2_FFI_CALLABLE void max_hops_set(::std::size_t value);
+		RUST2_FFI_CALLABLE ::moq::non_zero<::std::size_t> max_hops_get() const;
+		RUST2_FFI_CALLABLE void max_hops_set(::moq::non_zero<::std::size_t> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::cache_Pool> pool_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void pool_set(::moq::cache_Pool value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> cache_duration_get() const;
@@ -12778,21 +12778,21 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED origin_Consumer(origin_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_Consumer &operator=(origin_Consumer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE origin_Consumer clone() const;
-		RUST2_FFI_CALLABLE ::std::uint64_t node() const;
+		RUST2_FFI_CALLABLE ::moq::non_zero<::std::uint64_t> node() const;
 		RUST2_FFI_CONSUMES ::moq::origin_Consumer local() &&;
 		RUST2_FFI_CONSUMES ::moq::origin_Consumer with_hidden(bool hidden) &&;
 		RUST2_FFI_CONSUMES ::moq::origin_Consumer covering() &&;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> exclude(::moq::input prefix) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> exclude(::moq::str_input prefix) const;
 		RUST2_FFI_CONSUMES ::moq::origin_Consumer with_stats(::moq::stats_Session session) &&;
 		RUST2_FFI_CALLABLE ::moq::announce_Consumer announced() const;
 		RUST2_FFI_CALLABLE ::moq::origin_Routes routes() const;
 		RUST2_FFI_CALLABLE ::moq::origin_Consumer consume() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Following, ::moq::Error> follow(::moq::input path, ::std::optional<::moq::Identity> identity) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> scope(::moq::input root, ::rs::ref<::moq::Prefixes> prefixes) const;
-		RUST2_FFI_CALLABLE ::moq::net_origin_Consumer_request_future request(::moq::input path, ::std::optional<::moq::Identity> identity) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Following, ::moq::Error> follow(::moq::str_input path_, ::std::optional<::moq::Identity> identity) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> scope(::moq::str_input root, ::rs::ref<::moq::Prefixes> prefixes) const;
+		RUST2_FFI_CALLABLE ::moq::net_origin_Consumer_request_future request(::moq::str_input path_, ::std::optional<::moq::Identity> identity) const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> root() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::moq::Prefixes allowed() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input path) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input path_) const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_Driver {
 		RUST2_FFI_UNCONSUMED origin_Driver(origin_Driver &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -12808,17 +12808,17 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::origin_Producer with_link(::moq::origin_Link link) &&;
 		RUST2_FFI_CONSUMES ::moq::origin_Producer with_priority(const ::moq::origin_Priority &priority) &&;
 		RUST2_FFI_CALLABLE ::moq::origin_Config config() const;
-		RUST2_FFI_CALLABLE ::std::uint64_t node() const;
-		RUST2_FFI_CALLABLE bool is_own(::std::uint64_t id) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Route, ::moq::Error> route(::moq::input path, ::moq::origin_RouteOptions options) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Claim, ::moq::Error> claim(::moq::input prefix, ::moq::origin_RouteOptions options) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> scope(::moq::input root, ::rs::ref<::moq::Prefixes> prefixes) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> exclude(::moq::input prefix) const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> mount(::moq::input at, ::moq::input target) const;
+		RUST2_FFI_CALLABLE ::moq::non_zero<::std::uint64_t> node() const;
+		RUST2_FFI_CALLABLE bool is_own(::moq::non_zero<::std::uint64_t> id) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Route, ::moq::Error> route(::moq::str_input path_, ::moq::origin_RouteOptions options) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Claim, ::moq::Error> claim(::moq::str_input prefix, ::moq::origin_RouteOptions options) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> scope(::moq::str_input root, ::rs::ref<::moq::Prefixes> prefixes) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> exclude(::moq::str_input prefix) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Producer, ::moq::Error> mount(::moq::str_input at, ::moq::str_input target) const;
 		RUST2_FFI_CALLABLE ::moq::origin_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> root() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::moq::Prefixes allowed() const;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input path) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input path_) const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_Request {
 		RUST2_FFI_UNCONSUMED origin_Request(origin_Request &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -12849,7 +12849,7 @@ namespace moq {
 		origin_RouteInfo &operator=(const origin_RouteInfo &other) = default;
 		friend bool operator==(const origin_RouteInfo &a, const origin_RouteInfo &b);
 		friend bool operator!=(const origin_RouteInfo &a, const origin_RouteInfo &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Identity> identity() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::moq::origin_Cost cost() const;
 		RUST2_FFI_CALLABLE bool available() const;
@@ -12860,7 +12860,7 @@ namespace moq {
 		origin_RouteOptions &operator=(origin_RouteOptions &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED origin_RouteOptions(const origin_RouteOptions &other) = default;
 		origin_RouteOptions &operator=(const origin_RouteOptions &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static origin_RouteOptions default_();
 		static ::moq::origin_RouteOptions hidden();
 		RUST2_FFI_CONSUMES ::moq::origin_RouteOptions with_cost(const ::moq::origin_Cost &cost) &&;
@@ -12871,7 +12871,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED origin_RouteEvent(origin_RouteEvent &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_RouteEvent &operator=(origin_RouteEvent &&other) noexcept = default;
 		RUST2_FFI_CALLABLE origin_RouteEvent clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::origin_RouteKind kind_get() const;
 		RUST2_FFI_CALLABLE void kind_set(::moq::origin_RouteKind value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::announce_Announce> announce_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -12885,7 +12885,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::moq::net_origin_Routes_poll_synced_future poll_synced() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> root() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input prefix) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input prefix) const;
 	};
 	class RUST2_FFI_CONSUMABLE announce_Consumer {
 		RUST2_FFI_UNCONSUMED announce_Consumer(announce_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -12895,20 +12895,20 @@ namespace moq {
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::moq::net_announce_Consumer_poll_synced_future poll_synced() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> root() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input prefix) const;
+		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input prefix) const;
 	};
 	class RUST2_FFI_CONSUMABLE announce_Event {
 		RUST2_FFI_UNCONSUMED announce_Event(announce_Event &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		announce_Event &operator=(announce_Event &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED announce_Event(const announce_Event &other) = default;
 		announce_Event &operator=(const announce_Event &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE announce_Announce {
 		RUST2_FFI_UNCONSUMED announce_Announce(announce_Announce &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		announce_Announce &operator=(announce_Announce &&other) noexcept = default;
 		RUST2_FFI_CALLABLE announce_Announce clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Path> prefix_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void prefix_set(::moq::Path value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::origin_RouteInfo> route_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -12918,12 +12918,12 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED transport_memory_Config(transport_memory_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		transport_memory_Config &operator=(transport_memory_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE transport_memory_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static transport_memory_Config default_();
 		RUST2_FFI_CALLABLE ::std::size_t stream_buffer_get() const;
 		RUST2_FFI_CALLABLE void stream_buffer_set(::std::size_t value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> protocol_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void protocol_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void protocol_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::size_t> max_concurrent_uni_streams_get() const;
 		RUST2_FFI_CALLABLE void max_concurrent_uni_streams_set(const ::std::optional<::std::size_t> &value);
 		RUST2_FFI_CALLABLE ::std::optional<::std::size_t> max_concurrent_bi_streams_get() const;
@@ -12943,7 +12943,7 @@ namespace moq {
 		transport_memory_Closer &operator=(transport_memory_Closer &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED transport_memory_Closer(const transport_memory_Closer &other) = default;
 		transport_memory_Closer &operator=(const transport_memory_Closer &other) = default;
-		RUST2_FFI_CALLABLE void close(::std::uint32_t code, ::rs::argument<::moq::values::str, ::rs::view> reason) const;
+		RUST2_FFI_CALLABLE void close(::std::uint32_t code, ::rs::argument<::moq::values::str, ::rs::str_view> reason) const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 	};
 	class transport_Metrics {
@@ -12952,8 +12952,8 @@ namespace moq {
 	class TimeOverflow {
 		friend bool operator==(const TimeOverflow &a, const TimeOverflow &b);
 		friend bool operator!=(const TimeOverflow &a, const TimeOverflow &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 	};
 	class Timescale {
 		friend bool operator==(const Timescale &a, const Timescale &b);
@@ -12963,8 +12963,8 @@ namespace moq {
 		friend bool operator>(const Timescale &a, const Timescale &b);
 		friend bool operator>=(const Timescale &a, const Timescale &b);
 		friend ::std::weak_ordering operator<=>(const Timescale &a, const Timescale &b);
-		::moq::buf to_string() const;
-		::moq::buf debug() const;
+		::moq::str to_string() const;
+		::moq::str debug() const;
 		static ::moq::Timescale SECOND();
 		static ::moq::Timescale MILLI();
 		static ::moq::Timescale MICRO();
@@ -12980,7 +12980,7 @@ namespace moq {
 		friend bool operator>(const Timestamp &a, const Timestamp &b);
 		friend bool operator>=(const Timestamp &a, const Timestamp &b);
 		friend ::std::partial_ordering operator<=>(const Timestamp &a, const Timestamp &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::Timestamp ZERO();
 		static ::moq::result<::moq::Timestamp, ::moq::TimeOverflow> new_(::std::uint64_t value, const ::moq::Timescale &scale);
 		static ::moq::Timestamp unscaled(::std::uint64_t key);
@@ -13006,12 +13006,12 @@ namespace moq {
 		::moq::buf value;
 		friend bool operator==(const setup_Token &a, const setup_Token &b);
 		friend bool operator!=(const setup_Token &a, const setup_Token &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	class stats_Content {
 		friend bool operator==(const stats_Content &a, const stats_Content &b);
 		friend bool operator!=(const stats_Content &a, const stats_Content &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Content default_();
 		::std::uint64_t bytes_get() const;
 		void bytes_set(::std::uint64_t value);
@@ -13023,7 +13023,7 @@ namespace moq {
 	class stats_Traffic {
 		friend bool operator==(const stats_Traffic &a, const stats_Traffic &b);
 		friend bool operator!=(const stats_Traffic &a, const stats_Traffic &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Traffic default_();
 		::std::uint64_t announces_started_get() const;
 		void announces_started_set(::std::uint64_t value);
@@ -13061,7 +13061,7 @@ namespace moq {
 	class stats_Presence {
 		friend bool operator==(const stats_Presence &a, const stats_Presence &b);
 		friend bool operator!=(const stats_Presence &a, const stats_Presence &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Presence default_();
 		::moq::stats_Refusals sessions_refused_get() const;
 		void sessions_refused_set(const ::moq::stats_Refusals &value);
@@ -13108,7 +13108,7 @@ namespace moq {
 	class stats_Activity {
 		friend bool operator==(const stats_Activity &a, const stats_Activity &b);
 		friend bool operator!=(const stats_Activity &a, const stats_Activity &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Activity default_();
 		::std::uint64_t idle_get() const;
 		void idle_set(::std::uint64_t value);
@@ -13118,7 +13118,7 @@ namespace moq {
 	class stats_Totals {
 		friend bool operator==(const stats_Totals &a, const stats_Totals &b);
 		friend bool operator!=(const stats_Totals &a, const stats_Totals &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Totals default_();
 		::std::uint64_t tx_get() const;
 		void tx_set(::std::uint64_t value);
@@ -13132,7 +13132,7 @@ namespace moq {
 	class stats_Failures {
 		friend bool operator==(const stats_Failures &a, const stats_Failures &b);
 		friend bool operator!=(const stats_Failures &a, const stats_Failures &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Failures default_();
 		::std::uint64_t idle_timeout_get() const;
 		void idle_timeout_set(::std::uint64_t value);
@@ -13149,7 +13149,7 @@ namespace moq {
 	class stats_Refusals {
 		friend bool operator==(const stats_Refusals &a, const stats_Refusals &b);
 		friend bool operator!=(const stats_Refusals &a, const stats_Refusals &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Refusals default_();
 		::std::uint64_t refused_get() const;
 		void refused_set(::std::uint64_t value);
@@ -13170,7 +13170,7 @@ namespace moq {
 	class stats_RouteCloses {
 		friend bool operator==(const stats_RouteCloses &a, const stats_RouteCloses &b);
 		friend bool operator!=(const stats_RouteCloses &a, const stats_RouteCloses &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_RouteCloses default_();
 		::std::uint64_t stalled_get() const;
 		void stalled_set(::std::uint64_t value);
@@ -13192,7 +13192,7 @@ namespace moq {
 	class stats_RouteRefusals {
 		friend bool operator==(const stats_RouteRefusals &a, const stats_RouteRefusals &b);
 		friend bool operator!=(const stats_RouteRefusals &a, const stats_RouteRefusals &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_RouteRefusals default_();
 		::std::uint64_t path_get() const;
 		void path_set(::std::uint64_t value);
@@ -13208,7 +13208,7 @@ namespace moq {
 	class stats_Routes {
 		friend bool operator==(const stats_Routes &a, const stats_Routes &b);
 		friend bool operator!=(const stats_Routes &a, const stats_Routes &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Routes default_();
 		::std::uint64_t changed_get() const;
 		void changed_set(::std::uint64_t value);
@@ -13228,7 +13228,7 @@ namespace moq {
 	class stats_Withdrawals {
 		friend bool operator==(const stats_Withdrawals &a, const stats_Withdrawals &b);
 		friend bool operator!=(const stats_Withdrawals &a, const stats_Withdrawals &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static stats_Withdrawals default_();
 		::std::uint64_t dead_get() const;
 		void dead_set(::std::uint64_t value);
@@ -13242,20 +13242,20 @@ namespace moq {
 	class transport_ReceiveWindow {
 		friend bool operator==(const transport_ReceiveWindow &a, const transport_ReceiveWindow &b);
 		friend bool operator!=(const transport_ReceiveWindow &a, const transport_ReceiveWindow &b);
-		::moq::buf debug() const;
-		::std::optional<::std::uint64_t> connection_get() const;
-		void connection_set(const ::std::optional<::std::uint64_t> &value);
+		::moq::str debug() const;
+		::std::optional<::moq::non_zero<::std::uint64_t>> connection_get() const;
+		void connection_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
 		::std::uint64_t stream_get() const;
 		void stream_set(::std::uint64_t value);
-		static ::moq::transport_ReceiveWindow new_(const ::std::optional<::std::uint64_t> &connection, ::std::uint64_t stream);
+		static ::moq::transport_ReceiveWindow new_(const ::std::optional<::moq::non_zero<::std::uint64_t>> &connection, ::std::uint64_t stream);
 	};
 	class transport_Limits {
 		friend bool operator==(const transport_Limits &a, const transport_Limits &b);
 		friend bool operator!=(const transport_Limits &a, const transport_Limits &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static transport_Limits default_();
-		::std::optional<::std::uint64_t> receive_window_get() const;
-		void receive_window_set(const ::std::optional<::std::uint64_t> &value);
+		::std::optional<::moq::non_zero<::std::uint64_t>> receive_window_get() const;
+		void receive_window_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
 	};
 	class bandwidth_Rate {
 		friend bool operator==(const bandwidth_Rate &a, const bandwidth_Rate &b);
@@ -13265,7 +13265,7 @@ namespace moq {
 		friend bool operator>(const bandwidth_Rate &a, const bandwidth_Rate &b);
 		friend bool operator>=(const bandwidth_Rate &a, const bandwidth_Rate &b);
 		friend ::std::weak_ordering operator<=>(const bandwidth_Rate &a, const bandwidth_Rate &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static bandwidth_Rate default_();
 		static ::moq::bandwidth_Rate ZERO();
 		static ::moq::bandwidth_Rate from_bps(::std::uint64_t bps);
@@ -13280,19 +13280,19 @@ namespace moq {
 		::moq::buf payload;
 		friend bool operator==(const datagram_Datagram &a, const datagram_Datagram &b);
 		friend bool operator!=(const datagram_Datagram &a, const datagram_Datagram &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::datagram_Datagram new_(const ::moq::Timestamp &timestamp_, ::rs::argument<::moq::values::slice_u8, ::rs::view> payload_);
 	};
 	struct frame_Info {
 		::std::uint64_t size;
 		::moq::Timestamp timestamp;
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct frame_Frame {
 		::moq::Timestamp timestamp;
 		::moq::buf payload;
 		::moq::clock_Instant created;
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static ::moq::frame_Frame new_(const ::moq::Timestamp &timestamp_, ::rs::argument<::moq::values::slice_u8, ::rs::view> payload_);
 	};
 	struct group_Info {
@@ -13304,7 +13304,7 @@ namespace moq {
 		friend bool operator>(const group_Info &a, const group_Info &b);
 		friend bool operator>=(const group_Info &a, const group_Info &b);
 		friend ::std::weak_ordering operator<=>(const group_Info &a, const group_Info &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	class track_Position {
 		friend bool operator==(const track_Position &a, const track_Position &b);
@@ -13314,7 +13314,7 @@ namespace moq {
 		friend bool operator>(const track_Position &a, const track_Position &b);
 		friend bool operator>=(const track_Position &a, const track_Position &b);
 		friend ::std::weak_ordering operator<=>(const track_Position &a, const track_Position &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static track_Position default_();
 		::std::uint64_t group_get() const;
 		void group_set(::std::uint64_t value);
@@ -13344,7 +13344,7 @@ namespace moq {
 		friend bool operator>(const track_Range &a, const track_Range &b);
 		friend bool operator>=(const track_Range &a, const track_Range &b);
 		friend ::std::weak_ordering operator<=>(const track_Range &a, const track_Range &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static track_Range default_();
 		::moq::track_Range with_priority(::std::int8_t priority_) const;
 		::moq::track_Range with_order(::moq::track_Order order_) const;
@@ -13358,7 +13358,7 @@ namespace moq {
 		friend bool operator>(const origin_Cost &a, const origin_Cost &b);
 		friend bool operator>=(const origin_Cost &a, const origin_Cost &b);
 		friend ::std::weak_ordering operator<=>(const origin_Cost &a, const origin_Cost &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static origin_Cost default_();
 		static ::moq::origin_Cost new_(::std::uint64_t cost);
 		::std::uint64_t value() const;
@@ -13371,18 +13371,18 @@ namespace moq {
 		friend bool operator>(const origin_Priority &a, const origin_Priority &b);
 		friend bool operator>=(const origin_Priority &a, const origin_Priority &b);
 		friend ::std::weak_ordering operator<=>(const origin_Priority &a, const origin_Priority &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 		static origin_Priority default_();
 		static ::moq::origin_Priority new_(::std::int8_t priority);
 		::std::int8_t value() const;
 	};
 	struct InvalidPrefix_Wildcard {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct InvalidPrefix_EmptySegment {
 	};
 	struct InvalidPrefix_InvalidSegment {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct InvalidPrefix_TooManySegments {
 	};
@@ -13462,11 +13462,11 @@ namespace moq {
 	struct transport_LimitsError_Unsupported {
 	};
 	struct transport_LimitsError_Refused {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct transport_memory_Error_Session {
 		::std::uint32_t code;
-		::moq::buf reason;
+		::moq::str reason;
 	};
 	struct transport_memory_Error_Reset {
 		::std::uint32_t _0;
@@ -13715,7 +13715,7 @@ namespace moq {
 	inline bool operator>(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	inline bool operator>=(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	inline ::std::weak_ordering operator<=>(const ::moq::track_Start &a, const ::moq::track_Start &b);
-	inline ::moq::buf track_Start_debug(const ::moq::track_Start &self);
+	inline ::moq::str track_Start_debug(const ::moq::track_Start &self);
 	inline ::moq::track_Start track_Start_LATEST();
 	inline bool operator==(const track_Range &a, const track_Range &b);
 	inline bool operator<(const track_Range &a, const track_Range &b);
@@ -13735,105 +13735,105 @@ namespace moq {
 	inline bool operator>(const origin_Priority &a, const origin_Priority &b);
 	inline bool operator>=(const origin_Priority &a, const origin_Priority &b);
 	inline ::std::weak_ordering operator<=>(const origin_Priority &a, const origin_Priority &b);
-	inline ::moq::buf EncodeError_to_string(::moq::EncodeError self);
-	inline ::moq::buf EncodeError_debug(::moq::EncodeError self);
+	inline ::moq::str EncodeError_to_string(::moq::EncodeError self);
+	inline ::moq::str EncodeError_debug(::moq::EncodeError self);
 	inline bool operator==(const ::moq::InvalidPrefix &a, const ::moq::InvalidPrefix &b);
 	inline bool operator!=(const ::moq::InvalidPrefix &a, const ::moq::InvalidPrefix &b);
-	inline ::moq::buf InvalidPrefix_to_string(const ::moq::InvalidPrefix &self);
-	inline ::moq::buf InvalidPrefix_debug(const ::moq::InvalidPrefix &self);
+	inline ::moq::str InvalidPrefix_to_string(const ::moq::InvalidPrefix &self);
+	inline ::moq::str InvalidPrefix_debug(const ::moq::InvalidPrefix &self);
 	inline bool operator==(const ::moq::SessionError &a, const ::moq::SessionError &b);
 	inline bool operator!=(const ::moq::SessionError &a, const ::moq::SessionError &b);
-	inline ::moq::buf SessionError_to_string(const ::moq::SessionError &self);
-	inline ::moq::buf SessionError_debug(const ::moq::SessionError &self);
+	inline ::moq::str SessionError_to_string(const ::moq::SessionError &self);
+	inline ::moq::str SessionError_debug(const ::moq::SessionError &self);
 	inline ::std::uint32_t SessionError_to_code(const ::moq::SessionError &self);
 	inline ::moq::SessionError SessionError_from_code(::std::uint32_t code);
 	inline bool operator==(const ::moq::StreamError &a, const ::moq::StreamError &b);
 	inline bool operator!=(const ::moq::StreamError &a, const ::moq::StreamError &b);
-	inline ::moq::buf StreamError_to_string(const ::moq::StreamError &self);
-	inline ::moq::buf StreamError_debug(const ::moq::StreamError &self);
+	inline ::moq::str StreamError_to_string(const ::moq::StreamError &self);
+	inline ::moq::str StreamError_debug(const ::moq::StreamError &self);
 	inline ::std::uint32_t StreamError_to_code(const ::moq::StreamError &self);
 	inline ::moq::StreamError StreamError_from_code(::std::uint32_t code);
 	inline bool operator==(::moq::Retry a, ::moq::Retry b);
 	inline bool operator!=(::moq::Retry a, ::moq::Retry b);
-	inline ::moq::buf Retry_debug(::moq::Retry self);
+	inline ::moq::str Retry_debug(::moq::Retry self);
 	inline bool operator==(::moq::tokio_Restart a, ::moq::tokio_Restart b);
 	inline bool operator!=(::moq::tokio_Restart a, ::moq::tokio_Restart b);
-	inline ::moq::buf tokio_Restart_debug(::moq::tokio_Restart self);
+	inline ::moq::str tokio_Restart_debug(::moq::tokio_Restart self);
 	inline tokio_Restart tokio_Restart_default();
 	inline bool operator==(::moq::path_Error a, ::moq::path_Error b);
 	inline bool operator!=(::moq::path_Error a, ::moq::path_Error b);
-	inline ::moq::buf path_Error_to_string(::moq::path_Error self);
-	inline ::moq::buf path_Error_debug(::moq::path_Error self);
+	inline ::moq::str path_Error_to_string(::moq::path_Error self);
+	inline ::moq::str path_Error_debug(::moq::path_Error self);
 	inline bool operator==(::moq::setup_Role a, ::moq::setup_Role b);
 	inline bool operator!=(::moq::setup_Role a, ::moq::setup_Role b);
-	inline ::moq::buf setup_Role_to_string(::moq::setup_Role self);
-	inline ::moq::buf setup_Role_debug(::moq::setup_Role self);
+	inline ::moq::str setup_Role_to_string(::moq::setup_Role self);
+	inline ::moq::str setup_Role_debug(::moq::setup_Role self);
 	inline ::rs::ref<::moq::values::str> setup_Role_as_str(::moq::setup_Role self);
 	inline bool operator==(::moq::reconnect_Verdict a, ::moq::reconnect_Verdict b);
 	inline bool operator!=(::moq::reconnect_Verdict a, ::moq::reconnect_Verdict b);
-	inline ::moq::buf reconnect_Verdict_debug(::moq::reconnect_Verdict self);
+	inline ::moq::str reconnect_Verdict_debug(::moq::reconnect_Verdict self);
 	inline bool operator==(::moq::reconnect_ConfigError a, ::moq::reconnect_ConfigError b);
 	inline bool operator!=(::moq::reconnect_ConfigError a, ::moq::reconnect_ConfigError b);
-	inline ::moq::buf reconnect_ConfigError_to_string(::moq::reconnect_ConfigError self);
-	inline ::moq::buf reconnect_ConfigError_debug(::moq::reconnect_ConfigError self);
+	inline ::moq::str reconnect_ConfigError_to_string(::moq::reconnect_ConfigError self);
+	inline ::moq::str reconnect_ConfigError_debug(::moq::reconnect_ConfigError self);
 	inline bool operator==(::moq::reconnect_Redirect a, ::moq::reconnect_Redirect b);
 	inline bool operator!=(::moq::reconnect_Redirect a, ::moq::reconnect_Redirect b);
-	inline ::moq::buf reconnect_Redirect_debug(::moq::reconnect_Redirect self);
+	inline ::moq::str reconnect_Redirect_debug(::moq::reconnect_Redirect self);
 	inline reconnect_Redirect reconnect_Redirect_default();
 	inline bool operator==(::moq::stats_Role a, ::moq::stats_Role b);
 	inline bool operator!=(::moq::stats_Role a, ::moq::stats_Role b);
-	inline ::moq::buf stats_Role_debug(::moq::stats_Role self);
+	inline ::moq::str stats_Role_debug(::moq::stats_Role self);
 	inline ::rs::ref<::moq::values::str> stats_Role_as_str(::moq::stats_Role self);
 	inline bool operator==(::moq::stats_Message a, ::moq::stats_Message b);
 	inline bool operator!=(::moq::stats_Message a, ::moq::stats_Message b);
-	inline ::moq::buf stats_Message_debug(::moq::stats_Message self);
+	inline ::moq::str stats_Message_debug(::moq::stats_Message self);
 	inline ::rs::ref<::moq::values::str> stats_Message_as_str(::moq::stats_Message self);
 	inline bool operator==(::moq::stats_Failure a, ::moq::stats_Failure b);
 	inline bool operator!=(::moq::stats_Failure a, ::moq::stats_Failure b);
-	inline ::moq::buf stats_Failure_debug(::moq::stats_Failure self);
+	inline ::moq::str stats_Failure_debug(::moq::stats_Failure self);
 	inline ::std::vector<::moq::stats_Failure> stats_Failure_ALL();
 	inline ::rs::ref<::moq::values::str> stats_Failure_as_str(::moq::stats_Failure self);
 	inline bool operator==(::moq::stats_RefusalKind a, ::moq::stats_RefusalKind b);
 	inline bool operator!=(::moq::stats_RefusalKind a, ::moq::stats_RefusalKind b);
-	inline ::moq::buf stats_RefusalKind_debug(::moq::stats_RefusalKind self);
+	inline ::moq::str stats_RefusalKind_debug(::moq::stats_RefusalKind self);
 	inline ::std::vector<::moq::stats_RefusalKind> stats_RefusalKind_ALL();
 	inline ::rs::ref<::moq::values::str> stats_RefusalKind_as_str(::moq::stats_RefusalKind self);
 	inline bool operator==(::moq::stats_RouteClose a, ::moq::stats_RouteClose b);
 	inline bool operator!=(::moq::stats_RouteClose a, ::moq::stats_RouteClose b);
-	inline ::moq::buf stats_RouteClose_debug(::moq::stats_RouteClose self);
+	inline ::moq::str stats_RouteClose_debug(::moq::stats_RouteClose self);
 	inline ::std::vector<::moq::stats_RouteClose> stats_RouteClose_ALL();
 	inline ::rs::ref<::moq::values::str> stats_RouteClose_as_str(::moq::stats_RouteClose self);
 	inline bool operator==(::moq::stats_RouteRefusal a, ::moq::stats_RouteRefusal b);
 	inline bool operator!=(::moq::stats_RouteRefusal a, ::moq::stats_RouteRefusal b);
-	inline ::moq::buf stats_RouteRefusal_debug(::moq::stats_RouteRefusal self);
+	inline ::moq::str stats_RouteRefusal_debug(::moq::stats_RouteRefusal self);
 	inline ::std::vector<::moq::stats_RouteRefusal> stats_RouteRefusal_ALL();
 	inline ::rs::ref<::moq::values::str> stats_RouteRefusal_as_str(::moq::stats_RouteRefusal self);
 	inline bool operator==(::moq::stats_Withdrawal a, ::moq::stats_Withdrawal b);
 	inline bool operator!=(::moq::stats_Withdrawal a, ::moq::stats_Withdrawal b);
-	inline ::moq::buf stats_Withdrawal_debug(::moq::stats_Withdrawal self);
+	inline ::moq::str stats_Withdrawal_debug(::moq::stats_Withdrawal self);
 	inline ::std::vector<::moq::stats_Withdrawal> stats_Withdrawal_ALL();
 	inline ::rs::ref<::moq::values::str> stats_Withdrawal_as_str(::moq::stats_Withdrawal self);
 	inline bool operator==(::moq::transport_Address a, ::moq::transport_Address b);
 	inline bool operator!=(::moq::transport_Address a, ::moq::transport_Address b);
-	inline ::moq::buf transport_Address_debug(::moq::transport_Address self);
+	inline ::moq::str transport_Address_debug(::moq::transport_Address self);
 	inline bool operator==(const ::moq::transport_LimitsError &a, const ::moq::transport_LimitsError &b);
 	inline bool operator!=(const ::moq::transport_LimitsError &a, const ::moq::transport_LimitsError &b);
-	inline ::moq::buf transport_LimitsError_to_string(const ::moq::transport_LimitsError &self);
-	inline ::moq::buf transport_LimitsError_debug(const ::moq::transport_LimitsError &self);
+	inline ::moq::str transport_LimitsError_to_string(const ::moq::transport_LimitsError &self);
+	inline ::moq::str transport_LimitsError_debug(const ::moq::transport_LimitsError &self);
 	inline bool operator==(::moq::transport_Liveness a, ::moq::transport_Liveness b);
 	inline bool operator!=(::moq::transport_Liveness a, ::moq::transport_Liveness b);
-	inline ::moq::buf transport_Liveness_debug(::moq::transport_Liveness self);
+	inline ::moq::str transport_Liveness_debug(::moq::transport_Liveness self);
 	inline transport_Liveness transport_Liveness_default();
 	inline bool operator==(::moq::transport_CloseKind a, ::moq::transport_CloseKind b);
 	inline bool operator!=(::moq::transport_CloseKind a, ::moq::transport_CloseKind b);
-	inline ::moq::buf transport_CloseKind_debug(::moq::transport_CloseKind self);
+	inline ::moq::str transport_CloseKind_debug(::moq::transport_CloseKind self);
 	inline transport_CloseKind transport_CloseKind_default();
 	inline bool operator==(::moq::broadcast_Kind a, ::moq::broadcast_Kind b);
 	inline bool operator!=(::moq::broadcast_Kind a, ::moq::broadcast_Kind b);
-	inline ::moq::buf broadcast_Kind_debug(::moq::broadcast_Kind self);
+	inline ::moq::str broadcast_Kind_debug(::moq::broadcast_Kind self);
 	inline bool operator==(::moq::track_Compression a, ::moq::track_Compression b);
 	inline bool operator!=(::moq::track_Compression a, ::moq::track_Compression b);
-	inline ::moq::buf track_Compression_debug(::moq::track_Compression self);
+	inline ::moq::str track_Compression_debug(::moq::track_Compression self);
 	inline track_Compression track_Compression_default();
 	inline bool operator==(::moq::track_Order a, ::moq::track_Order b);
 	inline bool operator!=(::moq::track_Order a, ::moq::track_Order b);
@@ -13842,21 +13842,21 @@ namespace moq {
 	inline bool operator>(::moq::track_Order a, ::moq::track_Order b);
 	inline bool operator>=(::moq::track_Order a, ::moq::track_Order b);
 	inline ::std::weak_ordering operator<=>(::moq::track_Order a, ::moq::track_Order b);
-	inline ::moq::buf track_Order_debug(::moq::track_Order self);
+	inline ::moq::str track_Order_debug(::moq::track_Order self);
 	inline track_Order track_Order_default();
 	inline bool operator==(::moq::origin_Link a, ::moq::origin_Link b);
 	inline bool operator!=(::moq::origin_Link a, ::moq::origin_Link b);
-	inline ::moq::buf origin_Link_debug(::moq::origin_Link self);
+	inline ::moq::str origin_Link_debug(::moq::origin_Link self);
 	inline origin_Link origin_Link_default();
 	inline bool operator==(::moq::origin_RouteKind a, ::moq::origin_RouteKind b);
 	inline bool operator!=(::moq::origin_RouteKind a, ::moq::origin_RouteKind b);
-	inline ::moq::buf origin_RouteKind_debug(::moq::origin_RouteKind self);
-	inline ::moq::buf transport_memory_Error_to_string(const ::moq::transport_memory_Error &self);
-	inline ::moq::buf transport_memory_Error_debug(const ::moq::transport_memory_Error &self);
-	inline ::moq::buf IMPLEMENTATION();
-	inline ::std::vector<::moq::buf> ALPNS();
-	inline ::moq::buf path_escape(::rs::ref<::moq::values::str> content);
-	inline ::moq::buf path_unescape(::rs::ref<::moq::values::str> segment);
+	inline ::moq::str origin_RouteKind_debug(::moq::origin_RouteKind self);
+	inline ::moq::str transport_memory_Error_to_string(const ::moq::transport_memory_Error &self);
+	inline ::moq::str transport_memory_Error_debug(const ::moq::transport_memory_Error &self);
+	inline ::moq::str IMPLEMENTATION();
+	inline ::std::vector<::moq::str> ALPNS();
+	inline ::moq::str path_escape(::rs::ref<::moq::values::str> content);
+	inline ::moq::str path_unescape(::rs::ref<::moq::values::str> segment);
 	inline ::moq::duration server_DEFAULT_TIMEOUT();
 	inline ::moq::result<::std::uint64_t, ::moq::DecodeError> varint_decode_quic(::moq::buf &r);
 	inline ::moq::result<void, ::moq::EncodeError> varint_encode_quic(::std::uint64_t value, ::moq::buf &w);
@@ -13907,8 +13907,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::DecodeError> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::DecodeError> : ref_proxy<::moq::DecodeError> {
 		using ref_proxy<::moq::DecodeError>::ref_proxy;
@@ -13917,7 +13917,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Driver> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::Driver> : ref_proxy<::moq::Driver> {
 		using ref_proxy<::moq::Driver>::ref_proxy;
@@ -13927,8 +13927,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Identity> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::str> as_str() const;
 		bool is_minted() const;
 	};
@@ -13939,8 +13939,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Path> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		bool has_prefix(::rs::ref<::moq::Path> prefix) const;
 		::std::optional<::moq::Path> strip_prefix(::rs::ref<::moq::Path> prefix) const;
 		::std::optional<::moq::Path> head(::std::size_t n) const;
@@ -13959,14 +13959,14 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Prefix> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::str> as_str() const;
 		bool is_empty() const;
-		bool matches(::rs::argument<::moq::values::str, ::rs::view> path) const;
-		bool overlaps(::rs::argument<::moq::values::str, ::rs::view> path) const;
-		::moq::result<::moq::Prefix, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::view> root) const;
-		::std::optional<::moq::Prefix> rebase(::rs::argument<::moq::values::str, ::rs::view> root) const;
+		bool matches(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
+		bool overlaps(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
+		::moq::result<::moq::Prefix, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
+		::std::optional<::moq::Prefix> rebase(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
 	};
 	template <> struct ref_mut_proxy<::moq::Prefix> : ref_proxy<::moq::Prefix> {
 		using ref_proxy<::moq::Prefix>::ref_proxy;
@@ -13975,13 +13975,13 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Prefixes> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
-		bool matches(::rs::argument<::moq::values::str, ::rs::view> path) const;
+		::rs::str debug() const;
+		bool matches(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
 		bool covers(::rs::ref<::moq::Prefixes> other) const;
-		bool overlaps(::rs::argument<::moq::values::str, ::rs::view> path) const;
+		bool overlaps(::rs::argument<::moq::values::str, ::rs::str_view> path_) const;
 		::moq::Prefixes intersect(::rs::ref<::moq::Prefixes> other) const;
-		::moq::Prefixes rebase(::rs::argument<::moq::values::str, ::rs::view> root) const;
-		::moq::result<::moq::Prefixes, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::view> root) const;
+		::moq::Prefixes rebase(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
+		::moq::result<::moq::Prefixes, ::moq::InvalidPrefix> rooted(::rs::argument<::moq::values::str, ::rs::str_view> root) const;
 		::std::vector<::moq::Prefix> iter() const;
 		::std::size_t len() const;
 		bool is_empty() const;
@@ -14005,7 +14005,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Session> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::Version version() const;
 		::moq::net_Session_peer_implementation_future peer_implementation() const;
 		::std::optional<::moq::bandwidth_Consumer> send_bandwidth() const;
@@ -14039,8 +14039,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		::std::optional<::rs::ref<::moq::values::SessionError>> session() const;
 		::std::optional<::rs::ref<::moq::values::StreamError>> stream() const;
 		::moq::Retry retry() const;
@@ -14052,8 +14052,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Versions> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
-		::std::vector<::moq::buf> alpns() const;
+		::rs::str debug() const;
+		::std::vector<::moq::str> alpns() const;
 		::std::optional<::moq::Versions> filter(::rs::ref<::moq::Versions> other) const;
 		::std::optional<::moq::Version> select(const ::moq::Version &version) const;
 		bool contains(const ::moq::Version &version) const;
@@ -14105,7 +14105,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::auth_Grant> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Prefixes> publish_get() const;
 		::rs::ref<::moq::Prefixes> subscribe_get() const;
 		::std::optional<::moq::clock_Wall> expires_get() const;
@@ -14132,7 +14132,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::auth_Credential> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::auth_Watch grant() const;
 		::moq::net_auth_Credential_closed_future closed() const;
 		::moq::net_auth_Credential_answered_future answered() const;
@@ -14144,7 +14144,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::auth_Token> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::str> as_str() const;
 	};
 	template <> struct ref_mut_proxy<::moq::auth_Token> : ref_proxy<::moq::auth_Token> {
@@ -14165,7 +14165,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::goaway_Goaway> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::str> uri() const;
 		::std::optional<::moq::duration> timeout() const;
 	};
@@ -14185,8 +14185,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::path_Relative> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::str> as_str() const;
 		bool is_empty() const;
 		::std::size_t len() const;
@@ -14200,7 +14200,7 @@ namespace rs::detail {
 		const ref_proxy *operator->() const noexcept;
 		::rs::ref<::moq::values::str> path() const;
 		::std::optional<::moq::setup_Role> role() const;
-		::std::optional<::std::uint64_t> peer_node() const;
+		::std::optional<::moq::non_zero<::std::uint64_t>> peer_node() const;
 		::std::optional<::rs::ref<::moq::values::str>> peer_implementation() const;
 		::moq::auth_Handle auth() const;
 		::std::optional<::rs::ref<::moq::values::setup_Token>> token() const;
@@ -14214,8 +14214,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_Tier> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Path> label() const;
 		::rs::ref<::moq::values::str> as_str() const;
 	};
@@ -14226,7 +14226,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_Snapshot> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::vector<::std::tuple<::moq::stats_Tier, ::moq::stats_Message, ::moq::stats_Totals>> control() const;
 		::std::vector<::std::tuple<::moq::stats_Tier, ::moq::stats_Role, ::moq::stats_Traffic>> traffic() const;
 		::std::vector<::std::tuple<::moq::stats_Tier, ::moq::stats_Presence>> sessions() const;
@@ -14239,7 +14239,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_Report> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::vec_stats_TrafficEntry> traffic_get() const;
 		::rs::ref<::moq::values::vec_stats_SessionEntry> sessions_get() const;
 	};
@@ -14252,7 +14252,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_TrafficEntry> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Path> path_get() const;
 		::rs::ref<::moq::stats_Tier> tier_get() const;
 		::moq::stats_Traffic publisher_get() const;
@@ -14273,7 +14273,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_SessionEntry> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::stats_Tier> tier_get() const;
 		::rs::ref<::moq::Path> root_get() const;
 		::rs::ref<::moq::Path> label_get() const;
@@ -14292,7 +14292,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Prefixes> exclude_get() const;
 		::rs::ref<::moq::Prefixes> exclude_rooted_get() const;
 	};
@@ -14328,7 +14328,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_Refusal> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Path> label_get() const;
 		::moq::stats_RefusalKind reason_get() const;
 	};
@@ -14341,7 +14341,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_SessionInfo> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Path> label_get() const;
 		::rs::ref<::moq::Path> root_get() const;
 	};
@@ -14364,7 +14364,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::stats_Bill> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		void deliver(::std::uint64_t bytes) const;
 	};
 	template <> struct ref_mut_proxy<::moq::stats_Bill> : ref_proxy<::moq::stats_Bill> {
@@ -14374,7 +14374,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::transport_Wire> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint64_t sent_bytes() const;
 		::std::uint64_t received_bytes() const;
 		void set_sent_bytes(::std::uint64_t total) const;
@@ -14398,7 +14398,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::transport_Probe> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::bandwidth_Rate target() const;
 		void set_target(const ::moq::bandwidth_Rate &rate) const;
 	};
@@ -14409,7 +14409,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::bandwidth_Limit> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		void set(const ::moq::bandwidth_Cap *cap) const;
 	};
 	template <> struct ref_mut_proxy<::moq::bandwidth_Limit> : ref_proxy<::moq::bandwidth_Limit> {
@@ -14474,7 +14474,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::bandwidth_Allocator> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		void set_target(const ::std::optional<::moq::bandwidth_Rate> &target) const;
 		::moq::bandwidth_Reservation reserve(::rs::ref<::moq::track_Demand> track, const ::moq::bandwidth_Rate &max) const;
 	};
@@ -14485,7 +14485,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::bandwidth_Viewers> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::result<::moq::bandwidth_Viewer, ::moq::Error> watch(const ::moq::bandwidth_Rate &max) const;
 		::moq::result<void, ::moq::Error> set_target(const ::std::optional<::moq::bandwidth_Rate> &target) const;
 	};
@@ -14518,9 +14518,9 @@ namespace rs::detail {
 		const ref_proxy *operator->() const noexcept;
 		::moq::result<::moq::broadcast_Tracks, ::moq::Error> tracks() const;
 		::rs::ref<::moq::broadcast_Info> info() const;
-		::moq::result<::moq::track_Consumer, ::moq::Error> track(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::moq::result<::moq::meta_Consumer, ::moq::Error> meta(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::moq::result<::moq::datagram_Consumer, ::moq::Error> datagrams(::rs::argument<::moq::values::str, ::rs::view> name) const;
+		::moq::result<::moq::track_Consumer, ::moq::Error> track(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::moq::result<::moq::meta_Consumer, ::moq::Error> meta(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::moq::result<::moq::datagram_Consumer, ::moq::Error> datagrams(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
 		bool is_closed() const;
 		::moq::net_broadcast_Consumer_closed_future closed() const;
 		bool is_clone(::rs::ref<::moq::broadcast_Consumer> other) const;
@@ -14542,7 +14542,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::broadcast_Info> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::cache_Pool> pool_get() const;
 		::std::optional<::moq::duration> cache_duration_get() const;
 		::rs::ref<::moq::Path> path_get() const;
@@ -14561,12 +14561,12 @@ namespace rs::detail {
 		const ref_proxy *operator->() const noexcept;
 		::rs::ref<::moq::broadcast_Info> info() const;
 		::moq::broadcast_Demand demand() const;
-		::std::optional<::moq::track_Producer> create_track(::rs::argument<::moq::values::str, ::rs::view> name, ::std::optional<::moq::track_Info> info) const;
-		::std::optional<::moq::datagram_Producer> create_datagrams(::rs::argument<::moq::values::str, ::rs::view> name, const ::moq::datagram_Info &info) const;
-		::std::optional<::moq::track_Request> reserve_track(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::std::optional<::moq::track_Request> reserve_unlisted_track(::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::moq::track_Producer unique_track(::rs::argument<::moq::values::str, ::rs::view> suffix, ::std::optional<::moq::track_Info> info) const;
-		::moq::buf unique_name(::rs::argument<::moq::values::str, ::rs::view> suffix) const;
+		::std::optional<::moq::track_Producer> create_track(::rs::argument<::moq::values::str, ::rs::str_view> name, ::std::optional<::moq::track_Info> info) const;
+		::std::optional<::moq::datagram_Producer> create_datagrams(::rs::argument<::moq::values::str, ::rs::str_view> name, const ::moq::datagram_Info &info) const;
+		::std::optional<::moq::track_Request> reserve_track(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::std::optional<::moq::track_Request> reserve_unlisted_track(::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::moq::track_Producer unique_track(::rs::argument<::moq::values::str, ::rs::str_view> suffix, ::std::optional<::moq::track_Info> info) const;
+		::moq::str unique_name(::rs::argument<::moq::values::str, ::rs::str_view> suffix) const;
 		::moq::broadcast_Requests requests() const;
 		::moq::broadcast_Consumer consume() const;
 		void close() const;
@@ -14596,9 +14596,9 @@ namespace rs::detail {
 		const ref_proxy *operator->() const noexcept;
 		::moq::net_broadcast_Lister_poll_wanted_future poll_wanted() const;
 		::moq::net_broadcast_Lister_poll_unwanted_future poll_unwanted() const;
-		::moq::result<void, ::moq::Error> add(::rs::argument<::moq::values::str, ::rs::view> name, ::moq::track_Info info) const;
-		::moq::result<void, ::moq::Error> remove(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::view> name) const;
-		::moq::result<void, ::moq::Error> finish(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::view> name) const;
+		::moq::result<void, ::moq::Error> add(::rs::argument<::moq::values::str, ::rs::str_view> name, ::moq::track_Info info) const;
+		::moq::result<void, ::moq::Error> remove(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::str_view> name) const;
+		::moq::result<void, ::moq::Error> finish(::moq::broadcast_Kind kind, ::rs::argument<::moq::values::str, ::rs::str_view> name) const;
 		void synced() const;
 		void clear() const;
 		void end() const;
@@ -14621,7 +14621,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::broadcast_TracksEvent> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::broadcast_TracksEvent> : ref_proxy<::moq::broadcast_TracksEvent> {
 		using ref_proxy<::moq::broadcast_TracksEvent>::ref_proxy;
@@ -14630,7 +14630,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::cache_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::cache_Config> : ref_proxy<::moq::cache_Config> {
 		using ref_proxy<::moq::cache_Config>::ref_proxy;
@@ -14639,7 +14639,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::cache_Pool> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::std::uint64_t> capacity() const;
 		::std::uint64_t used() const;
 		::std::uint64_t pinned() const;
@@ -14655,7 +14655,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::cache_PoolWeak> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::cache_Pool> upgrade() const;
 	};
 	template <> struct ref_mut_proxy<::moq::cache_PoolWeak> : ref_proxy<::moq::cache_PoolWeak> {
@@ -14785,7 +14785,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::group_Fetch> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::int8_t priority_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::group_Fetch> : ref_proxy<::moq::group_Fetch> {
@@ -14811,7 +14811,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::meta_Group> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint64_t index() const;
 		::std::uint64_t start_get() const;
 	};
@@ -14937,7 +14937,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::track_Info> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::Timescale> timescale_get() const;
 		::std::optional<::moq::duration> max_age_get() const;
 		::std::int8_t priority_get() const;
@@ -15020,7 +15020,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::track_Subscription> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::vec_track_Range> ranges_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::track_Subscription> : ref_proxy<::moq::track_Subscription> {
@@ -15077,8 +15077,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::origin_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
-		::std::size_t max_hops_get() const;
+		::rs::str debug() const;
+		::moq::non_zero<::std::size_t> max_hops_get() const;
 		::rs::ref<::moq::cache_Pool> pool_get() const;
 		::std::optional<::moq::duration> cache_duration_get() const;
 		bool proxy_get() const;
@@ -15086,7 +15086,7 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::origin_Config> : ref_proxy<::moq::origin_Config> {
 		using ref_proxy<::moq::origin_Config>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void max_hops_set(::std::size_t value);
+		void max_hops_set(::moq::non_zero<::std::size_t> value);
 		void pool_set(::moq::cache_Pool value);
 		void cache_duration_set(const ::std::optional<::moq::duration> &value);
 		void proxy_set(bool value);
@@ -15094,17 +15094,17 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::origin_Consumer> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::std::uint64_t node() const;
-		::moq::result<::moq::origin_Consumer, ::moq::Error> exclude(::moq::input prefix) const;
+		::moq::non_zero<::std::uint64_t> node() const;
+		::moq::result<::moq::origin_Consumer, ::moq::Error> exclude(::moq::str_input prefix) const;
 		::moq::announce_Consumer announced() const;
 		::moq::origin_Routes routes() const;
 		::moq::origin_Consumer consume() const;
-		::moq::result<::moq::origin_Following, ::moq::Error> follow(::moq::input path, ::std::optional<::moq::Identity> identity) const;
-		::moq::result<::moq::origin_Consumer, ::moq::Error> scope(::moq::input root, ::rs::ref<::moq::Prefixes> prefixes) const;
-		::moq::net_origin_Consumer_request_future request(::moq::input path, ::std::optional<::moq::Identity> identity) const;
+		::moq::result<::moq::origin_Following, ::moq::Error> follow(::moq::str_input path_, ::std::optional<::moq::Identity> identity) const;
+		::moq::result<::moq::origin_Consumer, ::moq::Error> scope(::moq::str_input root, ::rs::ref<::moq::Prefixes> prefixes) const;
+		::moq::net_origin_Consumer_request_future request(::moq::str_input path_, ::std::optional<::moq::Identity> identity) const;
 		::rs::ref<::moq::Path> root() const;
 		::moq::Prefixes allowed() const;
-		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input path) const;
+		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input path_) const;
 	};
 	template <> struct ref_mut_proxy<::moq::origin_Consumer> : ref_proxy<::moq::origin_Consumer> {
 		using ref_proxy<::moq::origin_Consumer>::ref_proxy;
@@ -15123,17 +15123,17 @@ namespace rs::detail {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
 		::moq::origin_Config config() const;
-		::std::uint64_t node() const;
-		bool is_own(::std::uint64_t id) const;
-		::moq::result<::moq::origin_Route, ::moq::Error> route(::moq::input path, ::moq::origin_RouteOptions options) const;
-		::moq::result<::moq::origin_Claim, ::moq::Error> claim(::moq::input prefix, ::moq::origin_RouteOptions options) const;
-		::moq::result<::moq::origin_Producer, ::moq::Error> scope(::moq::input root, ::rs::ref<::moq::Prefixes> prefixes) const;
-		::moq::result<::moq::origin_Producer, ::moq::Error> exclude(::moq::input prefix) const;
-		::moq::result<::moq::origin_Producer, ::moq::Error> mount(::moq::input at, ::moq::input target) const;
+		::moq::non_zero<::std::uint64_t> node() const;
+		bool is_own(::moq::non_zero<::std::uint64_t> id) const;
+		::moq::result<::moq::origin_Route, ::moq::Error> route(::moq::str_input path_, ::moq::origin_RouteOptions options) const;
+		::moq::result<::moq::origin_Claim, ::moq::Error> claim(::moq::str_input prefix, ::moq::origin_RouteOptions options) const;
+		::moq::result<::moq::origin_Producer, ::moq::Error> scope(::moq::str_input root, ::rs::ref<::moq::Prefixes> prefixes) const;
+		::moq::result<::moq::origin_Producer, ::moq::Error> exclude(::moq::str_input prefix) const;
+		::moq::result<::moq::origin_Producer, ::moq::Error> mount(::moq::str_input at, ::moq::str_input target) const;
 		::moq::origin_Consumer consume() const;
 		::rs::ref<::moq::Path> root() const;
 		::moq::Prefixes allowed() const;
-		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input path) const;
+		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input path_) const;
 	};
 	template <> struct ref_mut_proxy<::moq::origin_Producer> : ref_proxy<::moq::origin_Producer> {
 		using ref_proxy<::moq::origin_Producer>::ref_proxy;
@@ -15167,7 +15167,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::origin_RouteInfo> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Identity> identity() const;
 		::moq::origin_Cost cost() const;
 		bool available() const;
@@ -15180,7 +15180,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::origin_RouteOptions> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::origin_RouteOptions> : ref_proxy<::moq::origin_RouteOptions> {
 		using ref_proxy<::moq::origin_RouteOptions>::ref_proxy;
@@ -15189,7 +15189,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::origin_RouteEvent> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::origin_RouteKind kind_get() const;
 		::rs::ref<::moq::announce_Announce> announce_get() const;
 	};
@@ -15205,7 +15205,7 @@ namespace rs::detail {
 		bool is_closed() const;
 		::moq::net_origin_Routes_poll_synced_future poll_synced() const;
 		::rs::ref<::moq::Path> root() const;
-		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input prefix) const;
+		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input prefix) const;
 	};
 	template <> struct ref_mut_proxy<::moq::origin_Routes> : ref_proxy<::moq::origin_Routes> {
 		using ref_proxy<::moq::origin_Routes>::ref_proxy;
@@ -15219,7 +15219,7 @@ namespace rs::detail {
 		bool is_closed() const;
 		::moq::net_announce_Consumer_poll_synced_future poll_synced() const;
 		::rs::ref<::moq::Path> root() const;
-		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input prefix) const;
+		::moq::result<::moq::Path, ::moq::Error> absolute(::moq::str_input prefix) const;
 	};
 	template <> struct ref_mut_proxy<::moq::announce_Consumer> : ref_proxy<::moq::announce_Consumer> {
 		using ref_proxy<::moq::announce_Consumer>::ref_proxy;
@@ -15230,7 +15230,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::announce_Event> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::announce_Event> : ref_proxy<::moq::announce_Event> {
 		using ref_proxy<::moq::announce_Event>::ref_proxy;
@@ -15239,7 +15239,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::announce_Announce> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Path> prefix_get() const;
 		::rs::ref<::moq::origin_RouteInfo> route_get() const;
 	};
@@ -15252,7 +15252,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::transport_memory_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::size_t stream_buffer_get() const;
 		::rs::ref<::moq::values::option_string> protocol_get() const;
 		::std::optional<::std::size_t> max_concurrent_uni_streams_get() const;
@@ -15263,7 +15263,7 @@ namespace rs::detail {
 		using ref_proxy<::moq::transport_memory_Config>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void stream_buffer_set(::std::size_t value);
-		void protocol_set(::std::optional<::moq::input> value);
+		void protocol_set(::std::optional<::moq::str_input> value);
 		void max_concurrent_uni_streams_set(const ::std::optional<::std::size_t> &value);
 		void max_concurrent_bi_streams_set(const ::std::optional<::std::size_t> &value);
 		void latency_set(::moq::duration value);
@@ -15280,7 +15280,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::transport_memory_Closer> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		void close(::std::uint32_t code, ::rs::argument<::moq::values::str, ::rs::view> reason) const;
+		void close(::std::uint32_t code, ::rs::argument<::moq::values::str, ::rs::str_view> reason) const;
 		bool is_closed() const;
 	};
 	template <> struct ref_mut_proxy<::moq::transport_memory_Closer> : ref_proxy<::moq::transport_memory_Closer> {
@@ -15488,7 +15488,7 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::values::transport_Limits> : ref_proxy<::moq::values::transport_Limits> {
 		using ref_proxy<::moq::values::transport_Limits>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void receive_window_set(const ::std::optional<::std::uint64_t> &value);
+		void receive_window_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
 	};
 	template <> struct ref_proxy<::moq::values::transport_ReceiveWindow> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -15497,7 +15497,7 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::values::transport_ReceiveWindow> : ref_proxy<::moq::values::transport_ReceiveWindow> {
 		using ref_proxy<::moq::values::transport_ReceiveWindow>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void connection_set(const ::std::optional<::std::uint64_t> &value);
+		void connection_set(const ::std::optional<::moq::non_zero<::std::uint64_t>> &value);
 		void stream_set(::std::uint64_t value);
 	};
 }
@@ -17483,10 +17483,10 @@ namespace moq {
 	}
 	namespace values {
 		class str {
-			explicit str(::rs::view v);
+			explicit str(::rs::str_view v);
 			::rs::ref<str> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<str> as_ref() const && = delete;
-			::rs::buf clone() const;
+			::rs::str clone() const;
 		};
 		class slice_u8 {
 			explicit slice_u8(::rs::view v);
@@ -17495,10 +17495,10 @@ namespace moq {
 			::rs::buf clone() const;
 		};
 		class map_tuple_string_u64 {
-			explicit map_tuple_string_u64(const ::std::vector<::std::tuple<::moq::buf, ::std::uint64_t>> &v);
+			explicit map_tuple_string_u64(const ::std::vector<::std::tuple<::moq::str, ::std::uint64_t>> &v);
 			::rs::ref<map_tuple_string_u64> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<map_tuple_string_u64> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::std::uint64_t>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::std::uint64_t>> clone() const;
 		};
 		class option_bytes {
 			explicit option_bytes(const ::std::optional<::rs::view> &v);
@@ -17508,18 +17508,18 @@ namespace moq {
 			::std::optional<::moq::buf> clone() const;
 		};
 		class option_path {
-			explicit option_path(const ::std::optional<::rs::view> &v);
+			explicit option_path(const ::std::optional<::rs::path_view> &v);
 			::rs::ref<option_path> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<option_path> as_ref() const && = delete;
 			::rs::ref_mut<option_path> as_mut() & RUST2_FFI_LIFETIMEBOUND;
-			::std::optional<::moq::buf> clone() const;
+			::std::optional<::moq::path> clone() const;
 		};
 		class option_string {
-			explicit option_string(const ::std::optional<::rs::view> &v);
+			explicit option_string(const ::std::optional<::rs::str_view> &v);
 			::rs::ref<option_string> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<option_string> as_ref() const && = delete;
 			::rs::ref_mut<option_string> as_mut() & RUST2_FFI_LIFETIMEBOUND;
-			::std::optional<::moq::buf> clone() const;
+			::std::optional<::moq::str> clone() const;
 		};
 		class slice_bytes {
 			explicit slice_bytes(::moq::items<::moq::view> v);
@@ -17534,10 +17534,10 @@ namespace moq {
 			::std::vector<::moq::socket_addr> clone() const;
 		};
 		class string {
-			explicit string(::rs::view v);
+			explicit string(::rs::str_view v);
 			::rs::ref<string> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<string> as_ref() const && = delete;
-			::moq::buf clone() const;
+			::moq::str clone() const;
 		};
 		class vec_bytes {
 			explicit vec_bytes(const ::std::vector<::moq::buf> &v);
@@ -17552,16 +17552,16 @@ namespace moq {
 			::std::vector<::std::int32_t> clone() const;
 		};
 		class vec_path {
-			explicit vec_path(const ::std::vector<::moq::buf> &v);
+			explicit vec_path(const ::std::vector<::moq::path> &v);
 			::rs::ref<vec_path> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<vec_path> as_ref() const && = delete;
-			::std::vector<::moq::buf> clone() const;
+			::std::vector<::moq::path> clone() const;
 		};
 		class vec_string {
-			explicit vec_string(const ::std::vector<::moq::buf> &v);
+			explicit vec_string(const ::std::vector<::moq::str> &v);
 			::rs::ref<vec_string> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<vec_string> as_ref() const && = delete;
-			::std::vector<::moq::buf> clone() const;
+			::std::vector<::moq::str> clone() const;
 		};
 		class vec_u32 {
 			explicit vec_u32(const ::std::vector<::std::uint32_t> &v);
@@ -17785,7 +17785,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED rustls_ClientConfig(rustls_ClientConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		rustls_ClientConfig &operator=(rustls_ClientConfig &&other) noexcept = default;
 		RUST2_FFI_CALLABLE rustls_ClientConfig clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_vec_u8> alpn_protocols_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void alpn_protocols_set(const ::moq::items<::moq::view> &value);
 		RUST2_FFI_CALLABLE bool check_selected_alpn_get() const;
@@ -17824,12 +17824,12 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED rustls_RootCertStore(rustls_RootCertStore &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		rustls_RootCertStore &operator=(rustls_RootCertStore &&other) noexcept = default;
 		RUST2_FFI_CALLABLE rustls_RootCertStore clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_rustls_pki_types_TrustAnchor> roots_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void roots_set(::std::vector<::moq::rustls_pki_types_TrustAnchor> value);
 		static ::moq::rustls_RootCertStore empty();
 		RUST2_FFI_CALLABLE ::std::tuple<::std::size_t, ::std::size_t> add_parsable_certificates(::std::vector<::moq::rustls_pki_types_CertificateDer> der_certs);
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> add(::moq::rustls_pki_types_CertificateDer der);
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::str> add(::moq::rustls_pki_types_CertificateDer der);
 		RUST2_FFI_CALLABLE ::std::vector<::moq::rustls_DistinguishedName> subjects() const;
 		RUST2_FFI_CALLABLE bool is_empty() const;
 		RUST2_FFI_CALLABLE ::std::size_t len() const;
@@ -17837,7 +17837,7 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE rustls_client_danger_DangerousClientConfig {
 		RUST2_FFI_UNCONSUMED rustls_client_danger_DangerousClientConfig(rustls_client_danger_DangerousClientConfig &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		rustls_client_danger_DangerousClientConfig &operator=(rustls_client_danger_DangerousClientConfig &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::rustls_ClientConfig cfg_get() const;
 	};
 	class RUST2_FFI_CONSUMABLE rustls_client_Resumption {
@@ -17845,7 +17845,7 @@ namespace moq {
 		rustls_client_Resumption &operator=(rustls_client_Resumption &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED rustls_client_Resumption(const rustls_client_Resumption &other) = default;
 		rustls_client_Resumption &operator=(const rustls_client_Resumption &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static rustls_client_Resumption default_();
 		static ::moq::rustls_client_Resumption in_memory_sessions(::std::size_t num);
 		static ::moq::rustls_client_Resumption disabled();
@@ -17856,7 +17856,7 @@ namespace moq {
 		rustls_DistinguishedName &operator=(rustls_DistinguishedName &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED rustls_DistinguishedName(const rustls_DistinguishedName &other) = default;
 		rustls_DistinguishedName &operator=(const rustls_DistinguishedName &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::rustls_DistinguishedName in_sequence(::rs::argument<::moq::values::slice_u8, ::rs::view> bytes);
 	};
 	class RUST2_FFI_CONSUMABLE rustls_ServerConfig {
@@ -17908,11 +17908,11 @@ namespace moq {
 		::std::uint8_t resumption_count;
 		friend bool operator==(const rustls_client_TicketRequest &a, const rustls_client_TicketRequest &b);
 		friend bool operator!=(const rustls_client_TicketRequest &a, const rustls_client_TicketRequest &b);
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct rustls_crypto_hpke_HpkePublicKey {
 		::moq::buf _0;
-		::moq::buf debug() const;
+		::moq::str debug() const;
 	};
 	struct rustls_ProtocolVersion_SSLv2 {
 	};
@@ -17938,18 +17938,18 @@ namespace moq {
 	inline bool operator==(const rustls_client_TicketRequest &a, const rustls_client_TicketRequest &b);
 	inline bool operator==(const ::moq::rustls_ProtocolVersion &a, const ::moq::rustls_ProtocolVersion &b);
 	inline bool operator!=(const ::moq::rustls_ProtocolVersion &a, const ::moq::rustls_ProtocolVersion &b);
-	inline ::moq::buf rustls_ProtocolVersion_debug(const ::moq::rustls_ProtocolVersion &self);
+	inline ::moq::str rustls_ProtocolVersion_debug(const ::moq::rustls_ProtocolVersion &self);
 	inline ::std::array<::std::uint8_t, 2> rustls_ProtocolVersion_to_array(const ::moq::rustls_ProtocolVersion &self);
 	inline ::std::optional<::rs::ref<::moq::values::str>> rustls_ProtocolVersion_as_str(const ::moq::rustls_ProtocolVersion &self);
 	inline bool operator==(::moq::rustls_client_Tls12Resumption a, ::moq::rustls_client_Tls12Resumption b);
 	inline bool operator!=(::moq::rustls_client_Tls12Resumption a, ::moq::rustls_client_Tls12Resumption b);
-	inline ::moq::buf rustls_client_Tls12Resumption_debug(::moq::rustls_client_Tls12Resumption self);
+	inline ::moq::str rustls_client_Tls12Resumption_debug(::moq::rustls_client_Tls12Resumption self);
 }
 namespace rs::detail {
 	template <> struct ref_proxy<::moq::rustls_ClientConfig> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::vec_vec_u8> alpn_protocols_get() const;
 		bool check_selected_alpn_get() const;
 		::rs::ref<::moq::rustls_client_Resumption> resumption_get() const;
@@ -17990,7 +17990,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::rustls_RootCertStore> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::vec_rustls_pki_types_TrustAnchor> roots_get() const;
 		::std::vector<::moq::rustls_DistinguishedName> subjects() const;
 		bool is_empty() const;
@@ -18001,12 +18001,12 @@ namespace rs::detail {
 		ref_mut_proxy *operator->() noexcept;
 		void roots_set(::std::vector<::moq::rustls_pki_types_TrustAnchor> value);
 		::std::tuple<::std::size_t, ::std::size_t> add_parsable_certificates(::std::vector<::moq::rustls_pki_types_CertificateDer> der_certs);
-		::moq::result<void, ::moq::buf> add(::moq::rustls_pki_types_CertificateDer der);
+		::moq::result<void, ::moq::str> add(::moq::rustls_pki_types_CertificateDer der);
 	};
 	template <> struct ref_proxy<::moq::rustls_client_Resumption> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::rustls_client_Resumption> : ref_proxy<::moq::rustls_client_Resumption> {
 		using ref_proxy<::moq::rustls_client_Resumption>::ref_proxy;
@@ -18015,7 +18015,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::rustls_DistinguishedName> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::rustls_DistinguishedName> : ref_proxy<::moq::rustls_DistinguishedName> {
 		using ref_proxy<::moq::rustls_DistinguishedName>::ref_proxy;
@@ -18037,7 +18037,7 @@ namespace moq {
 		friend bool operator==(const rustls_pki_types_CertificateDer &a, const rustls_pki_types_CertificateDer &b);
 		friend bool operator!=(const rustls_pki_types_CertificateDer &a, const rustls_pki_types_CertificateDer &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::rustls_pki_types_CertificateDer from_slice(const ::rs::static_bytes &bytes);
 		RUST2_FFI_CONSUMES ::moq::rustls_pki_types_CertificateDer into_owned() &&;
 	};
@@ -18048,7 +18048,7 @@ namespace moq {
 		friend bool operator==(const rustls_pki_types_TrustAnchor &a, const rustls_pki_types_TrustAnchor &b);
 		friend bool operator!=(const rustls_pki_types_TrustAnchor &a, const rustls_pki_types_TrustAnchor &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::rustls_pki_types_Der> subject_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void subject_set(::moq::rustls_pki_types_Der value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::rustls_pki_types_Der> subject_public_key_info_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -18065,7 +18065,7 @@ namespace moq {
 		friend bool operator==(const rustls_pki_types_Der &a, const rustls_pki_types_Der &b);
 		friend bool operator!=(const rustls_pki_types_Der &a, const rustls_pki_types_Der &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::rustls_pki_types_Der from_slice(const ::rs::static_bytes &der);
 	};
 	namespace values {
@@ -18109,7 +18109,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::rustls_pki_types_CertificateDer> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::rustls_pki_types_CertificateDer> : ref_proxy<::moq::rustls_pki_types_CertificateDer> {
 		using ref_proxy<::moq::rustls_pki_types_CertificateDer>::ref_proxy;
@@ -18118,7 +18118,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::rustls_pki_types_TrustAnchor> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::rustls_pki_types_Der> subject_get() const;
 		::rs::ref<::moq::rustls_pki_types_Der> subject_public_key_info_get() const;
 		::rs::ref<::moq::values::option_rustls_pki_types_Der> name_constraints_get() const;
@@ -18134,7 +18134,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::rustls_pki_types_Der> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::rustls_pki_types_Der> : ref_proxy<::moq::rustls_pki_types_Der> {
 		using ref_proxy<::moq::rustls_pki_types_Der>::ref_proxy;
@@ -18151,15 +18151,15 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE Json {
 		RUST2_FFI_UNCONSUMED Json(Json &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Json &operator=(Json &&other) noexcept = default;
-		static ::moq::result<::moq::Json, ::moq::buf> parse(::rs::argument<::moq::values::str, ::rs::view> input_);
-		RUST2_FFI_CALLABLE ::moq::buf to_text() const;
+		static ::moq::result<::moq::Json, ::moq::str> parse(::rs::argument<::moq::values::str, ::rs::str_view> input_);
+		RUST2_FFI_CALLABLE ::moq::str to_text() const;
 	};
 	namespace values {
 		class json_map_tuple_string_Json {
-			explicit json_map_tuple_string_Json(::std::vector<::std::tuple<::moq::buf, ::moq::Json>> &&v);
+			explicit json_map_tuple_string_Json(::std::vector<::std::tuple<::moq::str, ::moq::Json>> &&v);
 			::rs::ref<json_map_tuple_string_Json> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
 			::rs::ref<json_map_tuple_string_Json> as_ref() const && = delete;
-			::std::vector<::std::tuple<::moq::buf, ::moq::Json>> clone() const;
+			::std::vector<::std::tuple<::moq::str, ::moq::Json>> clone() const;
 		};
 	}
 }
@@ -18167,7 +18167,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Json> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::moq::buf to_text() const;
+		::moq::str to_text() const;
 	};
 	template <> struct ref_mut_proxy<::moq::Json> : ref_proxy<::moq::Json> {
 		using ref_proxy<::moq::Json>::ref_proxy;
@@ -18194,7 +18194,7 @@ namespace moq {
 		friend bool operator>=(const Instant &a, const Instant &b);
 		friend ::std::weak_ordering operator<=>(const Instant &a, const Instant &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 }
 namespace std {
@@ -18258,15 +18258,15 @@ namespace moq {
 		friend bool operator>=(const tokio_Duration &a, const tokio_Duration &b);
 		friend ::std::weak_ordering operator<=>(const tokio_Duration &a, const tokio_Duration &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_Duration default_();
 	};
 	class RUST2_FFI_CONSUMABLE tokio_Backoff {
 		RUST2_FFI_UNCONSUMED tokio_Backoff(tokio_Backoff &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_Backoff &operator=(tokio_Backoff &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_Backoff clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_Backoff default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_Duration> initial_get() const;
 		RUST2_FFI_CALLABLE void initial_set(const ::moq::tokio_Duration *value);
@@ -18293,7 +18293,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_limits(const ::moq::session_Limits &limits) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_stats(::moq::stats_Session stats) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_cost(const ::moq::origin_Cost &cost) &&;
-		RUST2_FFI_CONSUMES ::moq::tokio_Client with_peer_node(::std::uint64_t node) &&;
+		RUST2_FFI_CONSUMES ::moq::tokio_Client with_peer_node(::moq::non_zero<::std::uint64_t> node) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_token(const ::moq::setup_Token &token) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_tokens(::std::vector<::moq::auth_Token> tokens) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_Client with_dials(::moq::reconnect_Dials_Error dials) &&;
@@ -18323,7 +18323,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED tokio_Connection(tokio_Connection &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_Connection &operator=(tokio_Connection &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_Connection clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE void abort(::moq::Error err) const;
 		RUST2_FFI_CONSUMES ::moq::tokio_Connection_close_future close() &&;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_Hold hold() const;
@@ -18347,8 +18347,8 @@ namespace moq {
 		tokio_Error &operator=(tokio_Error &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED tokio_Error(const tokio_Error &other) = default;
 		tokio_Error &operator=(const tokio_Error &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_ConnectError> connect_error() const;
 		RUST2_FFI_CALLABLE bool is_auth() const;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint16_t> status() const;
@@ -18357,7 +18357,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED tokio_Log(tokio_Log &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_Log &operator=(tokio_Log &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_Log clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_Log default_();
 		RUST2_FFI_CALLABLE ::moq::Level level_get() const;
 		RUST2_FFI_CALLABLE void level_set(::moq::Level value);
@@ -18381,7 +18381,7 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE reconnect_Dial_Error {
 		RUST2_FFI_UNCONSUMED reconnect_Dial_Error(reconnect_Dial_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		reconnect_Dial_Error &operator=(reconnect_Dial_Error &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Url> url() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::tokio_Error>> failure() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CONSUMES void present(::std::vector<::moq::auth_Token> tokens) &&;
@@ -18398,40 +18398,40 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE tokio_tls_Error {
 		RUST2_FFI_UNCONSUMED tokio_tls_Error(tokio_tls_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_tls_Error &operator=(tokio_tls_Error &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE tokio_tls_Identity {
 		RUST2_FFI_UNCONSUMED tokio_tls_Identity(tokio_tls_Identity &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_tls_Identity &operator=(tokio_tls_Identity &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED tokio_tls_Identity(const tokio_tls_Identity &other) = default;
 		tokio_tls_Identity &operator=(const tokio_tls_Identity &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::result<::moq::tokio_tls_Identity, ::moq::tokio_tls_Error> generate(const ::moq::items<::moq::view> &hostnames);
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
+		static ::moq::result<::moq::tokio_tls_Identity, ::moq::tokio_tls_Error> generate(const ::moq::items<::moq::str_view> &hostnames);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> fingerprint() const RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE tokio_tls_Connect {
 		RUST2_FFI_UNCONSUMED tokio_tls_Connect(tokio_tls_Connect &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_tls_Connect &operator=(tokio_tls_Connect &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_tls_Connect clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_tls_Connect default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_path> root_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void root_set(const ::moq::items<::moq::view> &value);
+		RUST2_FFI_CALLABLE void root_set(const ::moq::items<::moq::path_view> &value);
 		RUST2_FFI_CALLABLE ::std::optional<bool> system_roots_get() const;
 		RUST2_FFI_CALLABLE void system_roots_set(const ::std::optional<bool> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_string> fingerprint_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void fingerprint_set(const ::moq::items<::moq::view> &value);
+		RUST2_FFI_CALLABLE void fingerprint_set(const ::moq::items<::moq::str_view> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_tokio_tls_Identity> identity_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void identity_set(::std::optional<::moq::tokio_tls_Identity> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> cert_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void cert_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void cert_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> key_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void key_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void key_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<bool> insecure_get() const;
 		RUST2_FFI_CALLABLE void insecure_set(const ::std::optional<bool> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> host_name_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void host_name_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void host_name_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_cli_Deprecated deprecated() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::rustls_ClientConfig, ::moq::tokio_tls_Error> build() const;
 	};
@@ -18439,20 +18439,20 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED tokio_tls_Listen(tokio_tls_Listen &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_tls_Listen &operator=(tokio_tls_Listen &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_tls_Listen clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_tls_Listen default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_path> cert_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void cert_set(const ::moq::items<::moq::view> &value);
+		RUST2_FFI_CALLABLE void cert_set(const ::moq::items<::moq::path_view> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_path> key_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void key_set(const ::moq::items<::moq::view> &value);
+		RUST2_FFI_CALLABLE void key_set(const ::moq::items<::moq::path_view> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_string> generate_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void generate_set(const ::moq::items<::moq::view> &value);
+		RUST2_FFI_CALLABLE void generate_set(const ::moq::items<::moq::str_view> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_tokio_tls_Identity> identity_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void identity_set(::std::optional<::moq::tokio_tls_Identity> value);
 		RUST2_FFI_CALLABLE bool require_get() const;
 		RUST2_FFI_CALLABLE void require_set(bool value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_path> root_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void root_set(const ::moq::items<::moq::view> &value);
+		RUST2_FFI_CALLABLE void root_set(const ::moq::items<::moq::path_view> &value);
 		RUST2_FFI_CALLABLE ::moq::result<::moq::tokio_tls_Serve, ::moq::tokio_tls_Error> load() const;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_cli_Deprecated deprecated() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::rustls_RootCertStore, ::moq::tokio_tls_Error> load_roots() const;
@@ -18463,7 +18463,7 @@ namespace moq {
 		tokio_tls_Serve &operator=(tokio_tls_Serve &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED tokio_tls_Serve(const tokio_tls_Serve &other) = default;
 		tokio_tls_Serve &operator=(const tokio_tls_Serve &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::tokio_tls_Certificates certificates() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::rustls_ServerConfig, ::moq::tokio_tls_Error> config(const ::moq::items<::moq::view> &alpn) const;
 		RUST2_FFI_CALLABLE ::moq::tokio_tls_PeerIdentity peer(::std::vector<::moq::rustls_pki_types_CertificateDer> chain) const;
@@ -18473,12 +18473,12 @@ namespace moq {
 		tokio_tls_PeerIdentity &operator=(tokio_tls_PeerIdentity &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED tokio_tls_PeerIdentity(const tokio_tls_PeerIdentity &other) = default;
 		tokio_tls_PeerIdentity &operator=(const tokio_tls_PeerIdentity &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::slice_rustls_pki_types_CertificateDer> chain() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> fingerprint() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> name() const;
-		RUST2_FFI_CALLABLE ::moq::result<::std::vector<::moq::buf>, ::moq::tokio_tls_Error> lineage() const;
-		RUST2_FFI_CALLABLE ::std::optional<::moq::buf> issuer() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> fingerprint() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> name() const;
+		RUST2_FFI_CALLABLE ::moq::result<::std::vector<::moq::str>, ::moq::tokio_tls_Error> lineage() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::str> issuer() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Wall> expiry() const;
 	};
 	class RUST2_FFI_CONSUMABLE tokio_tls_Certificates {
@@ -18486,21 +18486,21 @@ namespace moq {
 		tokio_tls_Certificates &operator=(tokio_tls_Certificates &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED tokio_tls_Certificates(const tokio_tls_Certificates &other) = default;
 		tokio_tls_Certificates &operator=(const tokio_tls_Certificates &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::result<::moq::tokio_tls_Certificates, ::moq::tokio_tls_Error> from_pem(::rs::argument<::moq::values::slice_u8, ::rs::view> chain);
-		RUST2_FFI_CALLABLE ::std::vector<::moq::buf> fingerprints() const;
+		RUST2_FFI_CALLABLE ::std::vector<::moq::str> fingerprints() const;
 	};
 	class RUST2_FFI_CONSUMABLE tokio_tls_KeyLog {
 		RUST2_FFI_UNCONSUMED tokio_tls_KeyLog(tokio_tls_KeyLog &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_tls_KeyLog &operator=(tokio_tls_KeyLog &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::result<::moq::tokio_tls_KeyLog, ::moq::tokio_tls_Error> open(::moq::input path);
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
+		static ::moq::result<::moq::tokio_tls_KeyLog, ::moq::tokio_tls_Error> open(::moq::path_input path_);
 	};
 	class RUST2_FFI_CONSUMABLE tokio_client_Config {
 		RUST2_FFI_UNCONSUMED tokio_client_Config(tokio_client_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_client_Config &operator=(tokio_client_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_client_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_client_Config default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::tokio_connect_Config> connect_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void connect_set(::moq::tokio_connect_Config value);
@@ -18512,7 +18512,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED tokio_connect_Config(tokio_connect_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_connect_Config &operator=(tokio_connect_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_connect_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_connect_Config default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_Url> url_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void url_set(::std::optional<::moq::Url> value);
@@ -18529,7 +18529,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_Version> version_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void version_set(const ::std::vector<::moq::Version> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> implementation_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void implementation_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void implementation_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::tokio_tls_Connect> tls_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void tls_set(::moq::tokio_tls_Connect value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::tokio_Backoff> backoff_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -18560,7 +18560,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED tokio_listen_Config(tokio_listen_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_listen_Config &operator=(tokio_listen_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_listen_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_listen_Config default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_tokio_listen_Bind> bind_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void bind_set(const ::std::optional<::moq::tokio_listen_Bind> &value);
@@ -18571,7 +18571,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_Version> version_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void version_set(const ::std::vector<::moq::Version> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> implementation_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void implementation_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void implementation_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_tokio_cli_Bound> timeout_get() const;
 		RUST2_FFI_CALLABLE void timeout_set(const ::moq::moq_tokio_cli_Bound *value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::tokio_tls_Listen> tls_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -18598,7 +18598,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED tokio_quic_Config(tokio_quic_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		tokio_quic_Config &operator=(tokio_quic_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE tokio_quic_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static tokio_quic_Config default_();
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> max_streams_get() const;
 		RUST2_FFI_CALLABLE void max_streams_set(const ::std::optional<::std::uint64_t> &value);
@@ -18619,9 +18619,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> send_window_get() const;
 		RUST2_FFI_CALLABLE void send_window_set(const ::std::optional<::std::uint64_t> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> qlog_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void qlog_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void qlog_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> keylog_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void keylog_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void keylog_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_cli_Deprecated deprecated() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::tokio_Error> validate() const;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_quic_Resolved resolve() const;
@@ -18672,11 +18672,11 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_publisher_Producer(::rs::ref<::moq::origin_Producer> publish) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_publisher_Consumer(::rs::ref<::moq::origin_Consumer> publish) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_subscriber(::moq::origin_Producer subscribe) &&;
-		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_peer_node(::std::uint64_t node) &&;
+		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_peer_node(::moq::non_zero<::std::uint64_t> node) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_stats(::moq::stats_Session stats) &&;
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request with_limits(const ::moq::session_Limits &limits) &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::moq_tokio_server_QuicLimits> quic_limits() const;
-		RUST2_FFI_CONSUMES ::moq::result<::moq::tokio_server_Request, ::moq::buf> with_quic_limits(const ::moq::kuic_Limits &limits) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::tokio_server_Request, ::moq::str> with_quic_limits(const ::moq::kuic_Limits &limits) &&;
 		RUST2_FFI_CALLABLE ::moq::tokio_server_Request_expired_future expired();
 		RUST2_FFI_CONSUMES ::moq::tokio_server_Request_ok_future ok() &&;
 		RUST2_FFI_CALLABLE ::moq::tokio_Transport transport() const;
@@ -18691,7 +18691,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::setup_Role> role() const;
 		RUST2_FFI_CALLABLE ::moq::auth_Handle auth() const;
 		RUST2_FFI_CALLABLE ::moq::auth_Requests requests();
-		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> peer_node() const;
+		RUST2_FFI_CALLABLE ::std::optional<::moq::non_zero<::std::uint64_t>> peer_node() const;
 		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::values::str>> peer_implementation() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::moq::values::setup_Token>> token() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::tokio_tls_PeerIdentity> peer_identity() const;
@@ -18703,7 +18703,7 @@ namespace moq {
 		moq_tokio_Addrs &operator=(const moq_tokio_Addrs &other) = default;
 		friend bool operator==(const moq_tokio_Addrs &a, const moq_tokio_Addrs &b);
 		friend bool operator!=(const moq_tokio_Addrs &a, const moq_tokio_Addrs &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::moq_tokio_Addrs new_(::moq::moq_tokio_connect_Addr addr);
 		RUST2_FFI_CONSUMES ::moq::moq_tokio_Addrs or_(::moq::moq_tokio_connect_Addr addr) &&;
 		static ::std::optional<::moq::moq_tokio_Addrs> collect(::std::vector<::moq::moq_tokio_connect_Addr> urls);
@@ -18713,15 +18713,15 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_cli_Deprecated(moq_tokio_cli_Deprecated &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_cli_Deprecated &operator=(moq_tokio_cli_Deprecated &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_cli_Deprecated clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_cli_Deprecated default_();
 		RUST2_FFI_CALLABLE bool is_empty() const;
 		RUST2_FFI_CALLABLE void extend(::moq::moq_tokio_cli_Deprecated other);
-		RUST2_FFI_CALLABLE void flag(::rs::argument<::moq::values::str, ::rs::view> old, ::std::optional<::moq::input> env, ::rs::argument<::moq::values::str, ::rs::view> new_);
-		RUST2_FFI_CALLABLE void changed(::rs::argument<::moq::values::str, ::rs::view> old, ::std::optional<::moq::input> env, ::rs::argument<::moq::values::str, ::rs::view> new_, ::rs::argument<::moq::values::str, ::rs::view> note);
-		RUST2_FFI_CALLABLE void removed(::rs::argument<::moq::values::str, ::rs::view> old, ::std::optional<::moq::input> env, ::rs::argument<::moq::values::str, ::rs::view> note);
-		RUST2_FFI_CALLABLE void toml(::rs::argument<::moq::values::str, ::rs::view> old, ::rs::argument<::moq::values::str, ::rs::view> new_, ::std::optional<::moq::input> note);
+		RUST2_FFI_CALLABLE void flag(::rs::argument<::moq::values::str, ::rs::str_view> old, ::std::optional<::moq::str_input> env, ::rs::argument<::moq::values::str, ::rs::str_view> new_);
+		RUST2_FFI_CALLABLE void changed(::rs::argument<::moq::values::str, ::rs::str_view> old, ::std::optional<::moq::str_input> env, ::rs::argument<::moq::values::str, ::rs::str_view> new_, ::rs::argument<::moq::values::str, ::rs::str_view> note);
+		RUST2_FFI_CALLABLE void removed(::rs::argument<::moq::values::str, ::rs::str_view> old, ::std::optional<::moq::str_input> env, ::rs::argument<::moq::values::str, ::rs::str_view> note);
+		RUST2_FFI_CALLABLE void toml(::rs::argument<::moq::values::str, ::rs::str_view> old, ::rs::argument<::moq::values::str, ::rs::str_view> new_, ::std::optional<::moq::str_input> note);
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_cli_Bound {
 		RUST2_FFI_UNCONSUMED moq_tokio_cli_Bound(moq_tokio_cli_Bound &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -18731,8 +18731,8 @@ namespace moq {
 		friend bool operator==(const moq_tokio_cli_Bound &a, const moq_tokio_cli_Bound &b);
 		friend bool operator!=(const moq_tokio_cli_Bound &a, const moq_tokio_cli_Bound &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::moq_tokio_cli_Bound NONE();
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_Hold {
@@ -18751,7 +18751,7 @@ namespace moq {
 		moq_tokio_accept_Health &operator=(moq_tokio_accept_Health &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED moq_tokio_accept_Health(const moq_tokio_accept_Health &other) = default;
 		moq_tokio_accept_Health &operator=(const moq_tokio_accept_Health &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::moq_tokio_accept_Health new_(const ::rs::static_str &listener);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::str> listener() const;
 		RUST2_FFI_CALLABLE void accepted() const;
@@ -18763,7 +18763,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_connect_Resolved(moq_tokio_connect_Resolved &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_connect_Resolved &operator=(moq_tokio_connect_Resolved &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_connect_Resolved clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::socket_addr bind_get() const;
 		RUST2_FFI_CALLABLE void bind_set(::moq::socket_addr value);
 		RUST2_FFI_CALLABLE ::moq::duration race_get() const;
@@ -18777,7 +18777,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_connection_Handover(moq_tokio_connection_Handover &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_connection_Handover &operator=(moq_tokio_connection_Handover &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_connection_Handover clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_connection_Handover default_();
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_Redirect redirect_get() const;
 		RUST2_FFI_CALLABLE void redirect_set(::moq::moq_tokio_Redirect value);
@@ -18788,7 +18788,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_websocket_Config(moq_tokio_websocket_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_websocket_Config &operator=(moq_tokio_websocket_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_websocket_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_websocket_Config default_();
 		RUST2_FFI_CALLABLE ::std::optional<bool> enabled_get() const;
 		RUST2_FFI_CALLABLE void enabled_set(const ::std::optional<bool> &value);
@@ -18800,7 +18800,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_connection_Observation(moq_tokio_connection_Observation &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_connection_Observation &operator=(moq_tokio_connection_Observation &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_connection_Observation clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t revision_get() const;
 		RUST2_FFI_CALLABLE void revision_set(::std::uint64_t value);
 		RUST2_FFI_CALLABLE ::std::uint64_t connects_get() const;
@@ -18822,13 +18822,13 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_listen_Resolved(moq_tokio_listen_Resolved &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_listen_Resolved &operator=(moq_tokio_listen_Resolved &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_listen_Resolved clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_tokio_listen_Bind> bind_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void bind_set(const ::std::optional<::moq::tokio_listen_Bind> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Versions> versions_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void versions_set(::moq::Versions value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_string> implementation_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void implementation_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void implementation_set(::std::optional<::moq::str_input> value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> timeout_get() const;
 		RUST2_FFI_CALLABLE void timeout_set(const ::std::optional<::moq::duration> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::tokio_tls_Listen> tls_get() const RUST2_FFI_LIFETIMEBOUND;
@@ -18840,13 +18840,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::moq_tokio_listen_LoadBalancer> lb_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void lb_set(::moq::moq_tokio_listen_LoadBalancer value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> reset_secret_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void reset_secret_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void reset_secret_set(::std::optional<::moq::path_input> value);
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_tcp_Config {
 		RUST2_FFI_UNCONSUMED moq_tokio_tcp_Config(moq_tokio_tcp_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_tcp_Config &operator=(moq_tokio_tcp_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_tcp_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_tcp_Config default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr> bind_get() const;
 		RUST2_FFI_CALLABLE void bind_set(const ::std::optional<::moq::socket_addr> &value);
@@ -18857,10 +18857,10 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_unix_Config(moq_tokio_unix_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_unix_Config &operator=(moq_tokio_unix_Config &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_unix_Config clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_unix_Config default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> bind_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void bind_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void bind_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::moq_tokio_unix_Allow> allow_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void allow_set(::moq::moq_tokio_unix_Allow value);
 	};
@@ -18868,7 +18868,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_listen_LoadBalancer(moq_tokio_listen_LoadBalancer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_listen_LoadBalancer &operator=(moq_tokio_listen_LoadBalancer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_listen_LoadBalancer clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_listen_LoadBalancer default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_moq_tokio_quic_ServerId> id_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void id_set(::std::optional<::moq::moq_tokio_quic_ServerId> value);
@@ -18881,16 +18881,16 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_listen_Reset(moq_tokio_listen_Reset &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_listen_Reset &operator=(moq_tokio_listen_Reset &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_listen_Reset clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_listen_Reset default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> secret_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void secret_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void secret_set(::std::optional<::moq::path_input> value);
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_quic_Resolved {
 		RUST2_FFI_UNCONSUMED moq_tokio_quic_Resolved(moq_tokio_quic_Resolved &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_quic_Resolved &operator=(moq_tokio_quic_Resolved &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_quic_Resolved clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_quic_Resolved default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t max_streams_get() const;
 		RUST2_FFI_CALLABLE void max_streams_set(::std::uint64_t value);
@@ -18911,16 +18911,16 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::uint64_t send_window_get() const;
 		RUST2_FFI_CALLABLE void send_window_set(::std::uint64_t value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> qlog_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void qlog_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void qlog_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> keylog_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void keylog_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void keylog_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::moq::kuic_Limits limits() const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_websocket_Listener {
 		RUST2_FFI_UNCONSUMED moq_tokio_websocket_Listener(moq_tokio_websocket_Listener &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_websocket_Listener &operator=(moq_tokio_websocket_Listener &&other) noexcept = default;
 		static ::moq::moq_tokio_websocket_Listener_bind_future bind(::moq::socket_addr addr);
-		RUST2_FFI_CONSUMES ::moq::result<::moq::moq_tokio_websocket_Listener, ::moq::moq_tokio_websocket_Error> with_protocols(const ::moq::items<::moq::view> &protocols) &&;
+		RUST2_FFI_CONSUMES ::moq::result<::moq::moq_tokio_websocket_Listener, ::moq::moq_tokio_websocket_Error> with_protocols(const ::moq::items<::moq::str_view> &protocols) &&;
 		RUST2_FFI_CONSUMES ::moq::moq_tokio_websocket_Listener with_quic(::rs::ref<::moq::moq_tokio_quic_Resolved> quic) &&;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::socket_addr, ::moq::moq_tokio_websocket_Error> local_addr() const;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_accept_Health accept_health() const;
@@ -18929,7 +18929,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_quic_demux_Demux(moq_tokio_quic_demux_Demux &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_quic_demux_Demux &operator=(moq_tokio_quic_demux_Demux &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_quic_demux_Demux clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_quic_demux_Demux default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::kuic_sock_demux_Counters> counters() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_quic_demux_WebRtc webrtc() const;
@@ -18937,15 +18937,15 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE moq_tokio_server_Streams {
 		RUST2_FFI_UNCONSUMED moq_tokio_server_Streams(moq_tokio_server_Streams &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_server_Streams &operator=(moq_tokio_server_Streams &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_server_Streams default_();
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_server_QuicLimits {
 		RUST2_FFI_UNCONSUMED moq_tokio_server_QuicLimits(moq_tokio_server_QuicLimits &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_server_QuicLimits &operator=(moq_tokio_server_QuicLimits &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_server_QuicLimits clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::buf> set(const ::moq::kuic_Limits &limits) const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
+		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::str> set(const ::moq::kuic_Limits &limits) const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_connect_Addr {
 		RUST2_FFI_UNCONSUMED moq_tokio_connect_Addr(moq_tokio_connect_Addr &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -18954,7 +18954,7 @@ namespace moq {
 		moq_tokio_connect_Addr &operator=(const moq_tokio_connect_Addr &other) = default;
 		friend bool operator==(const moq_tokio_connect_Addr &a, const moq_tokio_connect_Addr &b);
 		friend bool operator!=(const moq_tokio_connect_Addr &a, const moq_tokio_connect_Addr &b);
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static ::moq::moq_tokio_connect_Addr new_(::moq::Url url);
 		static ::moq::result<::moq::moq_tokio_connect_Addr, ::moq::moq_tokio_connect_Error> pinned(::moq::Url url, const ::std::vector<::moq::socket_addr> &addrs);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::Url> url() const RUST2_FFI_LIFETIMEBOUND;
@@ -18965,7 +18965,7 @@ namespace moq {
 		moq_tokio_connection_Phase &operator=(moq_tokio_connection_Phase &&other) noexcept = default;
 		RUST2_FFI_UNCONSUMED moq_tokio_connection_Phase(const moq_tokio_connection_Phase &other) = default;
 		moq_tokio_connection_Phase &operator=(const moq_tokio_connection_Phase &other) = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_quic_ServerId {
 		RUST2_FFI_UNCONSUMED moq_tokio_quic_ServerId(moq_tokio_quic_ServerId &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -18975,26 +18975,26 @@ namespace moq {
 		friend bool operator==(const moq_tokio_quic_ServerId &a, const moq_tokio_quic_ServerId &b);
 		friend bool operator!=(const moq_tokio_quic_ServerId &a, const moq_tokio_quic_ServerId &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_listen_Forward {
 		RUST2_FFI_UNCONSUMED moq_tokio_listen_Forward(moq_tokio_listen_Forward &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_listen_Forward &operator=(moq_tokio_listen_Forward &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_listen_Forward clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_listen_Forward default_();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::socket_addr> bind_get() const;
 		RUST2_FFI_CALLABLE void bind_set(const ::std::optional<::moq::socket_addr> &value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> key_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void key_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void key_set(::std::optional<::moq::path_input> value);
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::option_path> peers_get() const RUST2_FFI_LIFETIMEBOUND;
-		RUST2_FFI_CALLABLE void peers_set(::std::optional<::moq::input> value);
+		RUST2_FFI_CALLABLE void peers_set(::std::optional<::moq::path_input> value);
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_websocket_Resolved {
 		RUST2_FFI_UNCONSUMED moq_tokio_websocket_Resolved(moq_tokio_websocket_Resolved &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_websocket_Resolved &operator=(moq_tokio_websocket_Resolved &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_websocket_Resolved clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE bool enabled_get() const;
 		RUST2_FFI_CALLABLE void enabled_set(bool value);
 		RUST2_FFI_CALLABLE ::moq::duration delay_get() const;
@@ -19004,7 +19004,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_unix_Allow(moq_tokio_unix_Allow &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_unix_Allow &operator=(moq_tokio_unix_Allow &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_unix_Allow clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		static moq_tokio_unix_Allow default_();
 		RUST2_FFI_CALLABLE ::rs::ref<::moq::values::vec_u32> uid_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void uid_set(::moq::slice<::std::uint32_t> value);
@@ -19016,13 +19016,13 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE moq_tokio_websocket_Error {
 		RUST2_FFI_UNCONSUMED moq_tokio_websocket_Error(moq_tokio_websocket_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_websocket_Error &operator=(moq_tokio_websocket_Error &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE moq_tokio_quic_demux_WebRtc {
 		RUST2_FFI_UNCONSUMED moq_tokio_quic_demux_WebRtc(moq_tokio_quic_demux_WebRtc &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_quic_demux_WebRtc &operator=(moq_tokio_quic_demux_WebRtc &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::moq_tokio_quic_demux_WebRtc_recv_future recv() const;
 		RUST2_FFI_CALLABLE ::moq::kuic_sock_demux_Pin pin(::moq::socket_addr remote) const;
 	};
@@ -19030,7 +19030,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_quic_demux_Datagram(moq_tokio_quic_demux_Datagram &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		moq_tokio_quic_demux_Datagram &operator=(moq_tokio_quic_demux_Datagram &&other) noexcept = default;
 		RUST2_FFI_CALLABLE moq_tokio_quic_demux_Datagram clone() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
 		RUST2_FFI_CALLABLE ::moq::socket_addr remote_get() const;
 		RUST2_FFI_CALLABLE void remote_set(::moq::socket_addr value);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::ip_addr> local_get() const;
@@ -19042,13 +19042,13 @@ namespace moq {
 		::moq::socket_addr _0;
 	};
 	struct tokio_listen_Bind_Host {
-		::moq::buf _0;
+		::moq::str _0;
 		::std::uint16_t _1;
 	};
 	struct moq_tokio_connect_Error_EmptyAddresses {
 	};
 	struct moq_tokio_connect_Error_UnsupportedScheme {
-		::moq::buf _0;
+		::moq::str _0;
 	};
 	struct moq_tokio_connect_Error_MissingHost {
 	};
@@ -19097,39 +19097,39 @@ namespace moq {
 	}
 	inline bool operator==(::moq::tokio_ConnectError a, ::moq::tokio_ConnectError b);
 	inline bool operator!=(::moq::tokio_ConnectError a, ::moq::tokio_ConnectError b);
-	inline ::moq::buf tokio_ConnectError_to_string(::moq::tokio_ConnectError self);
-	inline ::moq::buf tokio_ConnectError_debug(::moq::tokio_ConnectError self);
+	inline ::moq::str tokio_ConnectError_to_string(::moq::tokio_ConnectError self);
+	inline ::moq::str tokio_ConnectError_debug(::moq::tokio_ConnectError self);
 	inline bool tokio_ConnectError_is_auth(::moq::tokio_ConnectError self);
 	inline bool operator==(::moq::tokio_Transport a, ::moq::tokio_Transport b);
 	inline bool operator!=(::moq::tokio_Transport a, ::moq::tokio_Transport b);
-	inline ::moq::buf tokio_Transport_to_string(::moq::tokio_Transport self);
-	inline ::moq::buf tokio_Transport_debug(::moq::tokio_Transport self);
+	inline ::moq::str tokio_Transport_to_string(::moq::tokio_Transport self);
+	inline ::moq::str tokio_Transport_debug(::moq::tokio_Transport self);
 	inline ::rs::ref<::moq::values::str> tokio_Transport_as_str(::moq::tokio_Transport self);
 	inline bool operator==(const ::moq::tokio_listen_Bind &a, const ::moq::tokio_listen_Bind &b);
 	inline bool operator!=(const ::moq::tokio_listen_Bind &a, const ::moq::tokio_listen_Bind &b);
-	inline ::moq::buf tokio_listen_Bind_to_string(const ::moq::tokio_listen_Bind &self);
-	inline ::moq::buf tokio_listen_Bind_debug(const ::moq::tokio_listen_Bind &self);
+	inline ::moq::str tokio_listen_Bind_to_string(const ::moq::tokio_listen_Bind &self);
+	inline ::moq::str tokio_listen_Bind_debug(const ::moq::tokio_listen_Bind &self);
 	inline ::moq::result<::moq::socket_addr, ::moq::IoError> tokio_listen_Bind_resolve(const ::moq::tokio_listen_Bind &self);
 	inline bool operator==(::moq::moq_tokio_quic_CongestionControl a, ::moq::moq_tokio_quic_CongestionControl b);
 	inline bool operator!=(::moq::moq_tokio_quic_CongestionControl a, ::moq::moq_tokio_quic_CongestionControl b);
-	inline ::moq::buf moq_tokio_quic_CongestionControl_debug(::moq::moq_tokio_quic_CongestionControl self);
+	inline ::moq::str moq_tokio_quic_CongestionControl_debug(::moq::moq_tokio_quic_CongestionControl self);
 	inline moq_tokio_quic_CongestionControl moq_tokio_quic_CongestionControl_default();
 	inline bool operator==(::moq::moq_tokio_accept_Failure a, ::moq::moq_tokio_accept_Failure b);
 	inline bool operator!=(::moq::moq_tokio_accept_Failure a, ::moq::moq_tokio_accept_Failure b);
-	inline ::moq::buf moq_tokio_accept_Failure_to_string(::moq::moq_tokio_accept_Failure self);
-	inline ::moq::buf moq_tokio_accept_Failure_debug(::moq::moq_tokio_accept_Failure self);
+	inline ::moq::str moq_tokio_accept_Failure_to_string(::moq::moq_tokio_accept_Failure self);
+	inline ::moq::str moq_tokio_accept_Failure_debug(::moq::moq_tokio_accept_Failure self);
 	inline ::std::vector<::moq::moq_tokio_accept_Failure> moq_tokio_accept_Failure_ALL();
 	inline ::moq::moq_tokio_accept_Failure moq_tokio_accept_Failure_classify(::rs::ref<::moq::IoError> err);
 	inline ::rs::ref<::moq::values::str> moq_tokio_accept_Failure_as_str(::moq::moq_tokio_accept_Failure self);
 	inline bool operator==(::moq::moq_tokio_Redirect a, ::moq::moq_tokio_Redirect b);
 	inline bool operator!=(::moq::moq_tokio_Redirect a, ::moq::moq_tokio_Redirect b);
-	inline ::moq::buf moq_tokio_Redirect_debug(::moq::moq_tokio_Redirect self);
+	inline ::moq::str moq_tokio_Redirect_debug(::moq::moq_tokio_Redirect self);
 	inline moq_tokio_Redirect moq_tokio_Redirect_default();
 	inline bool operator==(const ::moq::moq_tokio_connect_Error &a, const ::moq::moq_tokio_connect_Error &b);
 	inline bool operator!=(const ::moq::moq_tokio_connect_Error &a, const ::moq::moq_tokio_connect_Error &b);
-	inline ::moq::buf moq_tokio_connect_Error_to_string(const ::moq::moq_tokio_connect_Error &self);
-	inline ::moq::buf moq_tokio_connect_Error_debug(const ::moq::moq_tokio_connect_Error &self);
-	inline ::moq::result<::std::array<::std::uint8_t, 32>, ::moq::tokio_tls_Error> tokio_tls_parse_fingerprint(::rs::argument<::moq::values::str, ::rs::view> value);
+	inline ::moq::str moq_tokio_connect_Error_to_string(const ::moq::moq_tokio_connect_Error &self);
+	inline ::moq::str moq_tokio_connect_Error_debug(const ::moq::moq_tokio_connect_Error &self);
+	inline ::moq::result<::std::array<::std::uint8_t, 32>, ::moq::tokio_tls_Error> tokio_tls_parse_fingerprint(::rs::argument<::moq::values::str, ::rs::str_view> value);
 	inline ::moq::origin_Producer tokio_origin_spawn();
 }
 namespace std {
@@ -19151,7 +19151,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_Backoff> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::tokio_Duration> initial_get() const;
 		::std::uint32_t multiplier_get() const;
 		::std::optional<::moq::moq_tokio_cli_Bound> max_get() const;
@@ -19200,7 +19200,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_Connection> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		void abort(::moq::Error err) const;
 		::moq::moq_tokio_Hold hold() const;
 		bool connected() const;
@@ -19224,8 +19224,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		::std::optional<::moq::tokio_ConnectError> connect_error() const;
 		bool is_auth() const;
 		::std::optional<::std::uint16_t> status() const;
@@ -19237,7 +19237,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_Log> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::Level level_get() const;
 		::std::optional<::moq::Level> level() const;
 		::moq::result<void, ::moq::tokio_Error> init() const;
@@ -19263,7 +19263,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::reconnect_Dial_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Url> url() const;
 		::std::optional<::rs::ref<::moq::tokio_Error>> failure() const;
 	};
@@ -19283,8 +19283,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_tls_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::tokio_tls_Error> : ref_proxy<::moq::tokio_tls_Error> {
 		using ref_proxy<::moq::tokio_tls_Error>::ref_proxy;
@@ -19293,7 +19293,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_tls_Identity> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::str> fingerprint() const;
 	};
 	template <> struct ref_mut_proxy<::moq::tokio_tls_Identity> : ref_proxy<::moq::tokio_tls_Identity> {
@@ -19303,7 +19303,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_tls_Connect> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::vec_path> root_get() const;
 		::std::optional<bool> system_roots_get() const;
 		::rs::ref<::moq::values::vec_string> fingerprint_get() const;
@@ -19318,19 +19318,19 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::tokio_tls_Connect> : ref_proxy<::moq::tokio_tls_Connect> {
 		using ref_proxy<::moq::tokio_tls_Connect>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void root_set(const ::moq::items<::moq::view> &value);
+		void root_set(const ::moq::items<::moq::path_view> &value);
 		void system_roots_set(const ::std::optional<bool> &value);
-		void fingerprint_set(const ::moq::items<::moq::view> &value);
+		void fingerprint_set(const ::moq::items<::moq::str_view> &value);
 		void identity_set(::std::optional<::moq::tokio_tls_Identity> value);
-		void cert_set(::std::optional<::moq::input> value);
-		void key_set(::std::optional<::moq::input> value);
+		void cert_set(::std::optional<::moq::path_input> value);
+		void key_set(::std::optional<::moq::path_input> value);
 		void insecure_set(const ::std::optional<bool> &value);
-		void host_name_set(::std::optional<::moq::input> value);
+		void host_name_set(::std::optional<::moq::str_input> value);
 	};
 	template <> struct ref_proxy<::moq::tokio_tls_Listen> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::vec_path> cert_get() const;
 		::rs::ref<::moq::values::vec_path> key_get() const;
 		::rs::ref<::moq::values::vec_string> generate_get() const;
@@ -19345,17 +19345,17 @@ namespace rs::detail {
 	template <> struct ref_mut_proxy<::moq::tokio_tls_Listen> : ref_proxy<::moq::tokio_tls_Listen> {
 		using ref_proxy<::moq::tokio_tls_Listen>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void cert_set(const ::moq::items<::moq::view> &value);
-		void key_set(const ::moq::items<::moq::view> &value);
-		void generate_set(const ::moq::items<::moq::view> &value);
+		void cert_set(const ::moq::items<::moq::path_view> &value);
+		void key_set(const ::moq::items<::moq::path_view> &value);
+		void generate_set(const ::moq::items<::moq::str_view> &value);
 		void identity_set(::std::optional<::moq::tokio_tls_Identity> value);
 		void require_set(bool value);
-		void root_set(const ::moq::items<::moq::view> &value);
+		void root_set(const ::moq::items<::moq::path_view> &value);
 	};
 	template <> struct ref_proxy<::moq::tokio_tls_Serve> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::tokio_tls_Certificates certificates() const;
 		::moq::result<::moq::rustls_ServerConfig, ::moq::tokio_tls_Error> config(const ::moq::items<::moq::view> &alpn) const;
 		::moq::tokio_tls_PeerIdentity peer(::std::vector<::moq::rustls_pki_types_CertificateDer> chain) const;
@@ -19367,12 +19367,12 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_tls_PeerIdentity> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::slice_rustls_pki_types_CertificateDer> chain() const;
-		::std::optional<::moq::buf> fingerprint() const;
-		::std::optional<::moq::buf> name() const;
-		::moq::result<::std::vector<::moq::buf>, ::moq::tokio_tls_Error> lineage() const;
-		::std::optional<::moq::buf> issuer() const;
+		::std::optional<::moq::str> fingerprint() const;
+		::std::optional<::moq::str> name() const;
+		::moq::result<::std::vector<::moq::str>, ::moq::tokio_tls_Error> lineage() const;
+		::std::optional<::moq::str> issuer() const;
 		::std::optional<::moq::clock_Wall> expiry() const;
 	};
 	template <> struct ref_mut_proxy<::moq::tokio_tls_PeerIdentity> : ref_proxy<::moq::tokio_tls_PeerIdentity> {
@@ -19382,8 +19382,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_tls_Certificates> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
-		::std::vector<::moq::buf> fingerprints() const;
+		::rs::str debug() const;
+		::std::vector<::moq::str> fingerprints() const;
 	};
 	template <> struct ref_mut_proxy<::moq::tokio_tls_Certificates> : ref_proxy<::moq::tokio_tls_Certificates> {
 		using ref_proxy<::moq::tokio_tls_Certificates>::ref_proxy;
@@ -19392,7 +19392,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_tls_KeyLog> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::tokio_tls_KeyLog> : ref_proxy<::moq::tokio_tls_KeyLog> {
 		using ref_proxy<::moq::tokio_tls_KeyLog>::ref_proxy;
@@ -19401,7 +19401,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_client_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::tokio_connect_Config> connect_get() const;
 		::rs::ref<::moq::tokio_quic_Config> quic_get() const;
 	};
@@ -19414,7 +19414,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_connect_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_Url> url_get() const;
 		::rs::ref<::moq::values::vec_auth_Token> tokens_get() const;
 		::std::optional<::moq::socket_addr> bind_get() const;
@@ -19441,7 +19441,7 @@ namespace rs::detail {
 		void resolution_delay_set(const ::moq::tokio_Duration *value);
 		void timeout_set(const ::moq::moq_tokio_cli_Bound *value);
 		void version_set(const ::std::vector<::moq::Version> &value);
-		void implementation_set(::std::optional<::moq::input> value);
+		void implementation_set(::std::optional<::moq::str_input> value);
 		void tls_set(::moq::tokio_tls_Connect value);
 		void backoff_set(::moq::tokio_Backoff value);
 		void goaway_set(::moq::moq_tokio_connection_Handover value);
@@ -19466,7 +19466,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_listen_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_tokio_listen_Bind> bind_get() const;
 		::rs::ref<::moq::moq_tokio_tcp_Config> tcp_get() const;
 		::rs::ref<::moq::moq_tokio_unix_Config> unix_get() const;
@@ -19493,7 +19493,7 @@ namespace rs::detail {
 		void tcp_set(::moq::moq_tokio_tcp_Config value);
 		void unix_set(::moq::moq_tokio_unix_Config value);
 		void version_set(const ::std::vector<::moq::Version> &value);
-		void implementation_set(::std::optional<::moq::input> value);
+		void implementation_set(::std::optional<::moq::str_input> value);
 		void timeout_set(const ::moq::moq_tokio_cli_Bound *value);
 		void tls_set(::moq::tokio_tls_Listen value);
 		void preferred_v4_set(const ::std::optional<::moq::socket_addr_v4> &value);
@@ -19504,7 +19504,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::tokio_quic_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::std::uint64_t> max_streams_get() const;
 		::std::optional<bool> gso_get() const;
 		::std::optional<::moq::moq_tokio_cli_Bound> idle_timeout_get() const;
@@ -19532,8 +19532,8 @@ namespace rs::detail {
 		void receive_window_set(const ::std::optional<::std::uint64_t> &value);
 		void stream_receive_window_set(const ::std::optional<::std::uint64_t> &value);
 		void send_window_set(const ::std::optional<::std::uint64_t> &value);
-		void qlog_set(::std::optional<::moq::input> value);
-		void keylog_set(::std::optional<::moq::input> value);
+		void qlog_set(::std::optional<::moq::path_input> value);
+		void keylog_set(::std::optional<::moq::path_input> value);
 	};
 	template <> struct ref_proxy<::moq::tokio_server_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -19593,7 +19593,7 @@ namespace rs::detail {
 		::std::optional<::rs::ref<::moq::values::str>> alpn() const;
 		::std::optional<::moq::setup_Role> role() const;
 		::moq::auth_Handle auth() const;
-		::std::optional<::std::uint64_t> peer_node() const;
+		::std::optional<::moq::non_zero<::std::uint64_t>> peer_node() const;
 		::std::optional<::rs::ref<::moq::values::str>> peer_implementation() const;
 		::std::optional<::rs::ref<::moq::values::setup_Token>> token() const;
 		::std::optional<::moq::tokio_tls_PeerIdentity> peer_identity() const;
@@ -19607,7 +19607,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_Addrs> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::slice_moq_tokio_connect_Addr> as_slice() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_Addrs> : ref_proxy<::moq::moq_tokio_Addrs> {
@@ -19617,18 +19617,18 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_cli_Deprecated> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 		bool is_empty() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_cli_Deprecated> : ref_proxy<::moq::moq_tokio_cli_Deprecated> {
 		using ref_proxy<::moq::moq_tokio_cli_Deprecated>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void extend(::moq::moq_tokio_cli_Deprecated other);
-		void flag(::rs::argument<::moq::values::str, ::rs::view> old, ::std::optional<::moq::input> env, ::rs::argument<::moq::values::str, ::rs::view> new_);
-		void changed(::rs::argument<::moq::values::str, ::rs::view> old, ::std::optional<::moq::input> env, ::rs::argument<::moq::values::str, ::rs::view> new_, ::rs::argument<::moq::values::str, ::rs::view> note);
-		void removed(::rs::argument<::moq::values::str, ::rs::view> old, ::std::optional<::moq::input> env, ::rs::argument<::moq::values::str, ::rs::view> note);
-		void toml(::rs::argument<::moq::values::str, ::rs::view> old, ::rs::argument<::moq::values::str, ::rs::view> new_, ::std::optional<::moq::input> note);
+		void flag(::rs::argument<::moq::values::str, ::rs::str_view> old, ::std::optional<::moq::str_input> env, ::rs::argument<::moq::values::str, ::rs::str_view> new_);
+		void changed(::rs::argument<::moq::values::str, ::rs::str_view> old, ::std::optional<::moq::str_input> env, ::rs::argument<::moq::values::str, ::rs::str_view> new_, ::rs::argument<::moq::values::str, ::rs::str_view> note);
+		void removed(::rs::argument<::moq::values::str, ::rs::str_view> old, ::std::optional<::moq::str_input> env, ::rs::argument<::moq::values::str, ::rs::str_view> note);
+		void toml(::rs::argument<::moq::values::str, ::rs::str_view> old, ::rs::argument<::moq::values::str, ::rs::str_view> new_, ::std::optional<::moq::str_input> note);
 	};
 	template <> struct ref_proxy<::moq::moq_tokio_tcp_TlsAcceptor> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -19643,7 +19643,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_accept_Health> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::str> listener() const;
 		void accepted() const;
 		::std::optional<::moq::duration> failed(::rs::ref<::moq::IoError> err) const;
@@ -19657,7 +19657,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_connect_Resolved> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::socket_addr bind_get() const;
 		::moq::duration race_get() const;
 		::moq::duration resolution_delay_get() const;
@@ -19674,7 +19674,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_connection_Handover> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::moq_tokio_Redirect redirect_get() const;
 		::std::optional<::moq::tokio_Duration> handover_get() const;
 	};
@@ -19687,7 +19687,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_websocket_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<bool> enabled_get() const;
 		::std::optional<::moq::tokio_Duration> delay_get() const;
 		::moq::moq_tokio_websocket_Resolved resolve() const;
@@ -19701,7 +19701,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_connection_Observation> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint64_t revision_get() const;
 		::std::uint64_t connects_get() const;
 		::std::optional<::moq::clock_Instant> last_connected_get() const;
@@ -19730,7 +19730,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_listen_Resolved> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_tokio_listen_Bind> bind_get() const;
 		::rs::ref<::moq::Versions> versions_get() const;
 		::rs::ref<::moq::values::option_string> implementation_get() const;
@@ -19746,18 +19746,18 @@ namespace rs::detail {
 		ref_mut_proxy *operator->() noexcept;
 		void bind_set(const ::std::optional<::moq::tokio_listen_Bind> &value);
 		void versions_set(::moq::Versions value);
-		void implementation_set(::std::optional<::moq::input> value);
+		void implementation_set(::std::optional<::moq::str_input> value);
 		void timeout_set(const ::std::optional<::moq::duration> &value);
 		void tls_set(::moq::tokio_tls_Listen value);
 		void preferred_v4_set(const ::std::optional<::moq::socket_addr_v4> &value);
 		void preferred_v6_set(const ::std::optional<::moq::socket_addr_v6> &value);
 		void lb_set(::moq::moq_tokio_listen_LoadBalancer value);
-		void reset_secret_set(::std::optional<::moq::input> value);
+		void reset_secret_set(::std::optional<::moq::path_input> value);
 	};
 	template <> struct ref_proxy<::moq::moq_tokio_tcp_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::socket_addr> bind_get() const;
 		::std::optional<bool> tls_get() const;
 	};
@@ -19770,20 +19770,20 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_unix_Config> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_path> bind_get() const;
 		::rs::ref<::moq::moq_tokio_unix_Allow> allow_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_unix_Config> : ref_proxy<::moq::moq_tokio_unix_Config> {
 		using ref_proxy<::moq::moq_tokio_unix_Config>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void bind_set(::std::optional<::moq::input> value);
+		void bind_set(::std::optional<::moq::path_input> value);
 		void allow_set(::moq::moq_tokio_unix_Allow value);
 	};
 	template <> struct ref_proxy<::moq::moq_tokio_listen_LoadBalancer> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_moq_tokio_quic_ServerId> id_get() const;
 		::std::optional<::std::size_t> nonce_get() const;
 		::rs::ref<::moq::moq_tokio_listen_Forward> forward_get() const;
@@ -19798,18 +19798,18 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_listen_Reset> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::option_path> secret_get() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_listen_Reset> : ref_proxy<::moq::moq_tokio_listen_Reset> {
 		using ref_proxy<::moq::moq_tokio_listen_Reset>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
-		void secret_set(::std::optional<::moq::input> value);
+		void secret_set(::std::optional<::moq::path_input> value);
 	};
 	template <> struct ref_proxy<::moq::moq_tokio_quic_Resolved> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::uint64_t max_streams_get() const;
 		::std::optional<bool> gso_get() const;
 		::std::optional<::moq::duration> idle_timeout_get() const;
@@ -19835,8 +19835,8 @@ namespace rs::detail {
 		void receive_window_set(::std::uint64_t value);
 		void stream_receive_window_set(::std::uint64_t value);
 		void send_window_set(::std::uint64_t value);
-		void qlog_set(::std::optional<::moq::input> value);
-		void keylog_set(::std::optional<::moq::input> value);
+		void qlog_set(::std::optional<::moq::path_input> value);
+		void keylog_set(::std::optional<::moq::path_input> value);
 	};
 	template <> struct ref_proxy<::moq::moq_tokio_websocket_Listener> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -19851,7 +19851,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_quic_demux_Demux> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::kuic_sock_demux_Counters> counters() const;
 		::moq::moq_tokio_quic_demux_WebRtc webrtc() const;
 	};
@@ -19862,7 +19862,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_server_Streams> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_server_Streams> : ref_proxy<::moq::moq_tokio_server_Streams> {
 		using ref_proxy<::moq::moq_tokio_server_Streams>::ref_proxy;
@@ -19871,8 +19871,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_server_QuicLimits> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
-		::moq::result<void, ::moq::buf> set(const ::moq::kuic_Limits &limits) const;
+		::rs::str debug() const;
+		::moq::result<void, ::moq::str> set(const ::moq::kuic_Limits &limits) const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_server_QuicLimits> : ref_proxy<::moq::moq_tokio_server_QuicLimits> {
 		using ref_proxy<::moq::moq_tokio_server_QuicLimits>::ref_proxy;
@@ -19881,7 +19881,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_connect_Addr> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::Url> url() const;
 		::std::optional<::rs::ref<::moq::values::slice_socket_addr>> addresses() const;
 	};
@@ -19892,7 +19892,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_connection_Phase> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_connection_Phase> : ref_proxy<::moq::moq_tokio_connection_Phase> {
 		using ref_proxy<::moq::moq_tokio_connection_Phase>::ref_proxy;
@@ -19901,7 +19901,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_quic_ServerId> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_quic_ServerId> : ref_proxy<::moq::moq_tokio_quic_ServerId> {
 		using ref_proxy<::moq::moq_tokio_quic_ServerId>::ref_proxy;
@@ -19910,7 +19910,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_listen_Forward> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::std::optional<::moq::socket_addr> bind_get() const;
 		::rs::ref<::moq::values::option_path> key_get() const;
 		::rs::ref<::moq::values::option_path> peers_get() const;
@@ -19919,13 +19919,13 @@ namespace rs::detail {
 		using ref_proxy<::moq::moq_tokio_listen_Forward>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void bind_set(const ::std::optional<::moq::socket_addr> &value);
-		void key_set(::std::optional<::moq::input> value);
-		void peers_set(::std::optional<::moq::input> value);
+		void key_set(::std::optional<::moq::path_input> value);
+		void peers_set(::std::optional<::moq::path_input> value);
 	};
 	template <> struct ref_proxy<::moq::moq_tokio_websocket_Resolved> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		bool enabled_get() const;
 		::moq::duration delay_get() const;
 	};
@@ -19938,7 +19938,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_unix_Allow> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::rs::ref<::moq::values::vec_u32> uid_get() const;
 		::rs::ref<::moq::values::vec_u32> gid_get() const;
 		::rs::ref<::moq::values::vec_i32> pid_get() const;
@@ -19953,8 +19953,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_websocket_Error> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::moq_tokio_websocket_Error> : ref_proxy<::moq::moq_tokio_websocket_Error> {
 		using ref_proxy<::moq::moq_tokio_websocket_Error>::ref_proxy;
@@ -19963,7 +19963,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_quic_demux_WebRtc> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::moq_tokio_quic_demux_WebRtc_recv_future recv() const;
 		::moq::kuic_sock_demux_Pin pin(::moq::socket_addr remote) const;
 	};
@@ -19974,7 +19974,7 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::moq_tokio_quic_demux_Datagram> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf debug() const;
+		::rs::str debug() const;
 		::moq::socket_addr remote_get() const;
 		::std::optional<::moq::ip_addr> local_get() const;
 		::rs::ref<::moq::values::slice_u8> data_get() const;
@@ -20017,7 +20017,7 @@ namespace moq {
 	inline bool operator>(::moq::Level a, ::moq::Level b);
 	inline bool operator>=(::moq::Level a, ::moq::Level b);
 	inline ::std::weak_ordering operator<=>(::moq::Level a, ::moq::Level b);
-	inline ::moq::buf Level_to_string(::moq::Level self);
+	inline ::moq::str Level_to_string(::moq::Level self);
 }
 #endif
 
@@ -20039,9 +20039,9 @@ namespace moq {
 		friend bool operator>=(const Url &a, const Url &b);
 		friend ::std::weak_ordering operator<=>(const Url &a, const Url &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
-		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::result<::moq::Url, ::moq::buf> parse(::rs::argument<::moq::values::str, ::rs::view> input_);
+		RUST2_FFI_CALLABLE ::moq::str to_string() const;
+		RUST2_FFI_CALLABLE ::moq::str debug() const;
+		static ::moq::result<::moq::Url, ::moq::str> parse(::rs::argument<::moq::values::str, ::rs::str_view> input_);
 	};
 	namespace values {
 		class option_Url {
@@ -20062,8 +20062,8 @@ namespace rs::detail {
 	template <> struct ref_proxy<::moq::Url> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
-		::rs::buf to_string() const;
-		::rs::buf debug() const;
+		::rs::str to_string() const;
+		::rs::str debug() const;
 	};
 	template <> struct ref_mut_proxy<::moq::Url> : ref_proxy<::moq::Url> {
 		using ref_proxy<::moq::Url>::ref_proxy;
@@ -20132,6 +20132,12 @@ namespace rs::detail {
 #else
 #define RUST2_FFI_LIFETIMEBOUND
 #endif
+#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1951
+#define RUST2_FFI_CONSTEVAL constexpr
+#define RUST2_FFI_RUNTIME_LITERALS
+#else
+#define RUST2_FFI_CONSTEVAL consteval
+#endif
 namespace rs {
 	template <class T> class ref;
 	template <class T> class ref_mut {
@@ -20154,11 +20160,12 @@ namespace rs {
 		argument(ref<T> r);
 		argument(const ref_mut<T> &r) requires ::std::is_convertible_v<ref_mut<T>, ref<T>>;
 		argument(V v RUST2_FFI_LIFETIMEBOUND);
+		template <detail::literal C, ::std::size_t N> requires requires(const V &v);
+		&& (!::std::is_convertible_v<const char *, V>) RUST2_FFI_CONSTEVAL argument(C (&literal)[N]);
 		template <class... A> requires (!::std::is_reference_v<V> && ::std::is_constructible_v<V, A...>) argument(A &&...a);
 		template <class E> requires (!::std::is_reference_v<V> && ::std::is_constructible_v<V, ::std::initializer_list<E>>) argument(::std::initializer_list<E> list RUST2_FFI_LIFETIMEBOUND);
 	};
 	using u128 = ::std_u128;
-	using duration = ::std_duration;
 	using ipv4_addr = ::std_ipv4_addr;
 	using ipv6_addr = ::std_ipv6_addr;
 	using ip_addr = ::std_ip_addr;
@@ -20172,7 +20179,6 @@ namespace rs {
 	struct unit {
 	};
 	class buf;
-	class input;
 	template <class T> class borrow {
 		explicit borrow(T &object) noexcept;
 		borrow(const borrow &) = delete;
@@ -20195,10 +20201,6 @@ namespace rs {
 		explicit static_bytes(view bytes);
 		::std_static_bytes raw() const noexcept;
 	};
-	class static_str {
-		explicit static_str(view text);
-		::std_static_str raw() const noexcept;
-	};
 	#if defined(__GNUC__) && !defined(__clang__)
 	#pragma GCC diagnostic push
 	#pragma GCC diagnostic ignored "-Winit-list-lifetime"
@@ -20219,13 +20221,13 @@ namespace rs {
 	#pragma GCC diagnostic pop
 	#endif
 	class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
-		buf() noexcept;
+		constexpr buf() noexcept;
 		explicit buf(view bytes);
 		buf(const buf &other);
 		buf(buf &&other) noexcept;
 		buf &operator=(const buf &other);
 		buf &operator=(buf &&other) noexcept;
-		~buf();
+		constexpr ~buf();
 		const ::std::uint8_t *data() const noexcept RUST2_FFI_LIFETIMEBOUND;
 		::std::size_t size() const noexcept;
 		bool empty() const noexcept;
@@ -20235,15 +20237,44 @@ namespace rs {
 		friend bool operator==(const buf &a, const buf &b) noexcept;
 		friend bool operator!=(const buf &a, const buf &b) noexcept;
 	};
-	class input {
-		input(const char *text) noexcept;
-		template <class R, class = ::std::enable_if_t<::std::is_constructible_v<view, const R &> && !::std::is_pointer_v<::std::decay_t<R>>>> input(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
-		input(buf &&bytes) noexcept;
-		input(input &&other) noexcept;
-		input(const input &) = delete;
-		input &operator=(const input &) = delete;
-		input &operator=(input &&) = delete;
-		~input();
+	using str = detail::text<detail::utf8>;
+	using str_view = detail::text_view<detail::utf8>;
+	using path = detail::text<detail::os>;
+	using path_view = detail::text_view<detail::os>;
+	using input = detail::argument_of<buf, view>;
+	using str_input = detail::argument_of<str, str_view>;
+	using path_input = detail::argument_of<path, path_view>;
+	class static_str {
+		template <detail::literal C, ::std::size_t N> RUST2_FFI_CONSTEVAL static_str(C (&literal)[N]);
+		explicit static_str(const str &text);
+		explicit static_str(str &&text) noexcept;
+		static ::std::optional<static_str> try_from(view text);
+		::std_static_str raw() const noexcept;
+	};
+	template <class T> class non_zero {
+		RUST2_FFI_CONSTEVAL non_zero(T value);
+		template <detail::integer U> requires(detail::integer<T> && !::std::is_same_v<U, T>) RUST2_FFI_CONSTEVAL non_zero(U value);
+		static constexpr ::std::optional<non_zero> try_from(T value) noexcept;
+		template <detail::integer U> requires(detail::integer<T> && !::std::is_same_v<U, T>) static constexpr ::std::optional<non_zero> try_from(U value) noexcept;
+		constexpr T get() const noexcept;
+		friend constexpr bool operator==(non_zero a, non_zero b) noexcept;
+	};
+	class scalar {
+		constexpr scalar() noexcept = default;
+		template <::std::integral C> RUST2_FFI_CONSTEVAL scalar(C value);
+		template <::std::integral C> static constexpr ::std::optional<scalar> try_from(C value) noexcept;
+		constexpr char32_t get() const noexcept;
+		friend constexpr bool operator==(scalar a, scalar b) noexcept = default;
+		friend constexpr auto operator<=>(scalar a, scalar b) noexcept = default;
+	};
+	class duration {
+		constexpr duration() noexcept = default;
+		template <detail::integer S, detail::integer N> RUST2_FFI_CONSTEVAL duration(S secs, N nanos);
+		template <detail::integer S, detail::integer N> static constexpr ::std::optional<duration> try_from(S secs, N nanos) noexcept;
+		constexpr ::std::uint64_t secs() const noexcept;
+		constexpr ::std::uint32_t nanos() const noexcept;
+		friend constexpr bool operator==(duration a, duration b) noexcept = default;
+		friend constexpr auto operator<=>(duration a, duration b) noexcept = default;
 	};
 	template <class T> class RUST2_FFI_POINTER(T) items {
 		items(const ::std::vector<T> &vector RUST2_FFI_LIFETIMEBOUND) noexcept;
@@ -20314,14 +20345,6 @@ namespace rs {
 		option(const ::std::optional<T> &value);
 		option(::std::optional<T> &&value);
 	};
-	class non_zero_u128 {
-		explicit non_zero_u128(u128 value) noexcept;
-		u128 get() const noexcept;
-	};
-	class non_zero_i128 {
-		explicit non_zero_i128(i128 value) noexcept;
-		i128 get() const noexcept;
-	};
 	class waker {
 		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f);
 		waker(const waker &other) noexcept;
@@ -20352,6 +20375,12 @@ namespace rs {
 namespace std {
 	template <> struct hash<::rs::buf> {
 		size_t operator()(const ::rs::buf &b) const noexcept;
+	};
+	template <class Rule> struct hash<::rs::detail::text<Rule>> {
+		size_t operator()(const ::rs::detail::text<Rule> &t) const noexcept;
+	};
+	template <> struct hash<::rs::scalar> {
+		size_t operator()(::rs::scalar c) const noexcept;
 	};
 }
 #endif

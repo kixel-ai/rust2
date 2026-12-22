@@ -33,8 +33,8 @@ int failures = 0;
 		}                                                                                                              \
 	} while (0)
 
-// Whether a returned buffer holds `s`.
-bool is(const moq::buf &buf, const char *s) {
+// Whether returned bytes or text hold `s`.
+bool is(moq::view buf, const char *s) {
 	bool same = buf.str() == s;
 	if (!same) {
 		std::fprintf(stderr, "got \"%.*s\", want \"%s\"\n", static_cast<int>(buf.size()),
@@ -426,7 +426,7 @@ int main() {
 		                                                                            [&](auto &&) { stopped = true; });
 
 		moq::tokio_connect_Config connect = moq::tokio_connect_Config::default_();
-		connect.url_set(moq::Url::parse("moqt://localhost:" + std::to_string(local->addr.v6.port)).value());
+		connect.url_set(moq::Url::parse(moq::str_view::try_from("moqt://localhost:" + std::to_string(local->addr.v6.port)).value()).value());
 		moq::tokio_tls_Connect insecure = connect.tls_get().clone();
 		insecure.insecure_set(true);
 		connect.tls_set(std::move(insecure));

@@ -147,9 +147,9 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128`, `i128` | `std_u128`: its low and high 64 bits, an `i128`'s two's complement |
-| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128`, and TypeScript's `std.NonZero<T>` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C; C++'s `rs::non_zero<T>`, Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128`, and TypeScript's `std.NonZero<T>` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
-| `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
+| `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, unless its own type holds it, as C++'s and Go's arrays do, and C's wrong length aborts; of references only returned |
 | [Interned inputs](#interned-inputs) of `&str` or `&[u8]` | `std_static_str` or `std_static_bytes`, borrowed for each call |
 | Other `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
 | `&Path`, `PathBuf` | `std_buf` of the path's bytes as the OS holds them: on Unix any, on Windows WTF-8, which holds a name that is not UTF-16, else UTF-8 |
@@ -389,6 +389,10 @@ the export before it writes the bindings, with an error at each affected item:
   `api.json` lacks `"rules"`), a type no export checked then, each of whose calls gains one
   and throws in Swift, and one holding a checked handle with a trait a Swift protocol
   requires, whose member threw on a failed check then and traps now;
+- against a baseline exported before C++ and Go checked these once (its `"rules"` is below
+  7), an item naming text, a path, a `char`, a `NonZero`, or a `Duration`, of another type in
+  C++ now, or, in Go, naming or taking a path or a `[T; N]`, of another type and with no
+  error for a value Rust cannot hold;
 - the library's name, which every C name starts with;
 - a C name that now names another item: since a name depends on every item exported
   ([The C ABI](#the-c-abi)), adding `audio::encoder_finish` renames `audio_encoder::finish`
@@ -1036,6 +1040,23 @@ operations carry what the executor needs of its library's threads.
   a `&mut self` method of it or of a record is not `const`, and assigns `*this` what Rust
   wrote back; an enum's takes `E &self`, which it assigns likewise.
 - [Interned inputs](#interned-inputs) take `rs::static_str` and `rs::static_bytes` instead of the ordinary text and byte types below.
+- **Checked types** hold only what Rust's do, so a value is checked once, as it is made, and
+  a call taking one checks nothing. Each is made by `try_from`, a `std::optional` that is
+  empty for a value Rust cannot hold, or of a constant by an implicit constructor the
+  compiler runs, so `api::same_string("é")` checks nothing at run time and an invalid
+  constant does not compile. MSVC before 14.51 (Visual Studio 2022 among them) cannot run
+  one inside a braced list, so there it aborts as it is made, as does an invalid value that
+  is no constant, which only `try_from` takes elsewhere. Text is a `str`, owning its bytes as a `buf` does, or a
+  `str_view` lending them as a `view` does: `str_view::try_from(bytes)` copies nothing, and
+  `str::try_from(std::move(buf))` keeps the `buf`'s. A path is a `path` or a `path_view`,
+  any bytes on Unix and WTF-8 on Windows, which any text converts to. `str()` reads each. A
+  `char` is a `scalar` and a `NonZero<T>` a `non_zero<T>`, of any integer, 128-bit ones too,
+  each read by `get()`. A `Duration` is a `duration`, read by `secs()` and `nanos()`, whose
+  `try_from(secs, nanos)` is empty from 1,000,000,000 nanoseconds on. `try_from` of an
+  integer takes any other, never narrowing it first. A constant's bytes are all it holds, a
+  NUL among them too. `static_str` is made as `str` is, or of a `str`, unchecked.
+  A constant does not reach one through `std::optional`'s own constructor on GCC 13, so name
+  its type there, as in `std::optional<api::str>(api::str("x"))`.
 - **Borrowed values** use move-only owners in the export's `values` namespace.
   For example, `api::values::Label label(native);` copies a record into stable Rust
   storage. A conversion holding handles requires an rvalue and consumes the handles.
@@ -1048,10 +1069,11 @@ operations carry what the executor needs of its library's threads.
   errors. Sized `Copy + 'static` returns cross as copies. Text and byte slices use
   `values::str` and `values::slice_u8`, distinct from `values::string`,
   `values::vec_u8` and `values::bytes`. For instance, with `api::values::str words("one two");`,
-  `api::first_word(words.as_ref()).clone()` copies the returned text into a `buf`.
+  `api::first_word(words.as_ref()).clone()` copies the returned text into a `str`.
 - **Owned bytes** are passed as an `input`, which any contiguous bytes convert to, and returned as
   a `buf`, which owns Rust's buffer without a copy, so it outlives the object it came
-  from. Both `buf` and `view` convert to `std::span<const std::uint8_t>`. A `view` or span
+  from. Text and paths are likewise a `str_input` or `path_input`, which only checked text
+  converts to, and a `str` or `path`. Both `buf` and `view` convert to `std::span<const std::uint8_t>`. A `view` or span
   lives only as long as the bytes it views, and a `view` lent to a callback only for the
   call; reading one past that is C++'s own undefined behavior, which Clang's `-Wdangling`
   refuses for a view or `str()` of a temporary `buf`, and from Clang 23 `-Wlifetime-safety`
@@ -1061,7 +1083,7 @@ operations carry what the executor needs of its library's threads.
   `BTreeSet` and a `BTreeMap` are, of their items or key-value tuples in Rust's order,
   which no C++ container keeps. A `HashSet` of, or a `HashMap` keyed by, a `bool`, an
   integer, a `char`, or a `String` is a `std::unordered_set` or `std::unordered_map`, as a
-  parameter takes it too, whose key's `==` and `std::hash` are Rust's `Eq`, as a `buf`'s,
+  parameter takes it too, whose key's `==` and `std::hash` are Rust's `Eq`, as a `str`'s,
   of its bytes, is; one of any other key is a `std::vector` of its items or key-value
   tuples, in no promised order. A list
   parameter of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, as
@@ -1077,9 +1099,7 @@ operations carry what the executor needs of its library's threads.
   handle is taken as `taken`, a `std::vector` of them moved in as it is, or any other such
   range moved in, each handle moved out of it. A socket address is a `socket_addr`, an IP
   address an `ip_addr`, and a `u128` a `u128`, each the C struct. An `i128` is an `i128`,
-  of its low 64 bits `lo` and its signed high 64 `hi`, and a `NonZero<u128>` or
-  `NonZero<i128>` a `non_zero_u128` or `non_zero_i128`, whose constructor aborts for a zero,
-  where it is made rather than in a call. `Option<T>` is `std::optional<T>`, and an `Option`
+  of its low 64 bits `lo` and its signed high 64 `hi`. `Option<T>` is `std::optional<T>`, and an `Option`
   inside one the runtime's `option<T>`, a `std::optional` of its own type, so
   `Option<Option<T>>` is `std::optional<option<T>>`. A tuple is a `std::tuple`, and
   `Result<T, E>` a `result<T, E>`, returned or inside another value, whose `value()` aborts
@@ -1103,13 +1123,14 @@ operations carry what the executor needs of its library's threads.
   keeps it moves or copies into a copy of its own, which it destroys once done with it,
   maybe before any call. An object it lends as `&T` is a `const` reference to its class, and as `&mut T` an `api::borrow<T>`, which reaches its methods
   through `->` but neither moves nor copies. Moving out of either, or keeping a copy past
-  the call, aborts. It returns bytes as anything a `view` takes, copied for Rust, and a
-  `Result` as a `result`, or anything with its `operator bool`, `operator*`, and
-  `error()`, such as `std::expected`, whose error is anything a `view` takes.
+  the call, aborts. It returns bytes as anything a `view` takes and text as anything a
+  `str_view` takes, copied for Rust, and a `Result` as a `result`, or anything with its
+  `operator bool`, `operator*`, and `error()`, such as `std::expected`, whose error is
+  anything a `str_view` takes.
 - **Readers**, a `Read + Seek` lent for the call, are any value with `read(uint8_t *,
   size_t)` and `seek(int64_t, std::ios_base::seekdir)`, as `seekg` takes them, each
-  returning a `result` of the bytes read or the position, whose error is anything a `view`
-  takes, which Rust raises as an `io::Error` of that message. Not an `std::istream`, whose
+  returning a `result` of the bytes read or the position, whose error is anything a
+  `str_view` takes, which Rust raises as an `io::Error` of that message. Not an `std::istream`, whose
   failures keep no message. A seek from the start past `INT64_MAX`, as Rust's
   `SeekFrom::Start` takes a `u64`, calls `seek_start(uint64_t)` instead, and fails in a
   reader without one. Rust calls them only during the call, from any thread, one at a
@@ -2096,8 +2117,7 @@ take this one through a `go.work`.
   speed can hold up to 64 MiB of RSS per thread the reads ran on. A global allocator that
   returns freed memory, such as [mimalloc](https://crates.io/crates/mimalloc), declared in
   the exported crate, holds it near what is lent. `Copy()` copies it out. Owned text Rust returns is copied once into a `std.Str`, and Rust's
-  freed at the call. A path is a `string`
-  of the OS's bytes, which need not be UTF-8. `Option<T>` is `*T`, or for an object its
+  freed at the call. `Option<T>` is `*T`, or for an object its
   pointer, nil for `None`. `Option<Option<T>>` is a `*std.Option[T]`, nil for the outer
   `None`, so only the inner level wraps: `std.Some(v)` or `std.None[T]()`, read by `Get()`,
   whose zero value is `None`. A `Result` inside another type is a `std.Result[T, E]`, `()`
@@ -2108,7 +2128,8 @@ take this one through a `go.work`.
   call on that handle returns an error matching `std.ErrClosed`; one Rust returns owns a
   handle sharing the `Arc`, whose `&mut self` methods return an error matching
   `std.ErrBorrowed`. A tuple is `rt.Tuple2[A, B]` and so on, but a tuple of one is its
-  element, and one returned whole is the function's results. A `[u8; N]` is a `[N]byte`.
+  element, and one returned whole is the function's results. A `[T; N]` is a `[N]T`, a
+  `[u8; N]` a `[N]byte`.
 - **Lossless types**: each holds every value of its Rust type, so one passed in and
   returned is the same value, and none panics. Where Go's own type does not, the
   runtime's crosses, with conversions to and from Go's that return an error matching
@@ -2133,19 +2154,18 @@ take this one through a `go.work`.
   made by `std.StrOf(string)`, which fails unless it is UTF-8, and read by `String()`; a
   `char` a `std.Scalar`, made by `std.ScalarOf(rune)`, which fails unless it is a Unicode
   scalar value, and read by `Rune()`; and a `NonZero<T>` a `std.NonZero[T]`, made by
-  `std.NonZeroOf(v)`, which fails on zero, and read by `Get()`. Each is a struct of an
+  `std.NonZeroOf(v)`, which fails on zero, and read by `Get()`. A path is a `std.Path` of
+  the OS's bytes, which need not be UTF-8, made by `std.PathOf(string)`, which fails on
+  Windows alone, unless it is WTF-8, as any path the `os` package returns is, and read by
+  `String()`. Each is a struct of an
   unexported field, so no Go value holds what Rust's type does not and a call taking one
-  checks nothing: the zero `Str` is empty, the zero `Scalar` U+0000, and the zero `NonZero`,
-  which holds its integer's complement, T's every bit set. Every one compares with `==`. A
-  path that is not WTF-8 on Windows, or a slice of another length than the `[T; N]` it is
-  passed for, fails the call taking it, anywhere in its arguments, before it is made, with
-  an error matching `std.ErrInvalid`, so every call taking a path or an array returns an
-  `error`, on every target for a path, `Equal` of a value holding one too, and `String()`
-  and `GoString()` the error's text.
+  checks nothing: the zero `Str` and `Path` are empty, the zero `Scalar` U+0000, and the zero `NonZero`,
+  which holds its integer's complement, T's every bit set. Every one compares with `==`,
+  a `Path` by its bytes, where Rust's compares components.
 - **Lists**: a `Vec<T>`, `&[T]`, or `Box<[T]>` is a `[]T`; one of a
   fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is lent in place, pinned for the call, as bytes are, and
   one Rust returns is copied out whole. A `VecDeque<T>`, a `BinaryHeap<T>` (its items in
-  `into_vec`'s order), a `SmallVec<[T; N]>`, and a `[T; N]` of any `T` but `u8` are a `[]T`
+  `into_vec`'s order), and a `SmallVec<[T; N]>` are a `[]T`
   too. A `HashMap<K, V>` keyed by a `bool`, an integer, a `char`, or a `String`, whose
   equality Go's `==` keeps, as it compares a `string` by its bytes, is Go's own `map[K]V`,
   and a `HashSet<T>` of one a `map[T]struct{}`, nil passing as empty; as with a slice, `==` does
