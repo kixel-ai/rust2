@@ -1291,12 +1291,16 @@ tests. Oracle warmup rejected differing paired moq-net compile inputs, so no
 async comparison or second async edit ran. Keep ordinary selection and leave
 dirty verdict reuse disabled.
 
-The dirty coverage diagnostic now keeps ordinary selection as the policy and
-records reached rows only from selected cases. `__vango_dirty` and
-`__vango_oracle` both use the full SanCov link, then the benchmark compares their
-sorted per-case rows. A mismatch, incomplete dump, subprocess observation or
-missing reached entry fails the run. Dirty rows are diagnostic only and never
-enter the local verdict cache.
+### Instrumented case cost
+
+The 2026-12-22 core run on the shared ARM host measured the existing full SanCov
+producer at 289.45 CPU-s and 1.30 trillion retired instructions, after ordinary
+selection had spent 36.42 CPU-s and 212 billion instructions. Running all tests
+without indexing spent 60.95 CPU-s and 366 billion instructions. The second
+instrumented link therefore costs more than the test execution it enables, and
+the task's rejected selective relinking cannot recover that cost. Keep ordinary
+selection and dirty verdict reuse disabled until a no-second-link design is
+measured. The async run still stops at the existing invalid SanCov guard dump.
 
 ## Parallel test targets in vango
 

@@ -39,7 +39,6 @@ use crate::{
 	unit::{Command as UnitCommand, Graph},
 	workspace::Workspace,
 };
-use harness::affected::Collection;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -248,21 +247,16 @@ fn main() -> ExitCode {
 	#[cfg(unix)]
 	let result = if env::args_os().nth(1).is_some_and(|arg| arg == harness::native::HELPER) {
 		harness::native::exec().map(|()| ExitCode::SUCCESS)
-	} else if let Some(collection) = env::args_os().nth(1).and_then(|name| match name.to_str()? {
-		"__vango_coverage" => Some(Collection::Clean),
-		"__vango_dirty" => Some(Collection::Dirty),
-		"__vango_oracle" => Some(Collection::Oracle),
-		_ => None,
-	}) {
+	} else if env::args_os().nth(1).is_some_and(|arg| arg == "__vango_coverage") {
 		let args = [std::ffi::OsString::from("vango"), "test".into()]
 			.into_iter()
 			.chain(env::args_os().skip(2));
-		run(Cli::parse_from(args), Some(collection))
+		run(Cli::parse_from(args), true)
 	} else {
-		run(Cli::parse(), None)
+		run(Cli::parse(), false)
 	};
 	#[cfg(not(unix))]
-	let result = run(Cli::parse(), None);
+	let result = run(Cli::parse(), false);
 	match result {
 		Ok(code) => code,
 		Err(error) => {
@@ -272,7 +266,7 @@ fn main() -> ExitCode {
 	}
 }
 
-fn run(cli: Cli, collection: Option<Collection>) -> Result<ExitCode> {
+fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 	match cli.command {
 		Command::Exec(action) => action.run(),
 		Command::Explain {
@@ -316,7 +310,7 @@ fn run(cli: Cli, collection: Option<Collection>) -> Result<ExitCode> {
 				"pass additional native test filters after --"
 			);
 			let args: Vec<_> = filter.into_iter().chain(args).collect();
-			if collection.is_some() {
+			if producer {
 				anyhow::ensure!(
 					options.can_index() && !common.no_cache && !no_run && args.is_empty(),
 					"coverage producer requires a complete native test run with vangod"
@@ -338,28 +332,20 @@ fn run(cli: Cli, collection: Option<Collection>) -> Result<ExitCode> {
 					}
 				}
 			}
-			let result = (|| {
-				let ordinary = match collection {
-					Some(Collection::Dirty) => None,
-					_ => {
-						match collection {
-							Some(Collection::Clean) => {
-								session.build = Build::Pristine(harness::affected::clean(&session)?)
-							}
-							_ => {}
-						}
-						Some(exec::run(&session, &common)?)
-					}
-				};
+			if producer {
+				session.build = Build::Pristine(harness::affected::clean(&session)?);
+			}
+			let result = exec::run(&session, &common).and_then(|outputs| {
 				if no_run || session.mir.is_some() {
 					return Ok(ExitCode::SUCCESS);
 				}
-				let paired = collection
-					.map(|kind| harness::affected::build(&mut session, &common, ordinary.as_ref(), &options, kind))
-					.transpose()?;
-				let outputs = ordinary.as_ref().unwrap_or_else(|| &paired.as_ref().unwrap().outputs);
-				harness::run(&session, outputs, &args, fail_fast, &options, paired.as_ref())
-			})();
+				let paired = if producer {
+					Some(harness::affected::build(&mut session, &common, &outputs)?)
+				} else {
+					None
+				};
+				harness::run(&session, &outputs, &args, fail_fast, &options, paired.as_ref())
+			});
 			session.trace.publish(
 				&session,
 				UnitCommand::Test,

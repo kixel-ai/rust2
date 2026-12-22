@@ -18,7 +18,7 @@ use vango_cache::{Capture, TestTrace, Timed};
 
 use super::{
 	Launch,
-	affected::{Coverage, Destination, Selection as Affected},
+	affected::Coverage,
 	report::{Case, Verdict},
 };
 
@@ -360,7 +360,7 @@ pub(super) fn discover(
 	}
 	// Validate the complete inventory before nextest restricts it. Intersect
 	// afterwards so affected edits never change a case's partition.
-	if let Some(Coverage::Select(Affected { cases, .. })) = &launch.coverage
+	if let Some(Coverage::Select { cases, .. }) = &launch.coverage
 		&& (names.len() != cases.len() || names.iter().any(|n| !cases.contains(n)))
 	{
 		eprintln!("vango: affected: unfiltered: libtest listing changed");
@@ -387,24 +387,15 @@ pub(super) fn discover(
 	}
 	let indexing = matches!(launch.coverage, Some(Coverage::Record { .. }));
 	match &launch.coverage {
-		Some(Coverage::Record {
-			program, destination, ..
-		}) => {
+		Some(Coverage::Record { program, .. }) => {
 			launch.invocation.program.clone_from(program);
 			launch.environment.remove(std::ffi::OsStr::new(crate::link::TEST_ID));
 			anyhow::ensure!(
 				list(launch, &discovery, run)? == names && run.success(),
 				"paired libtest listing changed"
 			);
-			if let Destination::Dirty(selection) = destination {
-				anyhow::ensure!(
-					names.len() == selection.cases.len() && names.iter().all(|n| selection.cases.contains(n)),
-					"dirty libtest listing changed"
-				);
-				names.retain(|n| selection.selected.contains(n));
-			}
 		}
-		Some(Coverage::Select(Affected { selected, .. })) => {
+		Some(Coverage::Select { selected, .. }) => {
 			let requested = names.len();
 			names.retain(|n| selected.contains(n));
 			if names.len() != requested {

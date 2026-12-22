@@ -15,7 +15,7 @@ use vango_cache::{Artifact, Digest, Hasher, Input, Output, Payload, Reads, telem
 pub(super) struct Target<'a> {
 	session: &'a Session,
 	pub(super) outputs: &'a Outputs,
-	pub(super) root: usize,
+	root: usize,
 	key: Digest,
 }
 
@@ -142,10 +142,6 @@ impl<'a> Target<'a> {
 			&serde_json::to_vec(&(&launch.invocation.args, names, launch.timeout))?,
 		);
 		for (key, value) in &launch.environment {
-			// Coverage runs an isolated image without the unified dispatcher.
-			if names.is_empty() && key == link::TEST_ID {
-				continue;
-			}
 			let name = key.as_encoded_bytes();
 			field(&mut hash, name);
 			field(&mut hash, value.as_encoded_bytes());
