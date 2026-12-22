@@ -921,7 +921,8 @@ language's spelling, runtime, and tests.
 
 ## C++
 
-`<prefix>.hpp` is header-only C++ over the C header, for C++23, with
+`<prefix>.hpp` is header-only C++ over the C header, for C++23 as GCC 13 (Ubuntu 24.04's)
+or newer compiles it, with
 exceptions and RTTI on or off: it throws nothing of its own, only rethrowing an exception a
 C++ input future raised, and reads no type information. It
 includes a header per crate whose items the facade exports, `<prefix>/<crate>.hpp`, which
@@ -2632,8 +2633,9 @@ drops across a collection nor race first use run in one process, the transcript 
 process of its own.
 `tests/api.c` runs the script through the C, and its transcript must match the native one
 line for line; then it breaks each runtime check, which must abort with its message. `tests/api.cpp`
-runs the script through the C++ header at C++23, with exceptions and RTTI on and off, builds it under Clang's `-Wconsumed -Wdangling -Werror`, each case of
-`tests/api_strict.cpp` failing there, then checks its futures: a wake that lands during a poll, a cancel between a
+runs the script through the C++ header at C++23, with exceptions and RTTI on and off, compiles
+it on Linux with GCC 13, the oldest GCC supported, builds it under Clang's
+`-Wconsumed -Wdangling -Werror`, each case of `tests/api_strict.cpp` failing there, then checks its futures: a wake that lands during a poll, a cancel between a
 wake and its poll that loses nothing, and a coroutine resumed or destroyed. `tests/api.kt`
 runs the script through the Kotlin on the JVM under CheckJNI, where a warning fails it, checks its futures the same way, that a call
 after `close()` throws, that `Bytes` and their slices keep Rust's buffer, past the object or

@@ -575,6 +575,46 @@ int checks() {
 		using R = api::result<std::uint32_t, std::uint32_t>;
 		using Expected = std::expected<std::uint32_t, std::uint32_t>;
 		static_assert(!std::is_convertible_v<R, Expected> && !std::is_convertible_v<Expected, R>);
+		// Each value category and constness of a result is its payload's.
+		using N = std::uint32_t;
+		static_assert(std::is_same_v<decltype(std::declval<R &>().value()), N &> &&
+		              std::is_same_v<decltype(std::declval<const R &>().value()), const N &> &&
+		              std::is_same_v<decltype(std::declval<R>().value()), N &&> &&
+		              std::is_same_v<decltype(std::declval<const R>().value()), const N &&>);
+		static_assert(std::is_same_v<decltype(*std::declval<R &>()), N &> &&
+		              std::is_same_v<decltype(*std::declval<const R &>()), const N &> &&
+		              std::is_same_v<decltype(*std::declval<R>()), N &&> &&
+		              std::is_same_v<decltype(*std::declval<const R>()), const N &&>);
+		static_assert(std::is_same_v<decltype(std::declval<R &>().error()), N &> &&
+		              std::is_same_v<decltype(std::declval<const R &>().error()), const N &> &&
+		              std::is_same_v<decltype(std::declval<R>().error()), N &&> &&
+		              std::is_same_v<decltype(std::declval<const R>().error()), const N &&>);
+		static_assert(std::is_same_v<decltype(std::declval<R &>().operator->()), N *> &&
+		              std::is_same_v<decltype(std::declval<const R &>().operator->()), const N *> &&
+		              std::is_same_v<decltype(std::declval<R>().operator->()), N *> &&
+		              std::is_same_v<decltype(std::declval<const R>().operator->()), const N *>);
+		// A callback takes the payload in the result's own category.
+		{
+			const auto takes = []<class Want>(std::type_identity<Want>, auto &&self) {
+				using Self = decltype(self);
+				const auto ok = [](auto &&v) {
+					static_assert(std::is_same_v<decltype(v), Want>);
+					return R::ok(v);
+				};
+				const auto map = [](auto &&v) {
+					static_assert(std::is_same_v<decltype(v), Want>);
+					return v;
+				};
+				check(*std::forward<Self>(self).and_then(ok) == 3 && *std::forward<Self>(self).transform(map) == 3 &&
+				          *std::forward<Self>(self).or_else(ok) == 3 && *std::forward<Self>(self).transform_error(map) == 3,
+				      "a chained success keeps its value");
+			};
+			auto three = R::ok(3);
+			takes(std::type_identity<N &>{}, three);
+			takes(std::type_identity<const N &>{}, std::as_const(three));
+			takes(std::type_identity<N &&>{}, std::move(three));
+			takes(std::type_identity<const N &&>{}, std::move(std::as_const(three)));
+		}
 		for (auto n : {3u, 4u}) {
 			const auto original = api::odd(n);
 			auto expected = original.to_expected();

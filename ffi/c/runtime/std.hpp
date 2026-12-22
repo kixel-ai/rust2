@@ -996,6 +996,18 @@ class [[nodiscard]] result {
 		};
 	}
 
+	// Check before dereferencing even with exceptions disabled.
+	void check_value() const {
+		if (!has_value()) {
+			detail::fail("value() of a result that holds an error");
+		}
+	}
+	void check_error() const {
+		if (has_value()) {
+			detail::fail("error() of a result that holds a value");
+		}
+	}
+
 public:
 	result() requires ::std::is_void_v<T> = default;
 	explicit result(::std::expected<T, E> value) : value_(::std::move(value)) {}
@@ -1023,41 +1035,121 @@ public:
 	explicit operator bool() const noexcept {
 		return has_value();
 	}
-	// Check before dereferencing even with exceptions disabled.
-	decltype(auto) value(this auto &&self) {
-		if (!self) {
-			detail::fail("value() of a result that holds an error");
-		}
-		return *::std::forward<decltype(self)>(self).value_;
+	// Ref-qualified overloads, since GCC 13 lacks explicit object parameters.
+	decltype(auto) value() & {
+		check_value();
+		return *value_;
 	}
-	decltype(auto) operator*(this auto &&self) {
-		return ::std::forward<decltype(self)>(self).value();
+	decltype(auto) value() const & {
+		check_value();
+		return *value_;
 	}
-	auto operator->(this auto &&self) requires (!::std::is_void_v<T>) {
-		return ::std::addressof(self.value());
+	decltype(auto) value() && {
+		check_value();
+		return *::std::move(value_);
 	}
-	decltype(auto) error(this auto &&self) {
-		if (self) {
-			detail::fail("error() of a result that holds a value");
-		}
-		return ::std::forward<decltype(self)>(self).value_.error();
+	decltype(auto) value() const && {
+		check_value();
+		return *::std::move(value_);
+	}
+	decltype(auto) operator*() & {
+		return value();
+	}
+	decltype(auto) operator*() const & {
+		return value();
+	}
+	decltype(auto) operator*() && {
+		return ::std::move(*this).value();
+	}
+	decltype(auto) operator*() const && {
+		return ::std::move(*this).value();
+	}
+	auto operator->() requires (!::std::is_void_v<T>) {
+		return ::std::addressof(value());
+	}
+	auto operator->() const requires (!::std::is_void_v<T>) {
+		return ::std::addressof(value());
+	}
+	decltype(auto) error() & {
+		check_error();
+		return value_.error();
+	}
+	decltype(auto) error() const & {
+		check_error();
+		return value_.error();
+	}
+	decltype(auto) error() && {
+		check_error();
+		return ::std::move(value_).error();
+	}
+	decltype(auto) error() const && {
+		check_error();
+		return ::std::move(value_).error();
 	}
 
 	template <class F>
-	auto and_then(this auto &&self, F &&f) {
-		return ::rs::result(::std::forward<decltype(self)>(self).value_.and_then(continuation(::std::forward<F>(f))));
+	auto and_then(F &&f) & {
+		return ::rs::result(value_.and_then(continuation(::std::forward<F>(f))));
 	}
 	template <class F>
-	auto transform(this auto &&self, F &&f) {
-		return ::rs::result(::std::forward<decltype(self)>(self).value_.transform(::std::forward<F>(f)));
+	auto and_then(F &&f) const & {
+		return ::rs::result(value_.and_then(continuation(::std::forward<F>(f))));
 	}
 	template <class F>
-	auto or_else(this auto &&self, F &&f) {
-		return ::rs::result(::std::forward<decltype(self)>(self).value_.or_else(continuation(::std::forward<F>(f))));
+	auto and_then(F &&f) && {
+		return ::rs::result(::std::move(value_).and_then(continuation(::std::forward<F>(f))));
 	}
 	template <class F>
-	auto transform_error(this auto &&self, F &&f) {
-		return ::rs::result(::std::forward<decltype(self)>(self).value_.transform_error(::std::forward<F>(f)));
+	auto and_then(F &&f) const && {
+		return ::rs::result(::std::move(value_).and_then(continuation(::std::forward<F>(f))));
+	}
+	template <class F>
+	auto transform(F &&f) & {
+		return ::rs::result(value_.transform(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto transform(F &&f) const & {
+		return ::rs::result(value_.transform(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto transform(F &&f) && {
+		return ::rs::result(::std::move(value_).transform(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto transform(F &&f) const && {
+		return ::rs::result(::std::move(value_).transform(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto or_else(F &&f) & {
+		return ::rs::result(value_.or_else(continuation(::std::forward<F>(f))));
+	}
+	template <class F>
+	auto or_else(F &&f) const & {
+		return ::rs::result(value_.or_else(continuation(::std::forward<F>(f))));
+	}
+	template <class F>
+	auto or_else(F &&f) && {
+		return ::rs::result(::std::move(value_).or_else(continuation(::std::forward<F>(f))));
+	}
+	template <class F>
+	auto or_else(F &&f) const && {
+		return ::rs::result(::std::move(value_).or_else(continuation(::std::forward<F>(f))));
+	}
+	template <class F>
+	auto transform_error(F &&f) & {
+		return ::rs::result(value_.transform_error(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto transform_error(F &&f) const & {
+		return ::rs::result(value_.transform_error(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto transform_error(F &&f) && {
+		return ::rs::result(::std::move(value_).transform_error(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto transform_error(F &&f) const && {
+		return ::rs::result(::std::move(value_).transform_error(::std::forward<F>(f)));
 	}
 };
 

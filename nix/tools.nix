@@ -136,7 +136,13 @@ let
     { packages = [ pkgs.wasm-bindgen-cli_0_2_129 ]; }
   ];
   ffiTools = {
-    cpp.env.RUST2_CLANG = "${pkgs.llvmPackages_23.clang}/bin/clang++";
+    cpp.env = {
+      RUST2_CLANG = "${pkgs.llvmPackages_23.clang}/bin/clang++";
+    }
+    # The oldest GCC the C++ header supports, Ubuntu 24.04's.
+    // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+      RUST2_GCC13 = "${pkgs.gcc13}/bin/g++";
+    };
     kotlin = {
       packages = with pkgs; [
         kotlin

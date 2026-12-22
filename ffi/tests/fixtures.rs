@@ -1278,6 +1278,12 @@ fn api_cpp() {
 		// Only the diagnostic cases need the precompiled header.
 		jobs.push(Box::new(|| cpp_strict(&include, &generated)));
 	}
+	if cfg!(target_os = "linux") {
+		for plain in [true, false] {
+			let (include, generated) = (&include, &generated);
+			jobs.push(Box::new(move || cpp_floor(include, generated, plain)));
+		}
+	}
 
 	// Each crate's header builds alone, needing only the headers it includes.
 	let headers = std::fs::read_dir(include.join("api")).unwrap();
@@ -1759,6 +1765,29 @@ int main() {{}}
 	}
 }
 
+/// The whole script compiles with GCC 13, the oldest GCC the C++ header supports and Ubuntu
+/// 24.04's default, which the dev shell's `RUST2_GCC13` names. The other builds run it.
+fn cpp_floor(include: &Path, generated: &Path, plain: bool) {
+	let gcc = std::env::var_os("RUST2_GCC13").expect("RUST2_GCC13 names GCC 13's g++: run this in the dev shell");
+	let src = manifest_dir().join("tests").join("api.cpp");
+	let obj = scratch().join("api").join(format!("api-gcc13-{plain}.o"));
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&obj),
+		reads: &[&src, include, generated],
+		writes: &[&obj],
+	}
+	.compile(&mut cxx_command_with(
+		Command::new(gcc),
+		&[include, generated],
+		23,
+		plain,
+		&src,
+		&obj,
+		None,
+	));
+}
+
 /// Clang's ownership, must-use, and reserved-name checks: the whole script builds clean
 /// under them, so neither header declares a name C or C++ reserves, and each case of
 /// `tests/api_strict.cpp` fails with its diagnostic. The dev shell's Clang 23,
@@ -1931,12 +1960,24 @@ fn cxx_command(
 	exe: &Path,
 	link: Option<&Link>,
 ) -> Command {
+	cxx_command_with(step::cxx().unwrap(), extra_includes, standard, plain, src, exe, link)
+}
+
+/// `cxx_command` by the compiler `cmd` runs.
+fn cxx_command_with(
+	mut cmd: Command,
+	extra_includes: &[&Path],
+	standard: u8,
+	plain: bool,
+	src: &Path,
+	exe: &Path,
+	link: Option<&Link>,
+) -> Command {
 	let headers = || {
 		link.into_iter()
 			.map(|l| l.include.as_path())
 			.chain(extra_includes.iter().copied())
 	};
-	let mut cmd = step::cxx().unwrap();
 	if cfg!(target_env = "msvc") {
 		// MSVC's C++23 is `c++latest`; its objects go beside `exe`.
 		let standard = match standard {
