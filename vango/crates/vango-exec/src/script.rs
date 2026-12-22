@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-script/9";
+const VERSION: &str = "vango-shim-script/10";
 
 /// Native tool settings affect a script even when it omits rerun-if-env-changed.
 pub fn native_env(name: &str) -> bool {
@@ -443,15 +443,18 @@ impl Script {
 		stderr_sink: impl io::Write + Send + 'static,
 	) -> io::Result<Finished> {
 		let action = &self.action;
-		let report = tempfile::Builder::new()
-			.prefix(".vango-script")
-			.tempfile_in(action.state.dir())?
-			.into_temp_path();
-		if let Some(cache) = &cache {
+		let report = if let Some(cache) = &cache {
+			let report = tempfile::Builder::new()
+				.prefix(".vango-script")
+				.tempfile_in(action.state.dir())?
+				.into_temp_path();
 			run.env(cc::REPORT, &report)
 				.env(cc::ROOTS, serde_json::to_string(&*action.script)?)
 				.env(cc::SOCKET, cache.endpoint.path());
-		}
+			Some(report)
+		} else {
+			None
+		};
 		#[cfg(target_os = "linux")]
 		let broker = match (cache, self.env.get(std::ffi::OsStr::new(cc::COMPILERS))) {
 			(Some(cache), Some(compilers)) => match Broker::bind(&mut run, compilers) {
@@ -573,7 +576,7 @@ impl Script {
 			started,
 			stdout: &finished.output.stdout,
 			stderr: &finished.output.stderr,
-			report: &report,
+			report: report.as_deref(),
 			chose: &self.chose,
 			reads,
 		};
@@ -683,7 +686,7 @@ struct Run<'a> {
 	started: SystemTime,
 	stdout: &'a [u8],
 	stderr: &'a [u8],
-	report: &'a Path,
+	report: Option<&'a Path>,
 	/// The variables `interpose` read to choose the compilers, which a script other than `cc` may not name.
 	chose: &'a [String],
 	/// What the run touched, or why tracing was unavailable.
@@ -698,7 +701,9 @@ impl Run<'_> {
 		let out_dir = action.cwd.join(action.var("OUT_DIR").ok_or("OUT_DIR is not set")?);
 		let mut inputs = BTreeMap::new();
 		let undeclared = directives.changed.is_empty();
-		let mut assembly = false;
+		// Without the daemon Vango runs the original compiler directly. No report can
+		// distinguish a script that ran a driver from one that only read its declared files.
+		let mut needs_trace = self.report.is_none();
 		let mut paths = Vec::new();
 		let mut vars = directives.env;
 		vars.extend_from_slice(self.chose);
@@ -711,8 +716,12 @@ impl Run<'_> {
 			}
 			paths.push(path);
 		}
-		let report =
-			fs::read_to_string(self.report).map_err(|error| format!("reading the C compiles' report: {error}"))?;
+		let report = self
+			.report
+			.map(fs::read_to_string)
+			.transpose()
+			.map_err(|error| format!("reading the C compiles' report: {error}"))?
+			.unwrap_or_default();
 		for line in report.lines() {
 			match serde_json::from_str(line).map_err(|error| error.to_string())? {
 				cc::Report::Read { files, env, roots } => {
@@ -722,23 +731,23 @@ impl Run<'_> {
 					vars.extend(env.into_iter().filter(|name| name != "PATH"));
 					tied.extend(roots);
 				}
-				cc::Report::Assembly { env } => {
-					assembly = true;
+				cc::Report::Trace { env } => {
+					needs_trace = true;
 					vars.extend(env.into_iter().filter(|name| name != "PATH"));
 				}
 				cc::Report::Unsupported(_) => return Ok(Reuse::Unsafe),
 			}
 		}
 
-		// Neither Cargo directives nor a preprocessor depfile cover assembler .include or .incbin.
+		// Cargo directives omit driver configuration, failed lookups and assembler inputs.
 		let portable = match &self.reads {
 			Ok(reads) => {
-				let Some(portable) = self.traced(reads, &out_dir, &mut inputs, undeclared || assembly)? else {
+				let Some(portable) = self.traced(reads, &out_dir, &mut inputs, undeclared || needs_trace)? else {
 					return Ok(Reuse::Unsafe);
 				};
 				portable && !(undeclared && brokered)
 			}
-			Err(_) if assembly => return Ok(Reuse::Unsafe),
+			Err(_) if needs_trace => return Ok(Reuse::Unsafe),
 			Err(_) => !undeclared,
 		};
 		if !portable {

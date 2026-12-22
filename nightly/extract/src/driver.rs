@@ -2,10 +2,12 @@
 //! collects once rustc has checked it, following its re-exports into the crates it depends
 //! on, and hands to the generator child.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use rust2_driver::rustc::Invocation;
+use rust2_ir::facts::{self, Proofs};
 use rust2_ir::help::NOT_INFERRED;
 use rust2_ir::report::Refusal;
 use rust2_ir::{Cargo, Child, Diagnostic, Package, SourceSpan, Target};
@@ -450,6 +452,7 @@ impl Callbacks for Export {
 			cfgs: &self.cfgs,
 			debug: self.debug,
 			vars: &self.vars,
+			causes: self.proves(),
 		};
 		let spans = Spans::new(tcx.sess.source_map(), &self.roots);
 		let timer = tcx.sess.prof.generic_activity("rust2_ffi_collect");
@@ -510,12 +513,13 @@ impl Callbacks for Export {
 			target_features: Default::default(),
 			rules: 0,
 			api: collected.api,
+			causes: self.proves().then_some(collected.causes),
 		};
 		let written = match &self.output {
 			Output::Api(_) if tcx.dcx().has_errors().is_some() => Ok(()),
 			Output::Api(path) => target.write(path),
 			Output::Callback(ctx) => match self.merged(tcx, &spans, target) {
-				Some(target) => self.export(tcx, &spans, target, ctx),
+				Some((target, proofs)) => self.export(tcx, &spans, target, proofs, ctx),
 				_ => Ok(()),
 			},
 		};
@@ -527,17 +531,42 @@ impl Callbacks for Export {
 }
 
 impl Export {
+	/// Whether to say why each unproven fact is: for a staged API, whose merge may compare it
+	/// with a committed baseline, and for an export that does.
+	fn proves(&self) -> bool {
+		match &self.output {
+			Output::Api(_) => true,
+			Output::Callback(ctx) => matches!(ctx.mode, Mode::Export { committed: true, .. }),
+		}
+	}
+
 	/// This target's API merged with the other targets', or none once a difference
-	/// between two of them is an error.
-	fn merged(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, mut ours: Target) -> Option<Target> {
+	/// between two of them is an error, and what each target's check proves, if a committed
+	/// baseline is to compare with it.
+	fn merged(
+		&self,
+		tcx: TyCtxt<'_>,
+		spans: &Spans<'_>,
+		mut ours: Target,
+	) -> Option<(Target, BTreeMap<String, Proofs>)> {
+		let mut proofs = BTreeMap::new();
+		// The merge holds none of the causes, as `api.json` does not.
+		let mut prove = |target: &mut Target| {
+			let causes = target.causes.take().unwrap_or_default();
+			if self.proves() {
+				let proven = facts::proven(&target.api);
+				proofs.insert(target.api.targets[0].clone(), Proofs { proven, causes });
+			}
+		};
+		prove(&mut ours);
 		if self.merge.is_empty() {
-			return Some(ours);
+			return Some((ours, proofs));
 		}
 		let mut apis = vec![ours.api.clone()];
 		let mut features = std::collections::BTreeMap::from([(ours.api.targets[0].clone(), ours.features.clone())]);
 		let mut unmergeable = false;
 		for path in &self.merge {
-			let mut theirs = match read(path, spans) {
+			let mut theirs = match Target::read(path) {
 				Ok(theirs) => theirs,
 				Err(err) => {
 					tcx.dcx().err(format!("rust2-ffi: {err}"));
@@ -545,6 +574,9 @@ impl Export {
 					continue;
 				}
 			};
+			// Only a comparison with a committed baseline names where a proof broke.
+			theirs.causes = theirs.causes.filter(|_| self.proves());
+			spans.resolve(&mut theirs);
 			if theirs.api.targets.len() != 1 {
 				unmergeable = true;
 				tcx.dcx().err(format!(
@@ -581,7 +613,8 @@ impl Export {
 				));
 				return None;
 			}
-			features.insert(target.clone(), theirs.features);
+			features.insert(target.clone(), std::mem::take(&mut theirs.features));
+			prove(&mut theirs);
 			apis.push(theirs.api);
 		}
 		for target in features.keys().filter_map(|name| name.strip_suffix("@default")) {
@@ -625,7 +658,7 @@ impl Export {
 			};
 			emit(tcx, spans, err);
 		}
-		differs.is_empty().then_some(Target { api, ..ours })
+		differs.is_empty().then_some((Target { api, ..ours }, proofs))
 	}
 
 	/// Only the live compiler owns the locations that go in api.json.
@@ -634,6 +667,7 @@ impl Export {
 		tcx: TyCtxt<'_>,
 		spans: &Spans<'_>,
 		mut target: Target,
+		proofs: BTreeMap<String, Proofs>,
 		ctx: &CallbackContext,
 	) -> Result<(), String> {
 		let Mode::Export { out, baseline, .. } = &ctx.mode else {
@@ -650,6 +684,7 @@ impl Export {
 			target: &target,
 			cargo,
 			baseline,
+			proofs,
 			has_errors,
 		};
 		let CallbackReply::Export {
@@ -681,7 +716,7 @@ impl Export {
 /// The API at `path`, with each span loaded where its file is on this host as it was.
 fn read(path: &Path, spans: &Spans<'_>) -> Result<Target, String> {
 	let mut target = Target::read(path)?;
-	spans.resolve(&mut target.api);
+	spans.resolve(&mut target);
 	Ok(target)
 }
 

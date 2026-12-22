@@ -1,9 +1,5 @@
 # rust2-ffi
 
-Kotlin borrowed object returns use checked `Ref<T>` and `RefMut<T>` handles. Their
-capability interfaces are accepted directly by `&T` and `&mut T` parameters, and a
-borrowed displayable object is rendered while its lender remains live.
-
 A stable Rust CLI that exports a crate's `pub` API as a C ABI and a C header, with no
 attributes in the Rust source. It runs a separate nightly rustc driver, `rust2-extract`.
 Every language's generator but Python's builds on the C ABI.
@@ -215,7 +211,7 @@ type that only refused items name, as `std::net::TcpListener` in moq-tokio's
 `server::Streams` is, is one no export returns, so those items are left out with it.
 
 A record or enum holds only values and `Copy` handles: one with a field that does not map,
-or that holds itself, is an object instead, and the census lists it. Go, Swift and TypeScript
+or that holds itself, is an object instead, and the census lists it. Go, Kotlin, Python, Swift and TypeScript
 use checked borrows where the C ABI provides them. In legacy calls a borrowed return is
 returned as a clone, so it must be `Clone`, and a handle in it is a new handle to the
 clone, but for an object a `&self` method of an object returns borrowed from its receiver
@@ -417,8 +413,31 @@ structure checked, reporting each break before the error that it lacks names, so
 re-export with this version accepts no break that check would have caught. A binding
 rename that follows from a C rename is reported once, as the C rename.
 
+An export also fails where an item keeps its API but loses a fact the committed `api.json`
+proves, since its bindings then make slower calls: a function's `no_block` or
+`no_foreign_callback`, a type's `trivial_drop`, `leaf_eq`, or `leaf_hash`, and the library's
+`system_allocator`, that no crate sets a `#[global_allocator]`. This is no semver break,
+as callers still compile, and the error says so. It is at the item, names the facts, the
+targets that lost them, and the bindings that read them, and notes each call from the item's
+body down to what broke the proof:
+
+```text
+error: rust2-ffi: fn `api::Counter::get` is no longer proven `no_block` on x86_64-unknown-linux-gnu, which can slow its Kotlin, Node, Python bindings
+note: `no_block` breaks here: it calls `api::refresh`
+note: which loops, which bounds no number of steps
+```
+
+- Only the committed file the export finds by itself is held to its facts, never one given as
+  `--baseline`, such as the last release's, which may predate a loss accepted since.
+- An item that also breaks reports only its break, and a gained fact passes. Refresh the
+  committed `api.json` to protect one.
+- Facts compare on each target both exports serve, where each checked it under the same
+  profile (`PROFILE`, directory, opt level, debug assertions, and panic strategy).
+- A compiler update can lose a fact with no source change. The notes then end in std, and the
+  update's PR accepts the loss.
+
 Keep the baseline outside `--out`. The exporter refuses to overwrite a baseline it checks.
-To accept a break, export with `--no-baseline` and replace the committed `api.json` with
+To accept a break or a lost fact, export with `--no-baseline` and replace the committed `api.json` with
 the new export's copy. Only `--out` accepts either baseline flag. The API's spans are relative
 to the workspace and cargo's home, as a staged API's are, so a removed item's error points
 where it was while its file is unchanged.
@@ -534,8 +553,8 @@ in the [generation benchmark](../bench/generation/README.md).
   it on every path, its errors included. C keeps what it passed, but for an owned buffer,
   which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
   value. C++ takes a reference and Swift an `inout` for this legacy form, each
-  assigned what Rust wrote. Go and Python use checked `RefMut` for non-container values. Kotlin, and Python for a
-  list, string or buffer, take a `Mut` holding the value, whose
+  assigned what Rust wrote. Go, Kotlin and Python use checked `RefMut` for non-container values. Kotlin and Python,
+  for a list, string or buffer, take a `Mut` holding the value, whose
   `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
   receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
   owned buffers and lists it held and writes what the call left in their place, so C keeps
@@ -1199,9 +1218,9 @@ record's included, and an opaque value as its 64-bit words, as JNI parameters in
 an opaque value of one word returns as that `Long`. Past the 255 slots a JVM method takes,
 the rest cross encoded.
 
-Checked borrowed object and text returns keep their lender handles reachable. A returned
-borrow of a `Send` but non-`Sync` object remains pinned to the thread that created it, so
-pass it only on that thread, as Rust requires for that value.
+A returned borrow keeps its lenders reachable. One of a `Send` but non-`Sync` value remains
+pinned to the thread that created it, so pass it only on that thread, as Rust requires for
+that value.
 
 - **Files**: a build compiles each `.kt` file the binding writes in `kotlin/`. A file's
   top-level functions, codecs, and constants compile into one class, whose constant pool
@@ -1248,12 +1267,14 @@ pass it only on that thread, as Rust requires for that value.
   registered once pushed out, by 64 later returns on its thread or with its nursery, which
   the thread holds only weakly, so a collection reaching it while it is not returning, as a
   full one does, drops it; then
-  the GC frees it once it collects it, on a daemon thread a phantom reference queue feeds. A `self`
+  the GC frees it once it collects it, on a daemon thread a phantom reference queue feeds,
+  which every export in the app shares. A `self`
   method, or passing the object by value, moves its value out and closes it once the call
   returns. `Clone` is `clone()`, `PartialEq` is `equals`, and `Hash` is `hashCode`, Rust's
   hash folded as `Long.hashCode` folds it, or 0 without one. `PartialOrd` is
   `partialCompareTo`, null when unordered, and `Ord` makes it `Comparable`, whose
-  `compareTo`, and so `<`, is Rust's `cmp`; an enum class's `compareTo` stays Kotlin's
+  `compareTo`, and so `<`, is Rust's `cmp`: an object and its borrows compare in any mix,
+  as each is the same `BookRef`; an enum class's `compareTo` stays Kotlin's
   own by declaration order, which Kotlin makes final. A value that is not `Send`
   throws an `IllegalStateException` when used on another thread than the one that made
   it, and closed or collected on another, it drops on its own at its next call or as it
@@ -1266,6 +1287,41 @@ pass it only on that thread, as Rust requires for that value.
 - **Checks**: a borrow or move Rust's rules refuse, such as a `&mut` borrow of an object
   another call borrows, or a move out of one a closure was lent, throws an
   `IllegalStateException` naming the function and the rule, before any Rust code runs, so the call changed nothing.
+- **Borrows** are `AutoCloseable`: a `rust2.std.Ref<T>` for `&T`, and a `RefMut<T>`, which
+  also passes as a `Ref<T>`, for `&mut T`. Every export returns the same types, but each
+  borrow stays its own library's: another export's call throws a `ClassCastException`. Rust lends one from an object, a value it holds, or another
+  borrow, and each use throws an `IllegalStateException` once its lender was closed, moved,
+  or borrowed exclusively. A borrowed object is a `BorrowedBook` or `BorrowedBookMut`: a
+  `&Book` parameter takes a `BookRef`, which a `Book` and both of those are, and a
+  `&mut Book` one a `BookRefMut`, which a `Book` and a `BorrowedBookMut` are.
+  - A value converts into a borrow of a copy Rust holds until the borrow closes, or the GC
+    collects it: `val label = Label(Str("red cedar"), null, null).asRef()`, then
+    `labelName(label)`, any number of times, and `asMut()` for a `&mut` parameter, whose
+    changes stay in the borrow: `copy()` reads them back, where Rust can clone the value. A
+    value holding a handle converts by `intoRef()` and `intoMut()` instead, which move each
+    handle to Rust, a `Copy` object's included. Closing the borrow ends all a call lent from
+    it, and throws while a call or an unfinished future uses it or anything lent from it. A `&mut` of a list, text or bytes, or of a value holding an object no
+    copy can share, takes a `Mut` instead.
+  - `T` is the value's Kotlin type where one Rust type alone has it, and otherwise an
+    interface naming the Rust type, which has no value: `labelName(label)` is a
+    `Ref<RustString>`, apart from `firstWord`'s `&str`, a `BorrowedStr`. The conversion
+    into such a borrow names the type too, as `points.asRefVecPoint()` does for a
+    `&Vec<Point>`, beside `points.asRef()` for a `&[Point]`. The JVM erases `T`, so a call
+    given a borrow of another type, through an unchecked cast or from Java, throws a
+    `ClassCastException`.
+  - The conversions, `copy()`, and a borrowed record's or enum's methods are extension
+    functions of the export's package, so a file calling them imports it whole, as
+    `import api.*` does. A method that may lend from its receiver is the borrow's alone, as
+    `label.words()` is, since a value passed for one call has nothing to lend from.
+  - A parameter read only during a synchronous call is an `Arg<T>`: the value itself, or a
+    borrow of it, chosen for each parameter. A `Str`, a `Bytes`, and a plain record are each an
+    `Arg`, and `Arg.of(list)` makes one of a list or an array, or the
+    `of` of the interface naming its Rust type, as `RustSliceBytes.of(parts)`. Any other shared borrow, as
+    of a value an `async fn` borrows or a return is lent from, takes a `Ref<T>`.
+  - A borrowed error is thrown as an exception holding the borrow, such as
+    `BorrowedStringException`, whose message names only its type, so throwing one reads
+    nothing from Rust. Text and bytes lent mutably are a `BorrowedStrMut` and a
+    `BorrowedBytesMut`.
 - **Records** are data classes, compared by their fields, and **enums** an `enum class`,
   or for one with data a sealed class of a data class per variant. `Display` is
   `toString()`, `Debug` `debug()`, and `Default` a companion's `default()`. An **opaque
@@ -1279,7 +1335,8 @@ pass it only on that thread, as Rust requires for that value.
   `x = x.add(o)`, and beside Rust's own return, a `Pair`, or each element of its tuple,
   `val (y, n) = x.take()`. So does a record's or an enum's `&mut self` method:
   `walk = walk.step(2u, "b").first`.
-- **Shared types.** `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values below are the
+- **Shared types.** `Arg`, `Bytes`, `Waker`, `Mut`, `Unsigned`, the borrows above but a
+  borrowed object's, and the std values below are the
   `rust2.std` package's, which every export's file imports, so two exports in one app agree
   on them: one export takes the `Bytes` another returned. Each export writes its sources
   under `kotlin/rust2/std/`, and its Maven package requires the published one,
@@ -1287,8 +1344,9 @@ pass it only on that thread, as Rust requires for that value.
   Rust's buffer through, alike from every export's library, as each reads through the
   buffer's owner, and frees a lent one through the library that lent it, whose budget below
   it counts against. `_Native` refuses to load beside a package of another std ABI, its
-  `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent`, is opt-in under
-  `rust2.std.RuntimeApi` and hidden from Java.
+  `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent` or the handle each
+  object and borrow owns, is opt-in under `rust2.std.RuntimeApi`, and a public type's such
+  functions and properties are hidden from Java.
 - [Interned inputs](#interned-inputs) take `rust2.std.StaticStr` and `rust2.std.StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** are a `Bytes`. Passed in, Rust's own are shared with no copy, and Kotlin's,
   which `Bytes(ByteArray)` and `Bytes(ByteBuffer)` hold without a copy, are copied once
@@ -1409,7 +1467,8 @@ pass it only on that thread, as Rust requires for that value.
   `Unsigned.box(int)` makes and `Unsigned.bits(UInt)` reads, for each width. Any other
   value class, an opaque value's, `Ipv4Addr`, or `SocketAddrV4`, is its class, never the
   bits Rust would read unchecked: a function passing one is Java's through an internal
-  bridge of its JVM name, the Kotlin one's taking `-kotlin`, and a value class's member,
+  bridge of its JVM name, the Kotlin one's taking `-kotlin`, which an object and each of its
+  borrow classes have rather than their `BookRef` interface, and a value class's member,
   which Kotlin compiles to a static `@JvmName` cannot rename, is a static of its class
   taking the value first, as `Ticket.number(ticket)`. A record, variant, range, or
   exception holding an inline class, whose constructor Kotlin makes synthetic, is made by
@@ -1422,7 +1481,11 @@ pass it only on that thread, as Rust requires for that value.
   `SocketAddrV4` its sealed interface, and a checked value class (`Scalar`, a `NonZero`,
   `USize`, or `ISize`) what it holds, made one as Kotlin gets it back, while `Str` and the
   128-bit integers cross as their classes. `Log.of(java)` wraps one in the trait, closing
-  it as Rust drops it if it is `AutoCloseable`. A data class's `copy` and `componentN`
+  it as Rust drops it if it is `AutoCloseable`. An extension of a borrow or
+  a value is a static of the export's class taking it first, named by the type where the JVM
+  would not tell two apart: `ApiKt.asRef(label)`, `ApiKt.asRef_slice_u32(ints)`,
+  `ApiKt.copy_Label(label)`, `ApiKt.Label_words(label)`. `Arg.ofUnsigned(ints)` views an
+  array of unsigned integers. A data class's `copy` and `componentN`
   of an inline class, and `Duration`'s conversion to `kotlin.time.Duration`, itself an
   inline class, stay Kotlin's.
 - **Closures** are function types, which Rust calls from any thread: one lent for a call
@@ -1528,10 +1591,11 @@ It exports PEP 793's `PyModExport_<prefix>` and `PyInit_<prefix>`. A free-thread
 refuses it at import with an `ImportError` from the module, which would otherwise crash
 loading it before 3.15. The module
 loads the library from beside itself: `lib<prefix>.so`, `lib<prefix>.dylib`, or
-`<prefix>.dll`. Its glue, about 40 times as fast as `ctypes`, converts each Python value to
-the C value and calls the C ABI function in-process, so a call is one crossing, which
-releases the GIL while Rust runs,
-so Rust may call Python back from any thread meanwhile. A bounded call keeps it: one whose body,
+`<prefix>.dll`. Its glue, about 40 times as fast as `ctypes`, reads each Python value into
+the Rust value and calls the facade's own function, with no C ABI between, so its build compiles
+none of the C functions in `src/c.rs`. A call is one crossing, which releases the GIL while Rust
+runs, so Rust may call Python back from any thread meanwhile. Every handle it borrows or moves
+is checked before any value moves, so a refused call leaves each as it was. A bounded call keeps it: one whose body,
 and each `Deref`'s on the way, the export proves from their MIR to run no code but std's in a
 bounded number of steps, and whose glue runs none either, or a `PartialEq` or `Hash` of a
 built-in derive, or std's, down to primitives. The glue may allocate, as for a handle, text or
@@ -2264,9 +2328,11 @@ and the `@rust2/std` package.
 
 The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
 [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).
-Kotlin and its JNI glue include [`kt/runtime/rt.kt`](kt/runtime/rt.kt) and
+Kotlin and its JNI glue include [`kt/runtime/rt.kt`](kt/runtime/rt.kt),
+[`kt/runtime/lend.kt`](kt/runtime/lend.kt), and
 [`kt/runtime/jni.rs`](kt/runtime/jni.rs). The shared `rust2.std` package lives in
-[`std.kt`](kt/runtime/std.kt) and [`types.kt`](kt/runtime/types.kt), with
+[`std.kt`](kt/runtime/std.kt), [`refs.kt`](kt/runtime/refs.kt),
+[`handle.kt`](kt/runtime/handle.kt), and [`types.kt`](kt/runtime/types.kt), with
 [`FastNative.kt`](kt/runtime/FastNative.kt) for builds without Android's annotation.
 Python and its extension include [`py/runtime/rt.py`](py/runtime/rt.py),
 [`py/runtime/native.py`](py/runtime/native.py), and [`py/runtime/python.rs`](py/runtime/python.rs).
@@ -2786,7 +2852,7 @@ each form and field alone, then drawn together, whose only lock and foreign call
 that record they ran. A native program runs every item, proven or not, on 500 inputs, and an
 item proven of a fact its run contradicts fails, as does a fact proven of nothing or a hazard
 no item shows. The gate runs a fixed seed; `just ffi oracle` runs the day's, which it prints
-and `RUST2_ORACLE_SEED` replays. rust2-pure's tests check its proofs over the same grammar.
+and `RUST2_ORACLE_SEED` replays.
 The drift test (`tests/fixtures/drift.rs`) compares the std source those proofs rest on between
 the pinned nightly and the workspace's stable toolchain, as each ships it in `rust-src`: each
 function walked or inlined into one, its impl's head, the type whose drop glue ran, and each

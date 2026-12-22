@@ -2100,15 +2100,141 @@ fn header_checks_miss_when_the_header_appears_or_changes() {
 		"42 int v = 8;\n"
 	);
 
-	// The checks `cc` itself runs name no other file, so a run making them still hits.
-	let checks = [
-		("flag.c", "int main(void) { return 0; }"),
-		("family.c", "#ifdef __GNUC__\ngnu\n#endif\n"),
-	];
-	assert_eq!(build("checks", &checks), "42 false,gnu\n");
+	// A shell or system compiler may probe the terminal, which the cache cannot replay.
+	let family = ("family.c", "#ifdef __GNUC__\ngnu\n#endif\n");
+	let flag = ("flag.c", "int main(void) { return 0; }");
+	assert_eq!(build("checks", &[flag, family]), "42 false,gnu\n");
+
+	// A failed flag check alone still hits without tracing the preprocessor.
+	assert_eq!(build("flag", &[flag]), "42 false\n");
 	let before = compiles();
-	assert_eq!(build("again", &checks), "42 false,gnu\n");
+	assert_eq!(build("again", &[flag]), "42 false\n");
 	assert_eq!(compiles(), before, "the build script's run hit");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn probes_and_preprocessing_recheck_driver_config() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("driver");
+	let real = ws.join("build_script_build.real");
+	let config = ws.join("config");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	write(&ws.join("probe.c"), "int probe;\n");
+	// One executable plays both roles. A shell wrapper can probe /dev/tty and prevent replay.
+	let source =
+		PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../vango-exec/tests/fixtures/driver.rs");
+	run(Command::new("rustc")
+		.arg("--edition=2024")
+		.arg(source)
+		.arg("-o")
+		.arg(&real));
+	for args in ["--version", "-E probe.c"] {
+		let generate = |cached| {
+			let mut command = fixture.command(&ws, if cached { SHIM } else { real.to_str().unwrap() });
+			if cached {
+				command.arg("--vango-build-script").arg(ws.join("build-script-build"));
+			}
+			command
+				.env("OUT_DIR", &out)
+				.env("CC", &real)
+				.env("QUERY", args)
+				.env("HOST", "native")
+				.env("TARGET", "native");
+			let output = fixture.run(command);
+			let value = fs::read_to_string(out.join("value")).unwrap();
+			fs::remove_file(out.join("value")).unwrap();
+			(value, output)
+		};
+		let build = |hit| {
+			let expected = generate(false).0;
+			let before = fixture.stats();
+			let (actual, output) = generate(true);
+			assert_eq!(actual, expected, "{args}");
+			assert_eq!(
+				fixture.stats().local_hits - before.local_hits,
+				u64::from(hit),
+				"{args}: {}",
+				text(&output)
+			);
+		};
+		write(&config, "one\n");
+		build(false);
+		build(true);
+		write(&config, "two\n");
+		build(false);
+		fs::remove_file(&config).unwrap();
+		build(false);
+		build(true);
+		write(&config, "new\n");
+		build(false);
+	}
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn old_script_discovery_cannot_restore_unobserved_driver_output() {
+	use vango_cache::{Artifact, Hasher, InputSet, Mode, Observation, Output, Payload, Submission};
+
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("legacy");
+	let real = ws.join("build_script_build.real");
+	fs::create_dir(ws.join("out")).unwrap();
+	script(
+		&real,
+		"#!/bin/sh\necho cargo:rerun-if-changed=probe.c\n\"$CC\" --version > out/value\n",
+	);
+	script(&ws.join("cc"), "#!/bin/sh\nread value < config\necho \"$value\"\n");
+	write(&ws.join("probe.c"), "int probe;\n");
+	write(&ws.join("config"), "new\n");
+
+	// Reconstruct the v9 invocation for a minimal environment. Its discovery omits config.
+	let vars = [
+		("CC", "./cc"),
+		("HOST", "native"),
+		("OUT_DIR", "out"),
+		("TARGET", "native"),
+	];
+	let mut old = Hasher::new();
+	let mut field = |bytes: &[u8]| {
+		old.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
+	};
+	field(b"vango-shim-script/9");
+	field(&vango_exec::umask().unwrap().to_le_bytes());
+	field(Hasher::new().update(&fs::read(&real).unwrap()).finalize().as_bytes());
+	field(b"\x01cwd\x01");
+	for (name, value) in vars {
+		field(name.as_bytes());
+		field(value.as_bytes());
+	}
+	let invocation = old.finalize();
+	let inputs = InputSet::default();
+	let submission = Submission {
+		local_only: false,
+		key: vango_exec::action_key(invocation, &inputs),
+		observation: Some(Observation { invocation, inputs }),
+		cpu_time: Default::default(),
+		outputs: vec![Output {
+			artifact: Artifact::File("value".into()),
+			payload: Payload::Bytes {
+				data: b"old\n".to_vec(),
+				mode: Mode::WRITABLE,
+			},
+		}],
+	};
+	fixture.client(|client| async move { client.commit(submission).await });
+	let mut cmd = Command::new(SHIM);
+	cmd.current_dir(&ws)
+		.env_clear()
+		.envs(vars)
+		.env("XDG_RUNTIME_DIR", fixture.endpoint.path().parent().unwrap())
+		.env("XDG_CACHE_HOME", fixture.path("xdg-cache"))
+		.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"));
+	fixture.run(cmd);
+	assert_eq!(fs::read_to_string(ws.join("out/value")).unwrap(), "new\n");
+	assert_eq!(fixture.stats().local_hits, 0);
 }
 
 #[test]

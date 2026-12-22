@@ -54,7 +54,7 @@ fn plans_cc_crate_compiles() {
 }
 
 #[test]
-fn probes_read_only_the_compiler() {
+fn recognizes_source_free_queries() {
 	assert_eq!(plan(&["--version"]), Plan::Probe);
 	assert_eq!(plan(&["-arch", "arm64", "--version"]), Plan::Probe);
 	assert_eq!(plan(&["-print-search-dirs"]), Plan::Probe);
@@ -81,12 +81,7 @@ fn a_source_is_compiled_or_preprocessed_whatever_else_asks() {
 		}
 	);
 	// `cc` preprocesses to tell GCC from Clang, and to read a header's macros.
-	assert_eq!(
-		plan(&["-E", "/w/out/detect.c"]),
-		Plan::Preprocess {
-			source: "/w/out/detect.c".into()
-		}
-	);
+	assert_eq!(plan(&["-E", "/w/out/detect.c"]), Plan::Preprocess);
 	assert!(matches!(
 		plan(&["--version", "-c", "a.c", "-o", "a.o"]),
 		Plan::Unsupported(_)
@@ -236,15 +231,10 @@ fn plans_cc_crate_msvc_compiles() {
 }
 
 #[test]
-fn msvc_probes_read_only_the_compiler() {
+fn msvc_recognizes_source_free_queries() {
 	assert_eq!(msvc(true, &["--version"]), Plan::Probe);
 	assert_eq!(msvc(false, &["-?"]), Plan::Probe);
-	assert_eq!(
-		msvc(false, &["-E", r"C:\w\out\detect.c"]),
-		Plan::Preprocess {
-			source: r"C:\w\out\detect.c".into()
-		}
-	);
+	assert_eq!(msvc(false, &["-E", r"C:\w\out\detect.c"]), Plan::Preprocess);
 }
 
 #[test]

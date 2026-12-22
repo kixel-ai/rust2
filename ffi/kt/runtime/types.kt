@@ -435,7 +435,7 @@ class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
  * as Rust's text never does, so a call taking one checks and encodes nothing. `Str(String)`
  * checks it once, as it is made, and `toString()` gives the `String` back.
  */
-class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Comparable<Str> {
+class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Comparable<Str>, Arg<Str> {
 	/** Its UTF-8, uncopied: Rust's own are kept as they are, and a caller's copied, so they never change. */
 	@RuntimeApi
 	@get:kotlin.jvm.JvmSynthetic

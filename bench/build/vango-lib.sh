@@ -49,7 +49,7 @@ require_moq_pro() {
 }
 
 # Both benchmarks use the same sources and packages. The edit is relative to the workspace root.
-# shellcheck disable=SC2034 # packages and hub are outputs for the caller.
+# shellcheck disable=SC2034 # packages, hub and extra are outputs for the caller.
 consumer_corpus() {
     case $1 in
         tokio | quinn)
@@ -65,9 +65,12 @@ consumer_corpus() {
                     --publish-time "$(jq -r .publish_time <<<"$spec")")
                 hub=tokio/src/runtime/handle.rs
                 body='pub fn current() -> Self {'
+                # Its timers use real clocks, and one test reads /proc/self/task, which the sandbox hides.
+                extra=(--no-sandbox --real-time)
             else
                 hub=quinn/src/endpoint.rs
                 body='pub fn local_addr(&self) -> io::Result<SocketAddr> {'
+                extra=(--real-time)
             fi
             echo "$(jq -r .lock_sha256 <<<"$spec")  $src/Cargo.lock" | sha256sum -c -
             mapfile -t packages < <(jq -r '.cargo[]' <<<"$spec")

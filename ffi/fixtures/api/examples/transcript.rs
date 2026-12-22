@@ -321,6 +321,12 @@ fn main() {
 		ttl: None,
 	};
 	println!("tick {}", api::tick_name(tick));
+	let cedar = Label {
+		name: "red cedar".to_string(),
+		at: None,
+		ttl: None,
+	};
+	println!("cedar blank {}", cedar.words().is_err());
 	let rooted = Label {
 		name: "rooted".to_string(),
 		at: None,
@@ -646,6 +652,14 @@ fn main() {
 	}
 	.next("c");
 	println!("peer {peer:?} {:?}", peer.aliases());
+	let lexicon = api::Lexicon::new();
+	println!(
+		"lexicon {:?} {:?} {:?}",
+		lexicon.words(),
+		lexicon.cows(),
+		lexicon.lent()
+	);
+	println!("lent {:?} {:?} {:?}", lexicon.last(), lexicon.boxed(), lexicon.bytes());
 	let file = api::file(std::path::Path::new("dir"), "f\\'\"\t");
 	println!("file {}", escaped(&file));
 	println!(

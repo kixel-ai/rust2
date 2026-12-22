@@ -342,6 +342,87 @@ Web, Python, C, JVM, Android and Swift consumers passed in both.
 [Mixed](https://github.com/kixel-ai/rust2/actions/runs/50251848756/job/155038290137)
 and [thin](https://github.com/kixel-ai/rust2/actions/runs/50252549857/job/155084486178)
 failed Go packaging. The modules unpacked to 609,005,903 and 643,386,075 bytes respectively, above Go's
-500 MiB cap. Neither run includes the five Go consumers. Complete totals still
-need another pair of runs. The [split modules](multi-package.md#split-go-modules)
-now fit, and all five Go consumers pass on the mixed profile.
+500 MiB cap. Neither run includes the five Go consumers. The [complete matrix](#complete-matrix-2026-12-22)
+ran them once the [split modules](multi-package.md#split-go-modules) fit.
+
+## Complete matrix, 2026-12-22
+
+The [mixed](https://github.com/kixel-ai/rust2/commit/546114e3bc6c672df87970f087a5499714d0d5a4)
+and [thin](https://github.com/kixel-ai/rust2/commit/83fb624091a20b21fd3dce178970747d26602008)
+benchmark commits run only the MoQ stand-in, with every package and check `main` has and
+its 120-minute cap. They sit on `main` at
+[90aba2e](https://github.com/kixel-ai/rust2/commit/90aba2e4c4ffee51059a98696cba96b55f3f8856)
+plus [#2158](https://github.com/kixel-ai/rust2/pull/2158), without which the Linux C
+consumers do not compile. To repeat, rebase one onto `main`, push it to a `bench/` ref
+and run `gh workflow run nightly.yml --ref BRANCH`.
+
+The [Go module run](https://github.com/kixel-ai/rust2/actions/runs/51010413081) earlier that
+day took 56m49s on Apple and 83m08s on Windows, but built no JVM libraries, so only four of
+the six builds per host.
+
+| Wheel job | Wall | Build | Outside Build | Spare to 120m |
+| --- | ---: | ---: | ---: | ---: |
+| [Apple mixed](https://github.com/kixel-ai/rust2/actions/runs/51116855501/job/157862930033) | 63m46s | 57m45s | 6m01s | 56m14s |
+| [Apple thin](https://github.com/kixel-ai/rust2/actions/runs/51140552607/job/157945200029) | 57m39s | 48m36s | 9m03s | 62m21s |
+| [Windows mixed](https://github.com/kixel-ai/rust2/actions/runs/51116855501/job/157862930091) | 79m16s | 70m21s | 8m55s | 40m44s |
+| [Windows thin](https://github.com/kixel-ai/rust2/actions/runs/51140552607/job/157945199711) | 81m01s | 70m44s | 10m17s | 38m59s |
+
+Every job passed in both runs, including all consumers. Totals count each job as
+[above](#matrix-completion).
+
+| Complete matrix, 43 jobs | [Mixed](https://github.com/kixel-ai/rust2/actions/runs/51116855501) | [Thin](https://github.com/kixel-ai/rust2/actions/runs/51140552607) |
+| --- | ---: | ---: |
+| Runner time | 9h41m36s | 9h16m17s |
+| First start to last wheel host | 1h33m09s | 1h34m51s |
+| First start to last consumer (Swift) | [2h09m12s](https://github.com/kixel-ai/rust2/actions/runs/51116855501/job/157937249516) | [2h12m50s](https://github.com/kixel-ai/rust2/actions/runs/51140552607/job/158019257501) |
+
+Thin started while mixed's last four jobs ran, so its iOS simulator build queued for 7m20s.
+That build finished 55 minutes before the last one, so the elapsed time is unaffected.
+
+Seconds per Cargo invocation / seconds in the glue unit, as [above](#hosted-wheel-jobs-2026-12-17):
+
+| Build | Apple mixed | Apple thin | Windows mixed | Windows thin |
+| --- | ---: | ---: | ---: | ---: |
+| all Python | 853.5 / 661.8 | 967.7 / 681.5 | 963.9 / 711.0 | 1025.8 / 711.2 |
+| all JVM | 747.8 / 742.5 | 456.7 / 452.3 | 668.1 / 666.9 | 647.7 / 646.1 |
+| default Python | 569.0 / 347.5 | 372.3 / 201.9 | 634.6 / 403.0 | 663.4 / 367.2 |
+| default JVM | 311.2 / 309.7 | 187.4 / 185.7 | 391.8 / 390.7 | 349.7 / 348.2 |
+| C | 402.2 / 254.1 | 399.5 / 273.0 | 627.2 / 624.4 | 591.2 / 588.1 |
+| Swift/Go or GNU Go | 512.5 / 343.1 | 470.1 / 311.5 | 868.2 / 626.4 | 883.6 / 574.6 |
+
+| Shipped file | Mixed bytes | Thin bytes | Change |
+| --- | ---: | ---: | ---: |
+| Apple all wheel | 16,787,989 | 17,166,203 | +2.3% |
+| Apple default wheel | 11,993,533 | 12,212,442 | +1.8% |
+| Apple all JVM library | 41,745,728 | 44,768,272 | +7.2% |
+| Apple default JVM library | 29,093,888 | 31,656,288 | +8.8% |
+| Windows all wheel | 19,511,107 | 19,670,495 | +0.8% |
+| Windows default wheel | 13,710,212 | 13,726,664 | +0.1% |
+| Windows all JVM library | 55,381,504 | 56,846,336 | +2.6% |
+| Windows default JVM library | 39,588,864 | 40,475,648 | +2.2% |
+| Windows C archive | 50,055,637 | 51,747,507 | +3.4% |
+| Linux x86_64 all wheel | 18,189,468 | 18,503,730 | +1.7% |
+| Linux x86_64 all JVM library | 42,938,136 | 45,483,600 | +5.9% |
+| Linux x86_64 Go archive | 94,117,106 | 103,998,106 | +10.5% |
+| Nine Go modules, unpacked | 825,793,740 | 874,259,572 | +5.9% |
+
+Apple's C and Swift/Go archives use ThinLTO in both arms. Their static libraries kept the same size.
+
+### Outcome
+
+Keep the mixed profile and job layout. Across the three mixed runs, which are not one
+controlled series, Apple took 50 to 87 minutes and Windows 79 to 100, so the narrowest
+margin seen is 20 minutes. Neither host needs a cut to fit. Thin used 25 minutes less
+runner time here but finished 3m38s later, and it grows the shipped libraries.
+Splitting out the static build would take about 14 minutes off the Windows job for the
+price of another runner's setup.
+
+One layout change could shorten the elapsed time without adding compile time. The Swift
+package needs only the Apple builds but waits for the whole matrix, and its consumer finished
+last in both runs. Starting it after the Apple builds would have ended the mixed run at about
+1h53m42s, 15m30s sooner. This is arithmetic on the job times above, not a measured run.
+
+These runs predate [Python's direct glue](https://github.com/kixel-ai/rust2/pull/2152). For
+reproducibility, the API fixture is
+[rebuilt byte for byte](multi-package.md#split-go-modules) with the same packager. The MoQ
+packages here were built once per arm.

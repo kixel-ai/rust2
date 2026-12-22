@@ -8,7 +8,7 @@ Keep the repository's living work organized as visible, versioned quests, groupe
 
 - **m0** holds urgent fixes, red nightlies, immediate velocity wins paid on every run (caching and per-build telemetry including [vango-cache](/quest/m0/vango-cache/README.md) replacing `mbx`/`mbx-cache` with hardened namespaces/OIDC and daemon scalability, CI dispatch decoupling, test/CI CPU, toolchain bumps), and the promoted Phase 1 [web](/quest/m0/web/README.md) (`rust2-wasm` browser host platform, web crate families, ABI-2 `@rust2/std`, and `moq` browser integration) so `moq` can retire its ~95k LOC JS protocol port first.
 - **m1** holds work with a consumer waiting on it now:
-  - [rust2-ffi](/ffi/README.md) (`ffi-refs`, `ffi-native-surfaces` non-web `std_ref` migration, `ffi-boundary` direct glue / check-once parity / runtime perf, `ffi-rs`, `ffi-release-lto-time`, and v1 fixes) for `moq`'s binding switch and `kixel-ai/code`,
+  - [rust2-ffi](/ffi/README.md) (`ffi-refs`, `ffi-boundary` direct glue / check-once parity / runtime perf, `ffi-rs`, and v1 fixes) for `moq`'s binding switch and `kixel-ai/code`,
   - [rust2-release](/release/README.md) (fast Rust workspace releaser replacing `release-plz`), and
   - [vango](/quest/m1/vango/README.md) (unified caching core with `vango-shim`, parallel & affected test execution, foreign-action CAS, traced CI dispatch, merge-queue verdict reuse, and prelink/splice hardening).
 - **m2** holds research and non-blocking post-v1 work with a named consumer: [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md) (per-language scoped/iterator/error ergonomics split out of `m1`), [ts-disposable-lint](/quest/m2/ts-disposable-lint.md), and non-ABI FFI follow-ups.

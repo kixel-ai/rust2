@@ -90,12 +90,11 @@ declare -A scope=(
     [sh]='^(sh/((dispatch|coverage|promotion)\.test|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
-    # `std.hpp`, `py/runtime/std.py`, `kt/runtime/types.kt`, the C++, Swift and Go runtimes,
-    # `go/std/`), whose versions it
-    # checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
+    # `std.hpp`, `py/runtime/std.py`, `kt/runtime/types.kt` and the rest of `rust2.std`, the
+    # C++, Swift and Go runtimes, `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
     # above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(HEAD$|release/|pack/|std/|runtime/go/std|js/runtime/std\.(ts|json)$|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(HEAD$|release/|pack/|std/|runtime/go/std|js/runtime/std\.(ts|json)$|(c|cpp|swift|go)/runtime/|kt/runtime/(handle|refs|std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
     # an edit anywhere in xtask or its rust2-step and vango-graph dependencies selects each.
@@ -245,7 +244,7 @@ else
             loads 'nightly/ts/fixtures' || true
         )
         # ffi, interop, and ts build the driver front end without the standalone tools beside it.
-        front=$(grep -vE '^nightly/driver/(cancel|lite|pure|vango|vm)/' <<<"$changed" || true)
+        front=$(grep -vE '^nightly/driver/(cancel|lite|vango|vm)/' <<<"$changed" || true)
         # The flate build lists ffi/ but never reads the contents of unrelated files there.
         ffi_entries=$(grep -E '^ffi/[^/]+$' <<<"$added" || true)
         for module in "${modules[@]}"; do
@@ -410,12 +409,20 @@ needs test_vango:runner_pins_clock_and_randomness_and_refuses_sleep userns
 needs test_vango:runner_reuses_only_the_unaffected_sibling_after_a_splice userns
 needs test_vango:runner_verdict_tracks_native_link_inputs userns
 needs test_vango:runner_verdict_tracks_transitive_native_inputs userns
+needs test_vango:runner_lists_large_benchmark_partition userns
+needs test_vango:runner_filtered_discovery userns
+needs test_vango:runner_selects_before_custom_harness_and_retries_whole_cases userns
+needs test_vango:runner_bench_marks_ordinary_cases_ignored userns
+needs test_vango:runner_selected_listing_and_native_failure_keep_libtest_output userns
+needs test_vango:bootstrap_switches_warm_libtest_and_matches_cargo userns
+needs test_vango:bootstrap_controls_cfg_and_abort_tests userns
 needs test_vango:affected_unified_tests userns
 needs test_vango:affected_scope_and_relinks userns
 needs test_vango:affected_after_main_advances userns
 needs test_vango:affected_reindex userns
 needs test_vango:affected_selection_modes userns
 needs test_vango:affected_finalizers userns
+needs test_vango:packages_see_the_toolchain_cargo userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }

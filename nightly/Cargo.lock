@@ -268,16 +268,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust2-pure"
-version = "0.0.0"
-dependencies = [
- "libc",
- "rust2-driver",
- "rust2-step",
- "serde_json",
-]
-
-[[package]]
 name = "rust2-step"
 version = "0.0.0"
 dependencies = [

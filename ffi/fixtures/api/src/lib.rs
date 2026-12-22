@@ -60,6 +60,18 @@ pub struct Label {
 	pub ttl: Option<Duration>,
 }
 
+impl Label {
+	/// The name's first word and what follows it, if anything does, or the whole name where it
+	/// has no word: each lent from the label.
+	pub fn words(&self) -> Result<(&str, Option<&str>), &String> {
+		match self.name.split_once(' ') {
+			Some((first, rest)) => Ok((first, Some(rest))),
+			None if self.name.is_empty() => Err(&self.name),
+			None => Ok((&self.name, None)),
+		}
+	}
+}
+
 /// A note whose text may be present but empty, which crosses as itself, not as none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
@@ -1538,6 +1550,11 @@ pub struct Seat {
 /// The seat in `row` for `mark`.
 pub fn seat(mark: Mark, row: u32) -> Seat {
 	Seat { mark, row }
+}
+
+/// The seat of the first row, lent from the seats: a list holding checked `Copy` handles.
+pub fn front_seat(seats: &[Seat]) -> Option<&Seat> {
+	seats.iter().min_by_key(|seat| seat.row)
 }
 
 impl Seat {
@@ -7172,6 +7189,13 @@ impl Walk {
 		self.last = last.to_string();
 		before
 	}
+
+	/// One step more, named the first word of `text`: what follows that word, lent from `text`.
+	pub fn feed<'a>(&mut self, text: &'a str) -> &'a str {
+		let (word, rest) = text.split_once(' ').unwrap_or((text, ""));
+		self.step(1, word);
+		rest
+	}
 }
 
 /// A lamp a `&mut self` method switches: a data enum written back to the caller's copy.
@@ -7959,6 +7983,71 @@ pub fn points_view(points: &Vec<Point>) -> &[Point] {
 pub fn cow_words(label: &Label) -> &'static [Cow<'static, str>] {
 	static WORDS: [Cow<'static, str>; 1] = [Cow::Borrowed("cedar")];
 	if label.name.is_empty() { &[] } else { &WORDS }
+}
+
+/// Words borrowed inside what each method returns, which a binding owns before its borrow of
+/// the lexicon ends.
+pub struct Lexicon {
+	words: Vec<&'static str>,
+	cows: Vec<Cow<'static, str>>,
+	last: Option<&'static str>,
+}
+
+impl Lexicon {
+	pub fn new() -> Self {
+		Self {
+			words: vec!["ash", "birch"],
+			cows: vec![Cow::Borrowed("cedar"), Cow::Owned("elm".to_string())],
+			last: Some("fir"),
+		}
+	}
+
+	pub fn words(&self) -> &[&str] {
+		&self.words
+	}
+
+	pub fn cows(&self) -> &[Cow<'_, str>] {
+		&self.cows
+	}
+
+	pub fn lent(&self) -> Vec<Cow<'_, str>> {
+		self.cows.iter().map(|cow| Cow::Borrowed(&**cow)).collect()
+	}
+
+	/// The word at `n`, or else a cow.
+	pub fn either(&self, n: u32) -> Option<Result<&str, Cow<'_, str>>> {
+		match self.words.get(n as usize) {
+			Some(word) => Some(Ok(word)),
+			None => self
+				.cows
+				.get(n as usize - self.words.len())
+				.map(|cow| Err(Cow::Borrowed(&**cow))),
+		}
+	}
+
+	pub fn last(&self) -> &Option<&str> {
+		&self.last
+	}
+
+	pub fn boxed(&self) -> Box<&str> {
+		Box::new(self.words[0])
+	}
+
+	/// Each word's bytes.
+	pub fn bytes(&self) -> Vec<Cow<'_, [u8]>> {
+		self.words.iter().map(|word| Cow::Borrowed(word.as_bytes())).collect()
+	}
+
+	/// Each word by its cow.
+	pub fn pairs(&self) -> std::collections::BTreeMap<Cow<'_, str>, &str> {
+		self.lent().into_iter().zip(self.words.iter().copied()).collect()
+	}
+}
+
+impl Default for Lexicon {
+	fn default() -> Self {
+		Self::new()
+	}
 }
 
 /// Copying the chosen ticket must not call its custom Clone.

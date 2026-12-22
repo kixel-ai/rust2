@@ -176,11 +176,17 @@ impl Status {
 		Self::ALL.get(usize::try_from(n).ok()?.checked_sub(1)?).copied()
 	}
 
+	/// The holder of the borrow this met, as a check on this thread just failed with it: none
+	/// for a status that met no borrow, whatever an earlier check left.
+	pub fn holder(self) -> Option<&'static CStr> {
+		status_holder().filter(|_| matches!(self, Self::Exclusive | Self::Borrowed))
+	}
+
 	/// Abort, naming the function `what`, and the holder of the borrow this met if it is
 	/// known, where no caller can take the status.
 	#[cold]
 	pub fn fail(self, what: &str) -> ! {
-		match status_holder().filter(|_| matches!(self, Self::Exclusive | Self::Borrowed)) {
+		match self.holder() {
 			Some(holder) => fail(what, &format!("{} by {}", self.message(), holder.to_string_lossy())),
 			None => fail(what, self.message()),
 		}

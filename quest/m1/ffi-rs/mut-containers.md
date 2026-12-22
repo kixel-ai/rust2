@@ -56,11 +56,7 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ in TypeScript, `std.Bytes` s
 
 Decided 2026-12-13 (maintainer, [PR #1717](https://github.com/kixel-ai/rust2/pull/1717#issuecomment-7674029534), splitting the finished `references` quest) *(superseded 2026-12-15 below)*: ✅ this quest also applies Rust's region constraints to every argument's type, since a borrow stored into an argument has no carrier until it lands. Today `&mut Vec<&'a T>` is refused, and an object taking a lifetime is `'static` in every signature, so `Slot<'a>::set(&self, &'a T)` is refused as lending C's borrow for `'static`. Once either crosses, record the lenders a stored borrow adds to the argument holding it, and hold them before the call releases its locks.
 
-Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`): ✅ split stored argument borrows out into [stored argument borrows](/quest/m2/ffi-stored-arg-borrows.md) (keeping them refused with source spans here), establish library identity on `Object<T>` / handle conversion instead of reusing immutable-buffer `Owner::of`, and sequence this quest behind [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) (which already requires values) (rejected: bundling stored argument borrows into `mut-containers.md` or starting ahead of `ffi-refs/values` and non-C native surfaces).
-
-## Required
-
-- [Native-feeling Ref and RefMut surfaces per binding](/quest/m1/ffi-native-surfaces/README.md) - migrates non-web bindings onto `std_ref` (via `ffi-refs/values`) before all-binding mutable container handles
+Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`): ✅ split stored argument borrows out into [stored argument borrows](/quest/m2/ffi-stored-arg-borrows.md) (keeping them refused with source spans here), establish library identity on `Object<T>` / handle conversion instead of reusing immutable-buffer `Owner::of`, and sequence this quest behind [ffi-native-surfaces](https://github.com/kixel-ai/rust2/blob/b559985fb/quest/m1/ffi-native-surfaces/README.md) (which already requires values) (rejected: bundling stored argument borrows into `mut-containers.md` or starting ahead of `ffi-refs/values` and non-C native surfaces).
 
 ## Related
 

@@ -114,3 +114,14 @@ fn member_keeps_clear_of_the_runtime_aliases() {
 
 #[path = "../../hash_keys_test.rs"]
 mod hash_keys;
+
+fn generated(abi: &rust2_c::abi::Abi) -> Result<crate::Output, String> {
+	let facade = rust2_ir::Package {
+		name: "keys".into(),
+		lib: "keys".into(),
+		version: "0.1.0".into(),
+		dir: "keys".into(),
+		features: vec![],
+	};
+	super::generate(abi, "ns", &facade, 0)
+}

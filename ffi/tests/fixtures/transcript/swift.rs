@@ -1553,10 +1553,27 @@ impl Emitter<'_> {
 		};
 		// Object borrows expose their methods directly. Read value borrows explicitly
 		// so Swift's formatting and collection operations see the Rust contents.
-		match twin.as_ref().and_then(|tw| tw.returns.first()).and_then(Option::as_ref) {
-			None | Some((BackKind::Object, _)) => call,
-			Some((_, true)) => format!("{call}?.clone()"),
-			Some((_, false)) => format!("{call}.clone()"),
+		let copy = |v: &str, back: &Option<(BackKind, bool)>| match back {
+			None | Some((BackKind::Object, _)) => v.to_string(),
+			Some((_, true)) => format!("{v}?.clone()"),
+			Some((_, false)) => format!("{v}.clone()"),
+		};
+		let returns = twin.map(|tw| tw.returns).unwrap_or_default();
+		match &f.ok {
+			Type::Tuple(elements) if returns.iter().flatten().any(|(kind, _)| *kind != BackKind::Object) => {
+				let parts: Vec<String> = (0..elements.len())
+					.map(|i| {
+						let copied = copy(&format!("$0.{i}"), &returns[i]);
+						match copied.ends_with("clone()") {
+							true => format!("try! {copied}"),
+							false => copied,
+						}
+					})
+					.collect();
+				format!("{{ ({}) }}({call})", parts.join(", "))
+			}
+			Type::Tuple(_) => call,
+			_ => copy(&call, returns.first().unwrap_or(&None)),
 		}
 	}
 

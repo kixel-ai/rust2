@@ -137,8 +137,10 @@ impl<'a> Mode<'a> {
 				Some("--all-tests")
 			} else if std::env::var_os("CI").is_some() || std::env::var_os("GITHUB_ACTIONS").is_some() {
 				Some("CI")
-			} else if options.host {
-				Some("--host")
+			} else if options.no_sandbox {
+				Some("--no-sandbox")
+			} else if options.real_time {
+				Some("--real-time")
 			} else if !outputs.cache.enabled() {
 				Some("--no-cache")
 			} else if outputs.cache.clients.as_ref().and_then(|c| c.local_tests()).is_none() {

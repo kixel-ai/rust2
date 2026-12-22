@@ -1267,7 +1267,9 @@ fn api_miri() {
 	for file in ["Cargo.toml", "Cargo.lock", "build.rs"] {
 		std::fs::copy(api_export().join(file), copy.join(file)).unwrap();
 	}
-	std::fs::copy(api_export().join("src").join("lib.rs"), copy.join("src").join("lib.rs")).unwrap();
+	for file in ["lib.rs", "c.rs"] {
+		std::fs::copy(api_export().join("src").join(file), copy.join("src").join(file)).unwrap();
+	}
 	let mut lib = std::fs::read_to_string(copy.join("src").join("lib.rs")).unwrap();
 	for (module, file) in [("miri", "api.rs"), ("protocol", "protocol.rs")] {
 		lib.push_str(&format!(
@@ -1508,18 +1510,12 @@ fn two_exports_share_std_swift() {
 /// second library to load registered the `Bytes` natives last: the first lends 66 MiB, past
 /// its 64 MiB budget, one MiB at a time, each freed before the next and lent, not copied, as
 /// only its own frees take bytes off its budget, and the second still lends after them all.
+/// They share its borrow types too, each borrow copied, closed, and drained through the library
+/// that made it, whichever loaded last, and refused by the other's calls.
 #[test]
 fn two_exports_share_kotlin_std() {
 	let api = api_export();
-	let twin = package(
-		"twin",
-		&[(
-			"src/lib.rs",
-			"pub fn intern(text: &'static str, bytes: &'static [u8]) -> bool { text.as_bytes() == bytes }\n\n\
-			/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
-			/// `len` bytes of `byte`.\npub fn fill(byte: u8, len: u32) -> Vec<u8> {\n\tvec![byte; len as usize]\n}\n",
-		)],
-	);
+	let twin = package("twin", &[("src/lib.rs", TWIN_RUST)]);
 	let out = scratch_export(&twin, &[], &[]);
 	let glue = twin.join("glue");
 	run(cargo()
@@ -1550,7 +1546,9 @@ fn two_exports_share_kotlin_std() {
 	assert_eq!(std(api), std(&out), "the two exports write other rust2.std packages");
 	let dir = scratch().join("twin").join("kotlin");
 	let main = dir.join("main.kt");
+	let borrows = dir.join("borrows.kt");
 	step::write(&main, TWIN_KOTLIN);
+	step::write(&borrows, TWIN_BORROWS);
 	let classes = dir.join("classes");
 	let jar = PathBuf::from(coroutines());
 	// Compile the second export against the same API and rust2.std classes the script uses.
@@ -1559,7 +1557,7 @@ fn two_exports_share_kotlin_std() {
 	Step {
 		tests: &TESTS,
 		stamp: &step::stamp(&classes),
-		reads: &[api_classes, &jar, &source, &main],
+		reads: &[api_classes, &jar, &source, &main, &borrows],
 		writes: &[&classes],
 	}
 	.compile(
@@ -1568,17 +1566,243 @@ fn two_exports_share_kotlin_std() {
 			.arg(std::env::join_paths([api_classes, &jar]).unwrap())
 			.arg(&source)
 			.arg(&main)
+			.arg(&borrows)
 			.arg("-d")
 			.arg(&classes),
 	);
 	let libs = std::env::join_paths([api_host().lib.as_path(), &glue.join("debug")]).unwrap();
-	run(kotlin_run()
-		.arg("-J-Xcheck:jni")
-		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
-		.arg("-cp")
-		.arg(std::env::join_paths([classes.as_path(), api_classes, &jar]).unwrap())
-		.arg("caller.MainKt"));
+	for program in ["caller.MainKt", "caller.BorrowsKt"] {
+		run(kotlin_run()
+			.arg("-J-Xcheck:jni")
+			.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
+			.arg("-cp")
+			.arg(std::env::join_paths([classes.as_path(), api_classes, &jar]).unwrap())
+			.arg(program));
+	}
 }
+
+/// [`two_exports_share_kotlin_std`]'s second export, whose `Label` and `first_word` are named
+/// as the api fixture's.
+const TWIN_RUST: &str = r#"use std::cell::Cell;
+use std::rc::Rc;
+
+pub fn intern(text: &'static str, bytes: &'static [u8]) -> bool {
+	text.as_bytes() == bytes
+}
+
+/// The bytes given, returned.
+pub fn echo(bytes: Vec<u8>) -> Vec<u8> {
+	bytes
+}
+
+/// `len` bytes of `byte`.
+pub fn fill(byte: u8, len: u32) -> Vec<u8> {
+	vec![byte; len as usize]
+}
+
+/// The first word of `text`, lent from it.
+pub fn first_word(text: &str) -> &str {
+	text.split(' ').next().unwrap_or_default()
+}
+
+/// How many bytes `bytes` are.
+pub fn count(bytes: &[u8]) -> u32 {
+	bytes.len() as u32
+}
+
+/// A record laid out apart from the api fixture's of its name.
+pub struct Label {
+	pub id: u64,
+	pub name: String,
+}
+
+/// The label's name, lent from it.
+pub fn label_name(label: &Label) -> &str {
+	&label.name
+}
+
+/// A totally ordered object.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Rank(String);
+
+impl Rank {
+	pub fn new(name: String) -> Self {
+		Self(name)
+	}
+
+	/// This rank, lent.
+	pub fn lent(&self) -> &Self {
+		self
+	}
+
+	/// This rank, lent exclusively.
+	pub fn lent_mut(&mut self) -> &mut Self {
+		self
+	}
+
+	/// How many bytes name it.
+	pub fn len(&self) -> usize {
+		self.0.len()
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.0.is_empty()
+	}
+}
+
+/// A partially ordered object.
+#[derive(PartialEq, PartialOrd)]
+pub struct Weight(f64);
+
+impl Weight {
+	pub fn new(grams: f64) -> Self {
+		Self(grams)
+	}
+
+	/// This weight, lent.
+	pub fn lent(&self) -> &Self {
+		self
+	}
+}
+
+/// What calls back as it drops.
+pub struct Fuse(Box<dyn Fn() -> char + Send + Sync>);
+
+impl Fuse {
+	pub fn new(lit: impl Fn() -> char + Send + Sync + 'static) -> Self {
+		Self(Box::new(lit))
+	}
+}
+
+impl Drop for Fuse {
+	fn drop(&mut self) {
+		(self.0)();
+	}
+}
+
+/// A pad which stays on its thread.
+pub struct Pad(Rc<Cell<u32>>);
+
+impl Pad {
+	pub fn new() -> Self {
+		Self(Rc::new(Cell::new(0)))
+	}
+
+	/// A leaf borrowing the pad until it drops.
+	pub fn leaf(&mut self) -> Leaf<'_> {
+		Leaf(&self.0)
+	}
+}
+
+impl Default for Pad {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
+/// A leaf of a pad, which stays on its thread too.
+pub struct Leaf<'a>(&'a Rc<Cell<u32>>);
+
+impl Leaf<'_> {
+	/// Count once.
+	pub fn turn(&self) -> u32 {
+		self.0.set(self.0.get() + 1);
+		self.0.get()
+	}
+}
+"#;
+
+/// [`two_exports_share_kotlin_std`]'s program of borrows, which loads the twin first.
+const TWIN_BORROWS: &str = r#"package caller
+
+import api.asRef as apiRef
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+import rust2.std.*
+import twin.asRef as twinRef
+
+fun thrown(block: () -> Unit): Throwable? = runCatching(block).exceptionOrNull()
+
+fun refused(what: String, block: () -> Unit) {
+	val e = thrown(block)
+	check(e is ClassCastException && e.message == "a borrow another export's library made", "$what is refused: $e")
+}
+
+fun main() {
+	val text = Str("one two").twinRef()
+	val word: BorrowedStr = twin.firstWord(text)
+	val pad = twin.Pad.new()
+	val leaf = pad.leaf()
+	check(leaf.turn() == 1u, "a leaf counts")
+	// The api fixture's library loads now, after every value of the twin's above.
+	val other = Str("one three").apiRef()
+	val words: List<BorrowedStr> = listOf(word, api.firstWord(other))
+	check(words[0] == words[1] && words.toSet().size == 1, "borrows of two exports share a type, each copied by its own library")
+	check(Bytes(byteArrayOf(1)).twinRef() == Bytes(byteArrayOf(1)).apiRef(), "borrowed bytes compare across exports")
+
+	refused("the twin's text, by the api fixture,") { api.firstWord(word) }
+	refused("the api fixture's text, by the twin,") { twin.firstWord(other) }
+	refused("the api fixture's bytes, as a view,") { twin.count(Bytes(byteArrayOf(1)).apiRef()) }
+	check(twin.count(Bytes(byteArrayOf(1)).twinRef()) == 1u, "the twin's own bytes pass as a view")
+	val label = api.Label(Str("red"), null, null).apiRef()
+	@Suppress("UNCHECKED_CAST")
+	refused("a record of one name, through a cast,") { twin.labelName(label as Ref<twin.Label>) }
+
+	// Closed through the twin, whose borrow table alone ends what it lent.
+	text.close()
+	check(thrown { word.copy() } is IllegalStateException, "a closed value ends what the twin lent")
+	check(words[1].copy() == Str("one"), "and nothing the api fixture did")
+
+	// A leaf another thread closes drops on this one, whose drain, in the twin, ends its borrow
+	// of the pad as the pad's close is refused.
+	check(thrown { pad.close() } is IllegalStateException, "a pad a leaf borrows refuses its close")
+	thread { leaf.close() }.join()
+	pad.close()
+	check(thrown { pad.leaf() }?.message == "Pad is closed", "a close drains its own library's drops and tries again")
+
+	val low = twin.Rank.new(Str("a"))
+	val high = twin.Rank.new(Str("b"))
+	val held = twin.Rank.new(Str("c"))
+	val exclusive = held.lentMut()
+	for ((a, b, c) in listOf(listOf(low, high, exclusive), listOf(low.lent(), high.lent(), exclusive), listOf(low, high.lent(), exclusive), listOf(low.lent(), high, exclusive))) {
+		check(a < b && b > a && b < c && c > a && a.compareTo(low) == 0 && low.compareTo(a) == 0, "a rank orders with its borrows, either way")
+		check(a.partialCompareTo(b) == -1 && b.partialCompareTo(a) == 1 && c.partialCompareTo(b) == 1, "partially too")
+		check(a == low && low == a && a.hashCode() == low.hashCode() && a != b, "a rank equals its borrows, either way")
+	}
+	check(listOf(high, low).sorted() == listOf(low, high) && maxOf(low, high) == high, "ranks sort")
+	check(held > low && thrown { exclusive > low } is IllegalStateException, "a comparison of the lender ends its exclusive borrow")
+	check(low.lent().len() == USize(1uL), "a borrow returns a value class")
+	val grams = twin.Weight.new(1.0)
+	val none = twin.Weight.new(Double.NaN)
+	check(grams.partialCompareTo(none.lent()) == null && none.lent().partialCompareTo(grams) == null, "an unordered borrow is null either way")
+	check(grams.partialCompareTo(grams.lent()) == 0 && grams.lent().partialCompareTo(twin.Weight.new(2.0)) == -1, "a partial order needs no Ord")
+
+	// The exports share one cleaner, which outlives a drop the twin's throws on it.
+	val threw = AtomicReference<Throwable>()
+	Thread.setDefaultUncaughtExceptionHandler { _, e -> threw.set(e) }
+	lapse()
+	until("the GC frees the fuse, whose drop throws") { threw.get() != null }
+	check(threw.get() is IllegalArgumentException, "what a drop threw is uncaught: ${threw.get()}")
+	val before = api.dropped()
+	check(api.tokenBytes(1u, 4096u).size == 4096, "the api fixture lends 4 KiB")
+	until("the GC frees the api fixture's bytes after") { api.dropped() > before }
+}
+
+// Leave a fuse unreached, and push it out of this thread's nursery.
+fun lapse() {
+	twin.Fuse.new { Scalar(0xD800) }
+	repeat(64) { twin.Weight.new(0.0) }
+}
+
+fun until(what: String, done: () -> Boolean) {
+	val deadline = System.nanoTime() + 10_000_000_000L
+	while (!done()) {
+		check(System.nanoTime() < deadline, what)
+		Runtime.getRuntime().gc()
+		Thread.sleep(1)
+	}
+}
+"#;
 
 /// [`two_exports_share_kotlin_std`]'s program.
 const TWIN_KOTLIN: &str = r#"@file:OptIn(rust2.std.RuntimeApi::class)
@@ -2188,13 +2412,26 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 			.arg(&callers)
 			.arg(manifest_dir().join("tests").join("Caller.java")),
 	);
-	// A shared borrow cannot satisfy a mutable-borrow parameter. Keep this as a compiler
-	// negative test so the generated `LedgerRef` and `LedgerRefMut` interfaces stay distinct.
+	// What each borrow's type refuses, one line each: a shared borrow where a mutable one is
+	// required, of an object or a value; a value where its borrow must outlive the call; a
+	// borrow of another Rust type, though of one Kotlin type; and a method lending from its
+	// receiver on a value no borrow holds.
+	let refused = [
+		"fun mutable(value: LedgerRef) = needsMutable(value)",
+		"fun exclusive(label: Ref<Label>) = renameLabel(label, Str(\"x\"))",
+		"fun lent(text: Str) = firstWord(text)",
+		"fun other(bytes: Ref<RustVecU8>) = bytesView(bytes)",
+		"fun unnamed(parts: List<rust2.std.Bytes>) = joined(rust2.std.Arg.of(parts))",
+		"fun receiver(label: Label) = label.words()",
+	];
 	let negative = scratch().join("api").join("kotlin-negative");
 	let negative_src = negative.join("Wrong.kt");
 	step::write(
 		&negative_src,
-		"import api.LedgerRef\nimport api.LedgerRefMut\n\nfun needsMutable(value: LedgerRefMut) {}\nfun wrong(value: LedgerRef) { needsMutable(value) }\n",
+		format!(
+			"import api.*\nimport rust2.std.Ref\nimport rust2.std.Str\nfun needsMutable(value: LedgerRefMut) {{}}\n{}\n",
+			refused.join("\n")
+		),
 	);
 	let output = kotlin_tool("kotlinc")
 		.args(["-Werror", "-cp"])
@@ -2204,14 +2441,15 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 		.arg(negative.join("classes"))
 		.output()
 		.expect("kotlinc runs the Kotlin negative compile test");
-	assert!(
-		!output.status.success(),
-		"Kotlin accepted a shared borrow where a mutable borrow is required"
-	);
 	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(
-		stderr.contains("type mismatch") || stderr.contains("LedgerRefMut"),
-		"Kotlin negative test failed for an unrelated reason: {stderr}"
+	let errors: Vec<usize> = (stderr.lines())
+		.filter_map(|line| line.split_once("Wrong.kt:")?.1.split_once(": error: "))
+		.map(|(at, _)| at.split(':').next().unwrap().parse().unwrap())
+		.collect();
+	assert_eq!(
+		errors,
+		[5, 6, 7, 8, 9, 10],
+		"Kotlin refuses each misuse of a borrow, and nothing else: {stderr}"
 	);
 	let caller = run(Command::new("java")
 		.arg(format!("-Djava.library.path={}", api.lib.display()))
@@ -2848,7 +3086,7 @@ fn bundled_library(api: &HostGlue, packed: &Path, classpath: &[&Path]) {
 
 /// Each JVM name the api fixture's lock records is a public method of its class, as javap
 /// reads `classes`, the compiled Kotlin: the class of the type the function is a member of,
-/// or the file's for one at the top level.
+/// or the file's for one at the top level or of a borrow.
 fn jvm_names_exist(api: &HostGlue, classes: &Path) {
 	let json: serde_json::Value =
 		serde_json::from_slice(&std::fs::read(api.out.join("api.json")).unwrap()).expect("the export's API");
@@ -2867,11 +3105,15 @@ fn jvm_names_exist(api: &HostGlue, classes: &Path) {
 				depth == 0 && path[k..].starts_with("::")
 			})?;
 			let owner = &path[..at.0];
+			let jvm = jvm.as_str().unwrap();
 			let class = match names.get(&format!("type {owner}")) {
-				Some(class) => format!("api.{}", class.as_str().unwrap()),
-				None => "api.ApiKt".to_string(),
+				// A method only a borrow of the type has is an extension, named by the type too.
+				Some(class) if !jvm.starts_with(&format!("{}_", class.as_str().unwrap())) => {
+					format!("api.{}", class.as_str().unwrap())
+				}
+				_ => "api.ApiKt".to_string(),
 			};
-			Some((class, jvm.as_str().unwrap()))
+			Some((class, jvm))
 		})
 		.collect();
 	assert!(jvm.len() > 100, "the lock records JVM names: {}", jvm.len());
@@ -2982,6 +3224,32 @@ fn java_reaches(declared: &[(String, String, Vec<String>)]) {
 		"while",
 	];
 	let classes: BTreeSet<&str> = declared.iter().map(|(class, ..)| class.as_str()).collect();
+	// Whether every class that implements `interface`, the shared or exclusive access to an
+	// object, has the bridge `name`: Kotlin declares nothing `internal` in an interface.
+	let bridged = |interface: &str, name: &str| {
+		let mut kinds = BTreeSet::from([interface]);
+		// An exclusive access extends the shared one, whichever javap lists first.
+		for _ in 0..2 {
+			for (class, header, _) in declared {
+				if header
+					.split([' ', ','])
+					.skip_while(|w| *w != class)
+					.any(|w| kinds.contains(w))
+				{
+					kinds.insert(class);
+				}
+			}
+		}
+		let mut classes = (declared.iter())
+			.filter(|(class, header, _)| kinds.contains(class.as_str()) && header.contains(" class "))
+			.peekable();
+		classes.peek().is_some()
+			&& classes.all(|(.., methods)| {
+				methods
+					.iter()
+					.any(|m| !m.contains(" static ") && m.contains(&format!(" {name}(")))
+			})
+	};
 	let mut unreachable = Vec::new();
 	for (class, header, methods) in declared {
 		// The runtime's internals, which only the generated code calls.
@@ -3017,6 +3285,10 @@ fn java_reaches(declared: &[(String, String, Vec<String>)]) {
 		let twin = |method: &str, name: &str| {
 			if let Some(base) = name.strip_suffix("-kotlin") {
 				let base = if base == "default" { "default_" } else { base };
+				let interface = class.strip_suffix("$DefaultImpls").unwrap_or(class);
+				if interface.ends_with("Ref") || interface.ends_with("RefMut") {
+					return bridged(interface, base);
+				}
 				return called.contains(&(base.to_string(), method.contains(" static ")));
 			}
 			let base = name.split('-').next().unwrap();
@@ -3404,8 +3676,8 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path) {
 			"ip scope",
 			"ValueError: an IPv6 address with a scope has no Rust IpAddr",
 		),
-		("kept threw", "api_Spawned_new: a call into Python raised"),
-		("returned", "api_made: a call into Python raised"),
+		("kept threw", "Spawned.new: a call into Python raised"),
+		("returned", "made: a call into Python raised"),
 		("reader kept", "read: a reader kept a view of its buffer past the read"),
 	] {
 		let output = python(dir, &[case], false);
@@ -4546,7 +4818,7 @@ fn clock_web() -> &'static ClockWeb {
 		let root = scratch().join("clock");
 		let out = root.join("out");
 		export("clock", &out, &[WEB], &[]);
-		let glue = std::fs::read_to_string(out.join("src").join("lib.rs")).unwrap();
+		let glue = std::fs::read_to_string(out.join("src").join("c.rs")).unwrap();
 		assert!(glue.contains("crate::web::clock()"), "the C functions enter no clock");
 		// It reaches no host module, so its binding carries none of their shims.
 		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
@@ -6329,7 +6601,7 @@ fn unreached_types() {
 		.arg(&out)
 		.args(["--", "--no-default-features"])
 		.env("CARGO_TARGET_DIR", package.join("build")));
-	let glue = std::fs::read_to_string(out.join("src/lib.rs")).unwrap();
+	let glue = std::fs::read_to_string(out.join("src/c.rs")).unwrap();
 	// An `impl Iterator + '_` collected at the call holds no borrow past it.
 	assert!(glue.contains("fn pkg_copied("), "{glue}");
 	// So does one returning another's, whose hidden type is revealed in full.
@@ -6974,6 +7246,268 @@ fn auto_baseline() {
 	for mode in ["--census", "--api"] {
 		fails(cli(mode, &out).arg("--no-baseline"), "with --out");
 	}
+}
+
+/// Exports against the committed `api.json` that lose what it proves: each fails at its item,
+/// naming the facts, the target, and the calls down to what broke the proof, while a change
+/// that loses nothing, or a loss already accepted, passes.
+#[test]
+fn lost_facts() {
+	let source = |[locked, looped, checked, dynamic, retyped, eq, drop, deref, extra]: [&str; 9]| {
+		format!(
+			"use std::sync::Mutex;\n\nstatic SHARED: Mutex<()> = Mutex::new(());\n\n\
+			fn wait(n: u64) -> u64 {{\n\tlet _guard = SHARED.lock();\n\tn\n}}\n\n\
+			trait Read {{\n\tfn read(&self) -> u64;\n}}\n\n\
+			impl Read for u64 {{\n\tfn read(&self) -> u64 {{\n\t\t*self\n\t}}\n}}\n\n\
+			pub struct Counter {{\n\tn: u64,\n}}\n\n\
+			impl Counter {{\n\
+			\tpub fn new(n: u64) -> Self {{\n\t\tSelf {{ n }}\n\t}}\n\n\
+			\tpub fn locked(&self) -> u64 {{\n\t\t{locked}\n\t}}\n\n\
+			\tpub fn looped(&self) -> u64 {{\n\t\t{looped}\n\t}}\n\n\
+			\tpub fn checked(&self) -> u64 {{\n\t\t{checked}\n\t}}\n\n\
+			\tpub fn dynamic(&self) -> u64 {{\n\t\t{dynamic}\n\t}}\n\n\
+			\tpub fn retyped(&self) -> {retyped}\n}}\n\n\
+			{eq}\npub struct Part(u64);\n\n\
+			#[derive(PartialEq)]\npub struct Key {{\n\tpart: Part,\n}}\n\n\
+			impl Key {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf {{ part: Part(n) }}\n\t}}\n}}\n\n\
+			pub struct Held(u64);\n\nimpl Held {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf(n)\n\t}}\n}}\n\n\
+			impl Drop for Held {{\n\tfn drop(&mut self) {{\n\t\t{drop}\n\t}}\n}}\n{extra}\n\
+			pub struct Named {{\n\tpub text: String,\n\tn: u64,\n}}\n\n\
+			impl Named {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf {{ text: String::new(), n }}\n\t}}\n}}\n\n\
+			pub struct Outer(Named);\n\nimpl Outer {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf(Named::new(n))\n\t}}\n}}\n\n\
+			impl std::ops::Deref for Outer {{\n\ttype Target = Named;\n\n\tfn deref(&self) -> &Named {{\n\t\t{deref}\n\t}}\n}}\n"
+		)
+	};
+	const READ: &str = "self.n";
+	const KEPT: [&str; 9] = [
+		READ,
+		READ,
+		READ,
+		READ,
+		"u64 {\n\t\tself.n\n\t}",
+		"#[derive(PartialEq)]",
+		"self.0 = 0;",
+		"&self.0",
+		"\npub fn gained(n: u64) -> u64 {\n\twait(n)\n}\n",
+	];
+	const CUSTOM: &str = "\n#[global_allocator]\nstatic CUSTOM: std::alloc::System = std::alloc::System;\n";
+	// Two targets, so a loss on one names it alone.
+	let targets = [WASM, host()];
+	let committed = scratch().join("lost_facts-base/out/api.json");
+	// Each source in a package of its own, whose committed baseline is the first's export.
+	let export = |case: &str, source: &str, args: &[&str], cargo: &[&str]| {
+		let manifest = "[package]\nname = \"lost_facts\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+			[dependencies]\nheap = { path = \"heap\", optional = true }\n\n[workspace]\n";
+		let heap = "[package]\nname = \"heap\"\nversion = \"0.0.0\"\nedition = \"2024\"\n";
+		let dir = package(
+			&format!("lost_facts-{case}"),
+			&[
+				("Cargo.toml", manifest),
+				("src/lib.rs", source),
+				("heap/Cargo.toml", heap),
+				("heap/src/lib.rs", CUSTOM),
+			],
+		);
+		if case != "base" {
+			step::copy(&committed, &dir.join("api.json"));
+		}
+		let mut cmd = rust2_ffi();
+		cmd.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			.arg("--out")
+			.arg(dir.join("out"))
+			.args(targets.iter().flat_map(|target| ["--target", target]))
+			.args(args)
+			.arg("--")
+			.args(cargo)
+			.env("CARGO_TARGET_DIR", dir.join("build"));
+		(output(&mut cmd), dir)
+	};
+	let passes = |case: &str, source: &str, args: &[&str], cargo: &[&str]| {
+		let (output, dir) = export(case, source, args, cargo);
+		assert!(
+			output.status.success(),
+			"{case} failed:\n{}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+		std::fs::read_to_string(dir.join("out/api.json")).unwrap()
+	};
+	// Each error and note whose span is in the package, after the source line it is at.
+	let fails = |case: &str, source: &str| {
+		let (output, dir) = export(case, source, &[], &[]);
+		assert!(!output.status.success(), "{case} passed");
+		assert!(!dir.join("out/api.json").exists(), "{case} wrote its API");
+		let lines: Vec<&str> = source.lines().collect();
+		(errors(&output).join("\n").lines())
+			.filter_map(|line| {
+				let (at, what) = line.trim_start().split_once("src/lib.rs:")?.1.split_once(": ")?;
+				let row: usize = at.split(':').next()?.parse().ok()?;
+				// std's crates have a `src/lib.rs` too.
+				let line = lines.get(row - 1).filter(|_| !line.contains("library/"))?;
+				Some(format!("{} <- {what}", line.trim()))
+			})
+			.collect::<Vec<String>>()
+	};
+	let with = |changes: &[(usize, &'static str)]| {
+		let mut parts = KEPT;
+		for &(at, part) in changes {
+			parts[at] = part;
+		}
+		source(parts)
+	};
+	let api = passes("base", &source(KEPT), &[], &[]);
+	assert!(!api.contains("\"causes\""), "api.json holds what moves with a body");
+	let locks = with(&[(0, "wait(self.n)")]);
+	let slow = || {
+		let errors = fails(
+			"slow",
+			&with(&[
+				(0, "wait(self.n)"),
+				(
+					1,
+					"let mut n = self.n;\n\t\twhile n > 9 {\n\t\t\tn = n.wrapping_sub(2);\n\t\t}\n\t\tn",
+				),
+				(
+					2,
+					"#[cfg(target_arch = \"wasm32\")]\n\t\treturn self.n + 1;\n\t\t#[cfg(not(target_arch = \"wasm32\"))]\n\t\tself.n",
+				),
+				(3, "let read: &dyn Read = &self.n;\n\t\tread.read()"),
+				// Its break is all it reports.
+				(4, "u32 {\n\t\twait(self.n) as u32\n\t}"),
+				(
+					5,
+					"impl PartialEq for Part {\n\tfn eq(&self, other: &Self) -> bool {\n\t\twait(self.0) == other.0\n\t}\n}\n",
+				),
+				(6, "wait(self.0);"),
+				// A field lent where it lies is proven, until the way to it is not.
+				(7, "wait(self.0.n);\n\t\t&self.0"),
+			]),
+		);
+		let mut both = targets;
+		both.sort();
+		let both = both.join(", ");
+		let all = "`no_block`, `no_foreign_callback`";
+		let lost = |item: &str, facts: &str, targets: &str, bindings: &str| {
+			format!("rust2-ffi: {item} is no longer proven {facts} on {targets}, which can slow its {bindings}")
+		};
+		let method = |name: &str, facts: &str, targets: &str, bindings: &str| {
+			let what = lost(&format!("fn `lost_facts::Counter::{name}`"), facts, targets, bindings);
+			format!("pub fn {name}(&self) -> u64 {{ <- {what}")
+		};
+		let every = "Kotlin, Node, Python bindings";
+		assert_eq!(
+			errors,
+			[
+				method("locked", all, &both, every),
+				format!("wait(self.n) <- note: {all} breaks here: it calls `wait`"),
+				"let _guard = SHARED.lock(); <- note: which calls `std::sync::Mutex::<()>::lock`".to_string(),
+				method("looped", "`no_block`", &both, every),
+				"while n > 9 { <- note: `no_block` breaks here: it loops, which bounds no number of steps"
+					.to_string(),
+				method("checked", all, WASM, every),
+				format!(
+					"return self.n + 1; <- note: {all} breaks here: it panics on arithmetic overflow, which runs the panic hook"
+				),
+				method("dynamic", all, &both, every),
+				format!("read.read() <- note: {all} breaks here: it calls `<dyn Read as Read>::read`"),
+				"fn read(&self) -> u64; <- note: which is called through `dyn`, which may run any impl".to_string(),
+				"pub fn retyped(&self) -> u32 { <- rust2-ffi: the API breaks the baseline at fn `lost_facts::Counter::retyped`: its return type"
+					.to_string(),
+				format!(
+					"pub struct Key {{ <- {}",
+					lost("type `lost_facts::Key`", "`leaf_eq`", &both, "Python binding")
+				),
+				"part: Part, <- note: `leaf_eq` breaks here: it compares or hashes a `Part`".to_string(),
+				"impl PartialEq for Part { <- note: which runs an impl for `Part` that is not derived".to_string(),
+				format!(
+					"pub struct Held(u64); <- {}",
+					lost("type `lost_facts::Held`", "`trivial_drop`", &both, "Python binding")
+				),
+				"wait(self.0); <- note: which calls `wait`".to_string(),
+				"let _guard = SHARED.lock(); <- note: which calls `std::sync::Mutex::<()>::lock`".to_string(),
+				format!(
+					"pub text: String, <- {}",
+					lost("field `lost_facts::Outer::text`", all, &both, every)
+				),
+				format!("pub struct Outer(Named); <- note: {all} breaks here: it is reached through the `Deref` of `Outer`"),
+				"wait(self.0.n); <- note: which calls `wait`".to_string(),
+				"let _guard = SHARED.lock(); <- note: which calls `std::sync::Mutex::<()>::lock`".to_string(),
+			]
+		);
+	};
+	let allocator = || {
+		let errors = fails("allocator", &with(&[(8, CUSTOM)]));
+		let chain = |fact: &str| {
+			format!(
+				"#[global_allocator] <- note: `{fact}` breaks here: it frees memory through the `#[global_allocator]` of the crate `lost_facts`, which may run any code"
+			)
+		};
+		let items: Vec<&str> = errors
+			.iter()
+			.step_by(2)
+			.map(|e| e.split(" <- ").next().unwrap())
+			.collect();
+		assert_eq!(
+			items,
+			[
+				"pub struct Counter {",
+				"pub struct Key {",
+				"pub struct Held(u64);",
+				"#[global_allocator]"
+			]
+		);
+		let library = errors.iter().find(|e| e.contains("library `lost_facts`")).unwrap();
+		assert!(library.contains("`system_allocator` on "), "{library}");
+		assert!(
+			library.ends_with("which can slow its Node, Python bindings"),
+			"{library}"
+		);
+		let notes: Vec<&String> = errors.iter().skip(1).step_by(2).collect();
+		let freed = chain("trivial_drop");
+		assert_eq!(notes, [&freed, &freed, &freed, &chain("system_allocator")]);
+	};
+	// One a dependency sets, at its attribute there.
+	let dependency = || {
+		let source = with(&[(8, "\nextern crate heap;\n")]);
+		let (output, _) = export("dependency", &source, &[], &["--features", "heap"]);
+		assert!(!output.status.success());
+		let errors = errors(&output).join("\n");
+		let breaks = errors.lines().any(|line| {
+			line.contains("heap/src/lib.rs:2:1: note: `system_allocator` breaks here")
+				&& line.contains("`#[global_allocator]` of the crate `heap`")
+		});
+		assert!(breaks, "{errors}");
+	};
+	step::parallel(vec![
+		Box::new(slow),
+		Box::new(allocator),
+		Box::new(dependency),
+		// Every body moved, one of them now proven.
+		Box::new(|| {
+			let moved = format!(
+				"// Moved.\n\n{}",
+				with(&[(8, "\npub fn gained(n: u64) -> u64 {\n\tn\n}\n")])
+			);
+			passes("moved", &moved, &[], &[]);
+		}),
+		// An atomic's one step, which a static no longer rules out.
+		Box::new(|| {
+			let counted = with(&[(
+				0,
+				"static READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);\n\t\t\
+				READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n\t\tself.n",
+			)]);
+			passes("static", &counted, &[], &[]);
+		}),
+		// The last release's API, which the loss was accepted since.
+		Box::new(|| {
+			passes("accepted", &locks, &["--baseline", committed.to_str().unwrap()], &[]);
+		}),
+		// Another profile's bodies, which prove other facts.
+		Box::new(|| {
+			passes("profile", &locks, &[], &["--profile", "dev"]);
+		}),
+	]);
 }
 
 /// Cleanup must refuse a baseline anywhere below a replaced directory, and adding a thrown
@@ -8262,7 +8796,7 @@ fn opaque_values() {
 			"{handle} is no handle:\n{header}"
 		);
 	}
-	let glue = std::fs::read_to_string(package.join("out/src/lib.rs")).unwrap();
+	let glue = std::fs::read_to_string(package.join("out/src/c.rs")).unwrap();
 	assert!(
 		glue.contains("const SIZE: usize = 8;") && !glue.contains("PADDING"),
 		"Flag's size is not asserted:\n{glue}"
@@ -9905,30 +10439,33 @@ pub fn rungs(rungs: &std::collections::BTreeSet<Rung>) -> u64 { rungs.len() as u
 		// under the system's allocator.
 		let python = std::fs::read_to_string(out.join("src/python/mod.rs")).unwrap();
 		let made = |item: &str| {
-			let calls = ["(", "_ref("].map(|end| format!("|| crate::{name}_{item}{end}"));
-			let line = (python.lines())
-				.find(|line| calls.iter().any(|call| line.contains(call)))
-				.unwrap_or_else(|| panic!("no call of {item}"));
-			let how = line.split("rt::").nth(1).expect("each call goes through the runtime");
-			how.split('(').next().unwrap().to_string()
+			let entries = ["(", "_ref("].map(|end| format!(" fn f_{item}{end}"));
+			let at = (entries.iter())
+				.find_map(|entry| python.find(entry))
+				.unwrap_or_else(|| panic!("no entry of {item}"));
+			let region = python[at..]
+				.split("py::Region::")
+				.nth(1)
+				.expect("each call names its region");
+			region.split(' ').next().unwrap().to_string()
 		};
 		let allocating = match allocator {
-			"" => "bounded",
-			_ => "call",
+			"" => "Bounded",
+			_ => "Open",
 		};
 		for (item, how) in [
-			("invert", "bounded"),
-			("counted", "bounded"),
-			("pair", "bounded"),
-			("result_", "bounded"),
+			("invert", "Bounded"),
+			("counted", "Bounded"),
+			("pair", "Bounded"),
+			("result_", "Bounded"),
 			// Borrows, of what outlives the call or of what its argument already owns.
-			("mode", "bounded"),
-			("within", "bounded"),
-			("rungs", "bounded"),
-			("Plain_read", "bounded"),
-			("Plain_lent", "bounded"),
-			("Plain_sized", "bounded"),
-			("Name_text", "bounded"),
+			("mode", "Bounded"),
+			("within", "Bounded"),
+			("rungs", "Bounded"),
+			("Plain_read", "Bounded"),
+			("Plain_lent", "Bounded"),
+			("Plain_sized", "Bounded"),
+			("Name_text", "Bounded"),
 			("Plain_again", allocating),
 			("Plain_perhaps", allocating),
 			("Plain_kept", allocating),
@@ -9937,12 +10474,12 @@ pub fn rungs(rungs: &std::collections::BTreeSet<Rung>) -> u64 { rungs.len() as u
 			// It frees the buffer Python hands over.
 			("measured", allocating),
 			// A loop, which waits on nothing but has no bound.
-			("walk", "detached"),
+			("walk", "Quiet"),
 			// What each glue runs of the crate's: a `Display`, a `Clone`, and an `Ord`.
-			("Plain_denied", "call"),
-			("names", "call"),
-			("set_Rung_as", "call"),
-			("lock", "call"),
+			("Plain_denied", "Open"),
+			("names", "Open"),
+			("set_Rung_as", "Open"),
+			("lock", "Open"),
 		] {
 			assert_eq!(made(item), how, "{name}::{item}");
 		}

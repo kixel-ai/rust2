@@ -3,21 +3,27 @@
 // constructor named as Java reserves, a checked exception javac only lets a `catch` take where
 // the function declares it, bytes through a direct ByteBuffer, functions, fields, and
 // constructors of unsigned integers, whose names Kotlin would mangle, an opaque value as its
-// class, the runtime's values, unsigned integers boxed, and callback interfaces it implements.
+// class, the runtime's values, unsigned integers boxed, borrows of values and what calls lend
+// from them, and callback interfaces it implements.
 
 import api.ApiKt;
+import api.Batch;
 import api.Berth;
 import api.Bound;
+import api.BorrowedBatchMut;
 import api.BoundIsize;
+import api.ClashReader;
 import api.ClashStore;
 import api.Hits;
 import api.IoErrorException;
+import api.Label;
 import api.Log;
 import api.Packet;
 import api.Platform;
 import api.Point;
 import api.RangeU64;
 import api.RangeUsize;
+import api.Score;
 import api.Sensor;
 import api.Shape;
 import api.Stamp;
@@ -27,6 +33,7 @@ import api.StartSeekable;
 import api.StringException;
 import api.Ticket;
 import api.UIntException;
+import api.UniqueKey;
 import api.Url;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -35,6 +42,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.util.Collections;
 import java.util.List;
+import rust2.std.Arg;
 import rust2.std.Bytes;
 import rust2.std.Duration;
 import rust2.std.InvalidValueException;
@@ -129,8 +137,37 @@ class Caller {
 		SocketAddrV6 v6 = SocketAddrV6.of(new Ipv6Addr(new byte[16]), (short) -1, -1, 3);
 		check(SocketAddrV6.port(v6) == -1 && v6.getFlowinfo() == -1 && v6.getScopeId() == 3, "a SocketAddrV6 is made by of and read by its getters");
 
+		var label = ApiKt.asRef(new Label(new Str("red cedar"), null, null));
+		var name = ApiKt.labelName(label);
+		check(ApiKt.textOf(name).toString().equals("red cedar"), "a value's borrow lends to each call");
+		var words = ApiKt.Label_words(label);
+		check(words.getFirst().toString().equals("red") && words.getSecond().toString().equals("cedar"), "a borrow's method is a static named by its type");
+		check(ApiKt.cowWords(label).equals(ApiKt.cowWords(ApiKt.copy_Label(label))), "a value or its borrow passes, and a borrow's copy is a static");
+		label.close();
+		try {
+			ApiKt.textOf(name);
+			throw new AssertionError("a borrow outlives its lender");
+		} catch (IllegalStateException e) {
+			check(e.getMessage() != null, "a closed value ends what it lent");
+		}
+		check(ApiKt.sumU32(Arg.ofUnsigned(new int[] {1, -1})) == 0x100000000L, "an unsigned array is viewed by its bits");
+		try (var numbers = ApiKt.asRef_slice_u32(new int[] {1, 2}); var score = ApiKt.asMut_Score(Score.of(13L)); var other = ApiKt.asMut_Score(Score.of(17L))) {
+			check(ApiKt.sumU32(numbers) == 3L, "an unsigned array lends by its bits");
+			ApiKt.Score_absorb(score, other);
+			check(Score.count(ApiKt.copy_Score(score)) == 30L && Score.count(ApiKt.copy_Score(other)) == 0L, "an opaque value lends as its class, and changes in place");
+		}
+
 		try (Berth berth = Berth.new_(Unsigned.box(-2))) {
 			check(Unsigned.bits(berth.at()) == -2, "a nullable unsigned integer is boxed and unboxed");
+		}
+		try (Batch batch = Batch.new_()) {
+			check(USize.value(batch.capacity()) == 4L, "an object's method returns a usize as its class");
+		}
+		try (ClashReader reader = ClashReader.new_(new Bytes(new byte[] {1}))) {
+			reader.wait_(1L);
+		}
+		try (UniqueKey low = UniqueKey.new_(new Str("a")); UniqueKey high = UniqueKey.new_(new Str("b"))) {
+			check(Collections.max(List.of(high, low)) == high && low.compareTo(high) < 0 && low.partialCompareTo(high) == -1, "an ordered object is Comparable");
 		}
 		check(USize.value(ApiKt.measured(() -> USize.of(-2L))) == -1L, "a closure returns a usize as its class");
 		check(Scalar.value(ApiKt.sameChar(Scalar.of(0x1F600))) == 0x1F600 && ApiKt.sameString(new Str("é")).toString().equals("é"), "a char and text cross as the runtime's classes");
@@ -171,6 +208,11 @@ class Caller {
 		doubled.copyInto(input, 0, doubled.getSize());
 		check(input.position() == 10 && input.get(9) == 5 && input.get(4) == 5 && input.get(5) == 1, "bytes cross a direct ByteBuffer both ways");
 		System.out.println("java");
+	}
+
+	/** Compiled only, as no call lends a batch: a borrow has the methods Java calls the object's by. */
+	static USize capacity(BorrowedBatchMut batch) {
+		return batch.capacity();
 	}
 
 	static void check(boolean ok, String what) {

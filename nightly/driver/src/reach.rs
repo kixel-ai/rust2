@@ -9,29 +9,23 @@ use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_hir::def::DefKind;
 use rustc_interface::interface::Config;
-use rustc_middle::mir::ConstValue;
-use rustc_middle::mir::interpret::{AllocId, GlobalAlloc, Scalar};
+use rustc_middle::mir::interpret::{AllocId, GlobalAlloc};
 use rustc_middle::mono::{CollectionMode, MonoItem};
-use rustc_middle::ty::{Instance, InstanceKind, TyCtxt, TypingEnv};
+use rustc_middle::ty::{Instance, InstanceKind, TyCtxt};
 use rustc_span::def_id::DefId;
 use rustc_span::{DUMMY_SP, Span};
 
 /// Follow calls across crate boundaries, including foreign declarations.
 pub fn configure(config: &mut Config) {
-	config.override_queries = Some(|_, providers| configure_queries(providers));
-}
-
-/// As [`configure`] for drivers that install additional query providers.
-pub fn configure_queries(providers: &mut rustc_middle::util::Providers) {
-	providers.hooks.should_codegen_locally = |_, _| true;
+	config.override_queries = Some(|_, providers| {
+		providers.hooks.should_codegen_locally = |_, _| true;
+	});
 }
 
 /// A function or static the module holds.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Node<'tcx> {
 	Fn(Instance<'tcx>),
-	/// A polymorphic body resolved under the bounds of a particular root.
-	Generic(Instance<'tcx>, TypingEnv<'tcx>),
 	Static(DefId),
 }
 
@@ -39,7 +33,7 @@ impl<'tcx> Node<'tcx> {
 	/// The definition behind this instance or static.
 	pub fn def_id(self) -> DefId {
 		match self {
-			Node::Fn(instance) | Node::Generic(instance, _) => instance.def_id(),
+			Node::Fn(instance) => instance.def_id(),
 			Node::Static(def_id) => def_id,
 		}
 	}
@@ -59,10 +53,6 @@ pub enum Expansion<'tcx> {
 	Mir,
 	/// Follow these externally resolved definitions instead. Empty for a leaf.
 	Resolved(Vec<Node<'tcx>>),
-	/// Supplement the compiler's collection with additional edges, e.g. async bodies.
-	MirAnd(Vec<(Node<'tcx>, Span)>),
-	/// Calls resolved in a generic body, where the mono collector cannot run.
-	Calls(Vec<(Node<'tcx>, Span)>),
 }
 
 /// The reachable graph in discovery order. Roots retain their input indices.
@@ -121,11 +111,7 @@ impl<'tcx> Graph<'tcx> {
 			let depth = depths.entry(def_id).or_default();
 			// Drop glue nests tightly, and rustc gives it more room.
 			let deep = match node {
-				Node::Fn(instance) | Node::Generic(instance, _)
-					if tcx.is_lang_item(instance.def_id(), LangItem::DropGlue) =>
-				{
-					*depth / 4
-				}
+				Node::Fn(instance) if tcx.is_lang_item(instance.def_id(), LangItem::DropGlue) => *depth / 4,
 				_ => *depth,
 			};
 			if !limit.value_within_limit(deep) {
@@ -144,17 +130,6 @@ impl<'tcx> Graph<'tcx> {
 				Expansion::Resolved(targets) => {
 					for target in targets {
 						graph.add(target, (at, DUMMY_SP));
-					}
-				}
-				Expansion::MirAnd(calls) => {
-					graph.collect(tcx, at, tool, &diagnostic);
-					for (target, span) in calls {
-						graph.add(target, (at, span));
-					}
-				}
-				Expansion::Calls(calls) => {
-					for (target, span) in calls {
-						graph.add(target, (at, span));
 					}
 				}
 				Expansion::Mir => graph.collect(tcx, at, tool, &diagnostic),
@@ -182,10 +157,6 @@ impl<'tcx> Graph<'tcx> {
 			return;
 		}
 		match node {
-			Node::Generic(..) => tcx.dcx().span_fatal(
-				diagnostic(tcx.def_span(def_id)),
-				format!("{tool}: generic bodies require explicit expansion"),
-			),
 			Node::Fn(instance) => {
 				if let InstanceKind::Item(def_id) = instance.def {
 					// A constructor's body only builds its value.
@@ -245,16 +216,7 @@ impl<'tcx> Graph<'tcx> {
 	}
 }
 
-/// Visit functions, vtables and statics referenced by an evaluated constant.
-pub fn constant<'tcx>(tcx: TyCtxt<'tcx>, value: ConstValue, mut visit: impl FnMut(Node<'tcx>)) {
-	let id = match value {
-		ConstValue::Scalar(Scalar::Ptr(ptr, _)) => ptr.provenance.alloc_id(),
-		ConstValue::Indirect { alloc_id, .. } | ConstValue::Slice { alloc_id, .. } => alloc_id,
-		_ => return,
-	};
-	allocation(tcx, id, &mut FxHashSet::default(), &mut visit);
-}
-
+/// Visit functions, vtables and statics an allocation points to.
 fn allocation<'tcx>(tcx: TyCtxt<'tcx>, id: AllocId, seen: &mut FxHashSet<AllocId>, visit: &mut impl FnMut(Node<'tcx>)) {
 	if !seen.insert(id) {
 		return;

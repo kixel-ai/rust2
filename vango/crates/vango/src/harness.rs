@@ -46,13 +46,12 @@ pub struct Options {
 	/// Delegate the build and execution to cross with a container init process.
 	#[arg(long,conflicts_with_all=["socket","explain","junit","timeout","slow_timeout","filterset","partition","retries"])]
 	pub cross: bool,
-	/// Run with --no-sandbox and --real-time, without test verdict caching.
-	#[arg(long)]
-	host: bool,
-	/// Run native Linux tests without filesystem and network isolation.
+	/// Run native Linux tests without filesystem and network isolation, verdict
+	/// caching or affected selection.
 	#[arg(long)]
 	no_sandbox: bool,
-	/// Allow host clocks, randomness and timed waits.
+	/// Allow host clocks, randomness and timed waits, without verdict caching or
+	/// affected selection.
 	#[arg(long)]
 	real_time: bool,
 	/// Limit time to the first libtest completion (including startup), between
@@ -567,13 +566,13 @@ fn prepare<'a>(
 	let native = !doc && runner.is_empty() && platform.triple == session.toolchain.host.triple;
 	#[cfg(unix)]
 	let library = if native {
-		native::library(options.real_time || options.host)?
+		native::library(options.real_time)?
 	} else {
 		None
 	};
 	#[cfg(not(unix))]
 	let library: Option<tempfile::TempDir> = None;
-	let sandbox = native && cfg!(target_os = "linux") && !options.no_sandbox && !options.host;
+	let sandbox = native && cfg!(target_os = "linux") && !options.no_sandbox;
 	let verdict = if matches!(session.build, crate::Build::Ordinary)
 		&& sandbox
 		&& outputs.cache.enabled()
@@ -758,7 +757,6 @@ pub fn cross(lints: &crate::Lints, fail_fast: bool) -> Result<ExitCode> {
 						| "--allow-warnings"
 						| "--fail-fast"
 						| "--all-tests"
-						| "--host"
 						| "--no-cache"
 						| "--no-sandbox"
 						| "--real-time"

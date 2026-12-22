@@ -9,10 +9,14 @@
 //! name then calls the new item. A tuple's struct is known by its Rust spelling, and is
 //! renamed the same way. An addition passes: a new item, method, trait impl, or a
 //! variant of an enum another crate cannot match exhaustively.
+//!
+//! An item that keeps its API can still lose a fact its committed baseline proves, which only
+//! slows its bindings: a loss, reported apart from the breaks.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use rust2_ir::SourceSpan;
+use rust2_ir::facts::{self, Fact, Proofs};
 
 use crate::ir::{Access, Api, Collection, Constant, Function, Literal, On, Opaque, Order, Traits, Type};
 use crate::merge::{self, Maps};
@@ -129,8 +133,8 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 			// native type no class has now was respelled or dropped: kept while one has it.
 			if key.starts_with("error ")
 				&& (key == owner || new.is_none())
-				&& (current.range(format!("{owner} / as ")..))
-					.take_while(|(k, _)| k.starts_with(&format!("{owner} / as ")))
+				&& (current.range(format!("{owner} / ")..))
+					.take_while(|(k, _)| k.starts_with(&format!("{owner} / ")))
 					.any(|(_, name)| name == old)
 			{
 				continue;
@@ -159,6 +163,7 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 					None => suffix.to_string(),
 				};
 				breaks.push(Break {
+					key: Some(owner.to_string()),
 					span: *span,
 					what: format!("{}{}: its {language} name `{old}` {change}", what, suffix),
 				});
@@ -170,6 +175,8 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 
 /// An item the export's API breaks the baseline's at: where, and how.
 pub(crate) struct Break {
+	/// The item's key, unless it is the library, a target, or a tuple that breaks.
+	key: Option<String>,
 	/// The item's span in the export, or the baseline's if the export lacks it, or none.
 	pub(crate) span: SourceSpan,
 	/// The item, then each way it breaks.
@@ -189,6 +196,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		.find_map(|path| path.first());
 	if let Some(root) = root.filter(|root| *root != prefix) {
 		return vec![Break {
+			key: None,
 			span: SourceSpan::DUMMY,
 			what: format!("library `{root}`: it is now `{prefix}`, which every path and C name starts with"),
 		}];
@@ -204,6 +212,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		.collect();
 	for target in &dropped {
 		breaks.push(Break {
+			key: None,
 			span: SourceSpan::DUMMY,
 			what: format!("target `{target}`: the export no longer serves it; give it as a --target"),
 		});
@@ -222,7 +231,11 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 					(ours.owner.as_ref().and_then(|owner| now.entries.get(owner))).map_or(SourceSpan::DUMMY, |o| o.span)
 				}
 			};
-			breaks.push(Break { span, what });
+			breaks.push(Break {
+				key: Some(key.clone()),
+				span,
+				what,
+			});
 			continue;
 		};
 		let mut changes = Vec::new();
@@ -283,6 +296,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		}
 		if !changes.is_empty() {
 			breaks.push(Break {
+				key: Some(key.clone()),
 				span: theirs.span,
 				what: format!("{}: {}", ours.what, changes.join("; ")),
 			});
@@ -298,7 +312,11 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 			if let Some((other, _)) = now.tuples.iter().find(|(_, (n, _))| n == c) {
 				what += &format!(", and `{c}` names tuple `{other}`");
 			}
-			breaks.push(Break { span: *span, what });
+			breaks.push(Break {
+				key: None,
+				span: *span,
+				what,
+			});
 		}
 	}
 	// A function that kept its signature still reports any renamed output slots.
@@ -312,12 +330,120 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 			.collect();
 		if !moved.is_empty() {
 			breaks.push(Break {
+				key: Some(key.clone()),
 				span: *span,
 				what: format!("{key}: the stem of an output slot it uses: {}", moved.join(", ")),
 			});
 		}
 	}
 	breaks
+}
+
+/// Where, and what happens there.
+type Note = (SourceSpan, String);
+
+/// Facts of one item the export no longer proves, though the item keeps its API.
+pub(crate) struct Loss {
+	/// The item's span in the export, or none for the library's.
+	pub(crate) span: SourceSpan,
+	/// The item, the facts, the targets that lost them, and the bindings they sped up.
+	pub(crate) what: String,
+	/// Each chain from the item's body to what broke a proof: where, and what happens there.
+	pub(crate) notes: Vec<Note>,
+}
+
+/// Every fact `base`, the committed baseline, proves of an item and `now`'s check of one of
+/// the baseline's targets no longer does, by `proofs`, each target's of the export. An item
+/// among `breaks`, its structural breaks, reports only that. A target the baseline checked
+/// under another profile, whose code may differ, is not compared.
+pub(crate) fn losses(
+	base: &Api,
+	now: &Api,
+	prefix: &str,
+	proofs: &BTreeMap<String, Proofs>,
+	breaks: &[Break],
+) -> Vec<Loss> {
+	let broken: BTreeSet<&str> = (breaks.iter().filter_map(|b| b.key.as_deref()))
+		// A `_ref` twin's break is its function's.
+		.map(|key| key.split_once(" / ").map_or(key, |(owner, _)| owner))
+		.collect();
+	let shared: Vec<(&str, &Proofs)> = (proofs.iter())
+		.filter(|(target, _)| {
+			(base.profiles.get(*target).zip(now.profiles.get(*target)))
+				.is_some_and(|(then, now)| facts::same_profile(then, now))
+		})
+		.map(|(target, proofs)| (target.as_str(), proofs))
+		.collect();
+	let before = Index::new(base, prefix);
+	let after = Index::new(now, prefix);
+	let mut losses = Vec::new();
+	for (key, held) in facts::proven(base) {
+		if broken.contains(key.as_str()) {
+			continue;
+		}
+		let (what, span, on) = match (before.entries.get(&key), after.entries.get(&key)) {
+			(Some(then), Some(now)) => (now.what.clone(), now.span, base.named(then.on)),
+			_ if key == facts::LIBRARY => (
+				format!("library `{prefix}`"),
+				SourceSpan::DUMMY,
+				base.targets.iter().map(String::as_str).collect(),
+			),
+			// Removed, which is a break.
+			_ => continue,
+		};
+		// The facts lost on the same targets, which mostly break together.
+		let mut lost: BTreeMap<Vec<&str>, Vec<Fact>> = BTreeMap::new();
+		for fact in held {
+			let targets: Vec<&str> = (shared.iter())
+				.filter(|(target, _)| on.contains(target))
+				.filter(|(_, proofs)| proofs.proven.get(&key).is_some_and(|proven| !proven.contains(&fact)))
+				.map(|(target, _)| *target)
+				.collect();
+			if !targets.is_empty() {
+				lost.entry(targets).or_default().push(fact);
+			}
+		}
+		for (targets, facts) in lost {
+			let quoted = |facts: &[Fact]| {
+				let names: Vec<String> = facts.iter().map(|fact| format!("`{}`", fact.name())).collect();
+				names.join(", ")
+			};
+			let bindings: BTreeSet<&str> = facts.iter().flat_map(|fact| fact.bindings()).copied().collect();
+			let bindings: Vec<&str> = bindings.into_iter().collect();
+			let slower = match bindings[..] {
+				[one] => format!("{one} binding"),
+				_ => format!("{} bindings", bindings.join(", ")),
+			};
+			// Each chain once, with the facts it broke, as the first target's check found it.
+			let mut chains: Vec<(Vec<Fact>, Vec<Note>)> = Vec::new();
+			for &fact in &facts {
+				let chain: Vec<Note> = (proofs[targets[0]].causes.chain(&key, fact).into_iter())
+					.map(|step| (step.span, step.what.clone()))
+					.collect();
+				match chains.iter_mut().find(|(_, other)| *other == chain) {
+					Some((facts, _)) => facts.push(fact),
+					None => chains.push((vec![fact], chain)),
+				}
+			}
+			let notes = chains.into_iter().flat_map(|(facts, chain)| {
+				let first = format!("{} breaks here: it ", quoted(&facts));
+				(chain.into_iter().enumerate()).map(move |(at, (span, step))| match at {
+					0 => (span, format!("{first}{step}")),
+					_ => (span, format!("which {step}")),
+				})
+			});
+			losses.push(Loss {
+				span,
+				what: format!(
+					"{what} is no longer proven {} on {}, which can slow its {slower}",
+					quoted(&facts),
+					targets.join(", "),
+				),
+				notes: notes.collect(),
+			});
+		}
+	}
+	losses
 }
 
 /// How `ours`, of a baseline from before rules 7, breaks for naming a type C++ or Go now checks
@@ -1172,6 +1298,64 @@ mod tests {
 		}
 	}
 
+	/// A fact is lost on a target the baseline has too, under one profile, and not where the
+	/// item breaks: a target the export adds, or one checked otherwise, loses nothing.
+	#[test]
+	fn facts_lose_on_shared_targets() {
+		let profile = |opt_level: &str| crate::ir::Profile {
+			root: "release".into(),
+			dir: Some("release".into()),
+			opt_level: opt_level.into(),
+			debug_assertions: false,
+			panic: "unwind".into(),
+			debug: false,
+			cfgs: Vec::new(),
+			vars: Default::default(),
+		};
+		let mut base = api();
+		base.targets = vec!["a".into()];
+		base.profiles = [("a".to_string(), profile("3"))].into();
+		base.functions[0].no_block = true;
+		let mut now = base.clone();
+		now.targets.push("b".into());
+		now.profiles.insert("b".into(), profile("3"));
+		now.functions[0].no_block = false;
+		// What each target's check proved, which the merge of them no longer tells.
+		let proofs = |lost: &str| {
+			let target = |name: &str| {
+				let api = if name == lost { &now } else { &base };
+				let proofs = Proofs {
+					proven: facts::proven(api),
+					causes: Default::default(),
+				};
+				(name.to_string(), proofs)
+			};
+			BTreeMap::from([target("a"), target("b")])
+		};
+		let whats = |found: Vec<Loss>| found.into_iter().map(|loss| loss.what).collect::<Vec<_>>();
+		assert_eq!(
+			whats(losses(&base, &now, "lock", &proofs("a"), &[])),
+			["fn `lock::check` is no longer proven `no_block` on a, which can slow its Kotlin, Node, Python bindings"]
+		);
+		assert!(losses(&base, &now, "lock", &proofs("b"), &[]).is_empty());
+		let mut other = now.clone();
+		other.profiles.insert("a".into(), profile("0"));
+		assert!(losses(&base, &other, "lock", &proofs("a"), &[]).is_empty());
+		// A compiler that adds a cfg, or a variable that overrides the profile, still compares.
+		let mut reset = now.clone();
+		let checked = reset.profiles.get_mut("a").unwrap();
+		checked.cfgs.push([("new".to_string(), String::new())].into());
+		checked
+			.vars
+			.insert("CARGO_PROFILE_RELEASE_LTO".into(), Some("fat".into()));
+		assert_eq!(losses(&base, &reset, "lock", &proofs("a"), &[]).len(), 1);
+		let mut retyped = now.clone();
+		retyped.functions[0].ok = Type::Bool;
+		let broken = breaks(&base, rust2_c::abi::RULES, &retyped, "lock");
+		assert_eq!(broken.len(), 1);
+		assert!(losses(&base, &retyped, "lock", &proofs("a"), &broken).is_empty());
+	}
+
 	/// A constant that was on every target and is now only on some, as when an export adds a
 	/// target lacking it, breaks, as a binding then declares it in another form; so does the
 	/// reverse.
@@ -1243,6 +1427,17 @@ mod tests {
 		);
 	}
 
+	fn python(abi: &Abi<'_>) -> Result<rust2_py::Output, String> {
+		let facade = rust2_ir::Package {
+			name: "lock".into(),
+			lib: "lock".into(),
+			version: "0.1.0".into(),
+			dir: "lock".into(),
+			features: vec![],
+		};
+		rust2_py::generate(abi, "lock", &facade, 0)
+	}
+
 	#[test]
 	fn python_variant_rename_breaks() {
 		let variant = |name: &str| crate::ir::Variant {
@@ -1256,7 +1451,7 @@ mod tests {
 		base.objects.push(object("Fault"));
 		base.objects[0].variants = vec![variant("Foo_Bar")];
 		base.functions[0].err = Some(Type::Object(0));
-		let old = rust2_py::generate(&Abi::new(&base, "lock"), "lock", 0).unwrap();
+		let old = python(&Abi::new(&base, "lock")).unwrap();
 		assert_eq!(old.names["error Fault / variant Foo_Bar"], "FaultException.FooBar");
 		// `FooBar` added, which Python spells as its Rust, takes `FooBar` from the kept
 		// variant, whichever comes first.
@@ -1268,7 +1463,7 @@ mod tests {
 			"an added variant passes structurally"
 		);
 		let abi = Abi::new(&now, "lock");
-		let new = rust2_py::generate(&abi, "lock", 0).unwrap();
+		let new = python(&abi).unwrap();
 		let changes = name_breaks(
 			&BTreeMap::from([("Python".into(), old.names)]),
 			&BTreeMap::from([("Python".into(), new.names)]),
@@ -1299,7 +1494,7 @@ mod tests {
 		}];
 		base.functions[0].err = Some(Type::Object(0));
 		let abi = Abi::new(&base, "lock");
-		let python = rust2_py::generate(&abi, "lock", 0).unwrap().names;
+		let python = python(&abi).unwrap().names;
 		let dropped = python.clone();
 		let changes = |now: BTreeMap<String, String>| {
 			name_breaks(

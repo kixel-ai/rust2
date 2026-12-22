@@ -25,4 +25,4 @@ Decided 2026-12-22 (maintainer, /quest-import): ✅ Start only after both core-a
 ## Related
 
 - [Split MoQ Go modules](/bench/ffi/multi-package.md#split-go-modules) - preserve the resulting module layout and limits
-- [Release build time](/quest/m1/ffi-release-lto-time.md) - preserve the measured build sharing and benchmark
+- [Release build time](/bench/ffi/release-lto.md) - preserve the measured build sharing and benchmark

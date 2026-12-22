@@ -21,8 +21,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use rust2_ir::SourceSpan;
 
 use crate::ir::{
-	Access, Api, Arg, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability,
-	On, Order, Param, Read, Receiver, Type,
+	Access, Api, Arg, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Loan,
+	Mutability, On, Order, Param, Read, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -301,6 +301,13 @@ pub struct Twin {
 	pub receiver: Option<Lent>,
 	pub params: Vec<Option<Lent>>,
 	pub returns: Vec<Option<Back>>,
+}
+
+impl Twin {
+	/// Whether a borrow this returns, of `function`, may borrow from the argument `from`.
+	pub fn lends(&self, function: &Function, from: Arg) -> bool {
+		(function.slots().zip(&self.returns)).any(|((_, lenders, _), back)| back.is_some() && lenders.contains(&from))
+	}
 }
 
 /// A borrow a `_ref` twin returns as a `std_ref`.
@@ -2168,7 +2175,8 @@ impl<'a> Abi<'a> {
 		value.then(|| Lent::Value(ty.clone()))
 	}
 
-	fn ref_ty(&self, m: Mutability, lent: &Lent) -> Ty {
+	/// The carrier of a borrow of `lent`, a C type of that Rust type alone.
+	pub fn ref_ty(&self, m: Mutability, lent: &Lent) -> Ty {
 		let name = match lent {
 			Lent::Object(i) => self.object(*i),
 			Lent::Value(ty) => self.value_stem(ty),
@@ -2191,10 +2199,7 @@ impl<'a> Abi<'a> {
 	/// needs a stable owner and can only be called through its loan.
 	pub fn native_receiver(&self, function: &Function, owner: &Ty, twin: &Twin) -> Option<Twin> {
 		if !matches!(twin.receiver, Some(Lent::Value(_)))
-			|| function
-				.slots()
-				.zip(&twin.returns)
-				.any(|((_, lenders, _), back)| back.is_some() && lenders.contains(&Arg::Receiver))
+			|| twin.lends(function, Arg::Receiver)
 			|| !(twin.params.iter().any(Option::is_some) || twin.returns.iter().any(Option::is_some))
 		{
 			return None;
@@ -2217,6 +2222,51 @@ impl<'a> Abi<'a> {
 			params: twin.params.clone(),
 			returns: twin.returns.clone(),
 		})
+	}
+
+	/// [`Self::handed_back`] through `native`, the method's twin [`Self::native_receiver`]
+	/// makes, whose other arguments and whose results cross as checked borrows.
+	pub fn handed_native(
+		&self,
+		function: &Function,
+		owner: &Ty,
+		owner_ty: &Type,
+		native: &Twin,
+	) -> Option<(Function, Export, Handed)> {
+		let (back, mut export, mut handed) = self.handed_back(function, owner, owner_ty)?;
+		let real = &native.export.call;
+		// The value, then what the method returns, each through an out pointer.
+		let outs = match &back.ok {
+			Type::Tuple(elements) => elements.len(),
+			_ => 0,
+		};
+		let elements = match &function.ok {
+			Type::Tuple(elements) => elements.len(),
+			_ => 0,
+		};
+		let mut params = std::mem::take(&mut export.call.params);
+		if handed.status {
+			params.pop();
+		}
+		let mut results = params.split_off(params.len() - outs);
+		handed.lead = real.params.len() - 2 - elements;
+		handed.status = true;
+		handed.name.clone_from(&real.name);
+		params.truncate(1);
+		params.extend(real.params[1..=handed.lead].iter().cloned());
+		let written = &real.params[handed.lead + 1..];
+		for (k, (_, ty)) in results.iter_mut().skip(1).enumerate() {
+			*ty = match elements {
+				0 => Ty::Out(Box::new(real.ret.clone())),
+				_ => written[k].1.clone(),
+			};
+		}
+		params.extend(results);
+		params.push(real.params.last().expect("a twin takes a status").clone());
+		export.call.params = params;
+		export.call.name.clone_from(&real.name);
+		export.held.clone_from(&native.export.held);
+		Some((back, export, handed))
 	}
 
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
@@ -2591,8 +2641,28 @@ impl<'a> Abi<'a> {
 			Type::Tuple(elements) => elements.clone(),
 			ok => vec![ok.clone()],
 		};
+		// The value lends from nothing, and each result still from what the method lends it.
+		let loan = |(n, (_, lenders, strict)): (usize, (&Type, &[Arg], bool))| Loan {
+			lenders: lenders.to_vec(),
+			converted: function.loans.get(n).is_some_and(|loan| loan.converted),
+			strict,
+		};
+		let owned = Loan {
+			lenders: Vec::new(),
+			converted: false,
+			strict: false,
+		};
+		let loans = match returned.is_empty() {
+			true => Vec::new(),
+			false => std::iter::once(owned)
+				.chain(function.slots().enumerate().map(loan))
+				.collect(),
+		};
 		let back = Function {
 			receiver: Some(Receiver::Ref),
+			lenders: Vec::new(),
+			strict: false,
+			loans,
 			ok: match returned.is_empty() {
 				true => owner_ty.clone(),
 				false => Type::Tuple([vec![owner_ty.clone()], returned].concat()),

@@ -30,7 +30,7 @@ checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 projects:
   release   rust2-release, on the stable workspace
   vango     vango, vango-cache, vango-exec, vango-graph, vango-shim, and vangod, on the stable workspace
-  driver    the driver front end, rust2-lite, rust2-pure and rust2-cancel, on nightly/'s workspace
+  driver    the driver front end, rust2-lite and rust2-cancel, on nightly/'s workspace
   ffi       stable bindings exporter and fixtures, with a nightly compiler helper
   ts        TypeScript driver and fixtures, on nightly
 
@@ -40,7 +40,6 @@ recipes:
   test [ARGS...]    cargo nextest, clippy enforced from the same compile; ARGS go to nextest
   fix               clippy's and rustfmt's fixes
   cancel [ARGS...]  (driver only) sweep tests for cancellation failures
-  pure [ARGS...]    (driver only) check reachable host calls with rust2-pure
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
   run [ARGS...]     (ts, ffi) run the driver from its project directory
@@ -196,7 +195,6 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		Some("lint") => none(Task::Lint(project)),
 		Some("fix") => none(Task::ProjectFix(project)),
 		Some("test") => Ok(Task::Test(project, rest)),
-		Some("pure") if project.name == "driver" => Ok(Task::Driver("rust2-pure", "rust2-pure", rest)),
 		Some("lite") if project.name == "driver" => Ok(Task::Driver("rust2-lite", "rust2-lite", rest)),
 		Some("cancel") if project.name == "driver" => Ok(Task::Driver("rust2-cancel-driver", "rust2-cancel", rest)),
 		_ if project.name == "ffi" => ffi::parse(&recipe, rest).map(Task::Ffi),

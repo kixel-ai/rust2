@@ -14,7 +14,7 @@ Decided 2026-12-14 (maintainer, `/quest-plan` in `rust2`):
 
 Implementation:
 - **Direct Rust calls & zero-upcall TLS direct `ByteBuffer` transport (`ffi/kt/src/lib.rs`, `ffi/kt/runtime/{jni.rs,rt.kt}`):**
-  - Reuse the shared borrow-check, move-reservation, and commit-ordering emission helper extracted from `ffi/c/src/glue.rs:3543-3599` (shared with `rust2-py`) so direct JNI calls preserve failed-check unmoved-handle guarantees without duplicating C-ABI logic.
+  - Reuse `rust2_c::glue::Direct` (`ffi/c/src/glue/direct.rs`), the shared borrow-check, move-reservation, and commit-ordering emission `rust2-py` calls the API through, and leave `src/c.rs` out of a build of only `python`, `kotlin` or both (`C_ABI` in `ffi/c/src/glue.rs`), so direct JNI calls preserve failed-check unmoved-handle guarantees without duplicating C-ABI logic.
   - Call the facade's Rust functions, methods, and traits directly from `Java_*` JNI entry points instead of lowering through C `#[repr(C)]` structs and `rt::List<C>` (dropping the duplicate `extern "C"` + `C-unwind` wrapper generation where JNI owns the build).
   - Replace per-call `__Writer` (`ByteBuffer.allocate(64)` -> `ByteArray` copy -> `GetByteArrayRegion` -> `Vec<u8>` -> `Box<dyn Any>`, `ffi/kt/runtime/rt.kt:7,271`, `ffi/kt/runtime/jni.rs:362-374,1536-1618`) and JNI `CallStaticObjectMethodA` `__return` upcalls (`ffi/kt/runtime/jni.rs:1677-1694`) with flat JNI parameters for small/scalar shapes and a reusable thread-local direct `ByteBuffer` (compatible with Android API 24 — avoiding API-26-only `ThreadLocal.withInitial` — read/written via `GetDirectBufferAddress` with no copy and no upcall back into Java).
   - Use JNI local references instead of `NewGlobalRef`/`DeleteGlobalRef` (`ffi/kt/src/lib.rs:1564-1584`, `ffi/kt/runtime/jni.rs:1095-1105`) **only** for call-scoped closures and readers whose Rust type is neither `Send` nor `Sync` (proven to execute solely on the originating JNI thread); keep global references for any `Send`/`Sync` closure or reader (such as `ffi/fixtures/api/src/lib.rs:2632-2638`, which runs its borrowed closure on a scoped worker thread).
@@ -25,8 +25,3 @@ Implementation:
 - **Verification:**
   - Verify on both HotSpot and Android ART (API 24+ through API 35, `just ffi android`, `just ffi bench-android`), keeping `ffi/kt/surface/{api,moq}/kotlin.kt`, R8/ProGuard rules, and all Kotlin differential/shapes/protocol tests green.
   - Record before/after HotSpot and ART timings (including 16 KiB–1 MiB throughput and record returns) in `bench/ffi/README.md`.
-
-## Required
-
-- [Kotlin value-node borrows](/quest/m1/ffi-native-surfaces/kotlin-value-borrows.md) - lands value-node borrows before the direct-glue rewrite so only `std_ref` is implemented
-- [Kotlin std borrow types and surface cleanup](/quest/m1/ffi-native-surfaces/kotlin-std-borrows.md) - settles `rust2.std`'s shared borrow/handle runtime and public borrow surface before rewriting the JNI glue underneath

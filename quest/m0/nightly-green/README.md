@@ -8,7 +8,7 @@ Every job of rust2's scheduled workflows on `main` (`nightly.yml` and `valgrind.
 
 Decided 2026-12-16 (afk, /quest-afk): keep the remaining scheduled-run verification as a medium quest after the last child finishes.
 
-Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or job is fixed or deliberately removed; releases do not wait on a green nightly, and this epic works on today's schedules independent of paused [nightly-batch](/quest/m3/nightly-batch.md).
+Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or job is fixed or deliberately removed; releases do not wait on a green nightly, and this epic works on today's schedules independent of [nightly-batch](/quest/m3/nightly-batch.md), which waits for the first fully green nightly.
 
 [The December 21 Nightly](https://github.com/kixel-ai/rust2/actions/runs/50835384612) failed 16 jobs on `6b790b2f3`. The child quests own every cause except these:
 

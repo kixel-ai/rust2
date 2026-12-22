@@ -127,6 +127,10 @@ fn runtime_classes_prefixed() {
 #[path = "../../hash_keys_test.rs"]
 mod hash_keys;
 
+fn generated(abi: &rust2_c::abi::Abi) -> Result<crate::Output, String> {
+	super::generate(abi, "ns", 0)
+}
+
 #[test]
 fn path_loader_yields_to_a_user_function() {
 	use crate::ir::{Api, Collection, Function, Type};
@@ -165,7 +169,6 @@ fn nested_tuple_is_one_value_beside_a_loan() {
 			.1
 			.contains("kotlin.Pair<BorrowedStr, kotlin.Pair<kotlin.Boolean, kotlin.Boolean>>")
 	);
-	assert!(output.kotlin[0].1.contains(" = kotlin.run { val loan0"));
 }
 
 #[test]
@@ -181,8 +184,9 @@ fn one_element_borrowed_tuple_is_reconstructed_once() {
 	let output = super::generate(&rust2_c::abi::Abi::new(&Api::of(vec![f]), "ns"), "ns", 0).unwrap();
 	let kotlin = &output.kotlin[0].1;
 	assert!(output.glue.contains("_one_ref(o_out0.as_mut_ptr()"));
-	assert!(kotlin.contains("fun one(): _Tuple1<BorrowedStr> = kotlin.run { val loan0"));
-	assert!(kotlin.contains("Tuple1(BorrowedStr(loan0"));
+	let (_, body) = kotlin.split_once("fun one(): _Tuple1<BorrowedStr> = ").unwrap();
+	let body = body.lines().next().unwrap();
+	assert_eq!(body.matches("_Tuple1(BorrowedStr(").count(), 1, "{body}");
 }
 
 fn book_result(unit: bool) -> super::Output {
@@ -224,31 +228,8 @@ fn borrowed_result_constructs_one_tuple() {
 #[test]
 fn unit_success_does_not_consume_borrowed_error_slot() {
 	let glue = book_result(true).glue;
-	assert!(glue.contains("_clone_ref(o_err.assume_init()"));
+	assert!(glue.contains("rt::put_loan(&mut w, o_err.assume_init()"));
 	assert_eq!(glue.matches("o_err.assume_init()").count(), 1);
-}
-
-#[test]
-fn byte_loan_releases_input_after_copy() {
-	use crate::ir::{Api, Arg, Function, Mutability, Param, Type};
-	let mut f = Function::bare("head");
-	f.ok = Type::Ref(Mutability::Not, Box::new(Type::Slice));
-	f.params.push(Param {
-		name: "bytes".into(),
-		ty: f.ok.clone(),
-		interned: false,
-	});
-	let mut view = Function::bare("inspect");
-	view.params.clone_from(&f.params);
-	f.lenders.push(Arg::Param(0));
-	let api = Api::of(vec![f, view]);
-	let glue = super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0)
-		.unwrap()
-		.glue;
-	let (_, copy) = glue.split_once("_ref_bytes(source,").unwrap();
-	assert!(copy.split_once("w.array(env)").unwrap().0.contains(".free();"));
-	let (_, view) = glue.split_once("_inspect_ref(").unwrap();
-	assert!(view.split_once("return rt::refuse").unwrap().0.contains(".free();"));
 }
 
 fn param(name: &str, ty: crate::ir::Type) -> crate::ir::Param {
@@ -260,7 +241,7 @@ fn param(name: &str, ty: crate::ir::Type) -> crate::ir::Param {
 }
 
 #[test]
-fn compound_text_borrow_stays_owned() {
+fn compound_text_lends_each_part() {
 	use crate::ir::{Api, Arg, Function, Loan, Mutability, Type};
 	let mut f = Function::bare("split");
 	let text = Type::Ref(Mutability::Not, Box::new(Type::Str));
@@ -273,21 +254,11 @@ fn compound_text_borrow_stays_owned() {
 	};
 	f.loans = vec![loan.clone(), loan];
 	let output = super::generate(&rust2_c::abi::Abi::new(&Api::of(vec![f]), "ns"), "ns", 0).unwrap();
-	assert!(!output.kotlin[0].1.contains("BorrowedStr>"));
-}
-
-#[test]
-fn borrowed_bytes_value_frees_input() {
-	use crate::ir::{Api, Function};
-	let mut f = Function::bare("inspect");
-	f.params.push(param("bytes", crate::ir::Type::Vec));
-	let glue = super::generate(&rust2_c::abi::Abi::new(&Api::of(vec![f]), "ns"), "ns", 0)
-		.unwrap()
-		.glue;
-	let (_, body) = glue.split_once("Java_ns__1Native_inspect_1ref(").unwrap();
-	let body = body.split_once("\n}").unwrap().0;
-	assert!(body.contains("_as_ref("));
-	assert!(body.contains(".free();"));
+	assert!(
+		output.kotlin[0]
+			.1
+			.contains("fun split(text: Ref<Str>): kotlin.Pair<BorrowedStr, BorrowedStr>")
+	);
 }
 
 #[test]
@@ -301,7 +272,7 @@ fn unrelated_text_key_keeps_the_borrow() {
 	assert!(
 		books_with(f).kotlin[0]
 			.1
-			.contains("fun pick(book: _BookRef, key: _Str): BorrowedStr")
+			.contains("fun pick(book: _BookRef, key: _Arg<_Str>): BorrowedStr")
 	);
 }
 
@@ -353,16 +324,15 @@ fn shared_handles_never_move() {
 	let glue = super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0)
 		.unwrap()
 		.glue;
-	assert!(!glue.contains("_into_ref("));
+	// The conversion alone, never the call.
+	assert_eq!(glue.matches("_into_ref(").count(), 1);
+	let (_, body) = glue.split_once("Java_ns__1Native_count_1ref(").unwrap();
+	assert!(!body.split_once("\n}").unwrap().0.contains("_into_ref("), "{body}");
 }
 
-#[test]
-fn shared_record_copies_handles() {
-	use crate::ir::{Field, Function, Receiver, Record, Type};
-	let mut api = book_api(Function::bare("empty"));
-	api.objects[0].copy = true;
-	let mut count = Function::bare("count");
-	count.receiver = Some(Receiver::Ref);
+/// `api` with a record `Shelf` of one field and one method.
+fn shelve(api: &mut crate::ir::Api, field: crate::ir::Type, method: crate::ir::Function) {
+	use crate::ir::{Field, Function, Record};
 	let shelf = Function::bare("Shelf");
 	api.records.push(Record {
 		path: shelf.path,
@@ -375,65 +345,89 @@ fn shared_record_copies_handles() {
 		deprecated: None,
 		fields: vec![Field {
 			name: "book".into(),
-			ty: Type::Object(0),
+			ty: field,
 			docs: String::new(),
 			deprecated: None,
 		}],
 		tuple: false,
-		methods: vec![count],
+		methods: vec![method],
 		traits: Default::default(),
 		opaque: None,
 		sizes: Default::default(),
 	});
-	let glue = super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0)
-		.unwrap()
-		.glue;
-	assert_eq!(glue.matches("_Shelf_copy_ref(").count(), 1);
-	assert!(glue.find("_Shelf_copy_ref(").unwrap() < glue.find("return rt::refuse(env, conversion_status").unwrap());
 }
 
-fn titled(tuple: bool, result: bool) {
-	use crate::ir::{Arg, Function, Int, Loan, Type};
-	let mut f = Function::bare("titled");
-	let book = param("book", Type::Object(0));
-	f.ok = book.ty.clone();
-	f.params = vec![book, param("title", Type::Str)];
-	let loan = |lenders| Loan {
-		lenders,
+/// A record's method reads its handles in place, and only `intoRef` moves them.
+#[test]
+fn shared_record_keeps_handles() {
+	use crate::ir::{Function, Receiver, Type};
+	let mut api = book_api(Function::bare("empty"));
+	api.objects[0].copy = true;
+	let mut count = Function::bare("count");
+	count.receiver = Some(Receiver::Ref);
+	shelve(&mut api, Type::Object(0), count);
+	let output = super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0).unwrap();
+	let glue = output.glue;
+	assert_eq!(glue.matches("_Shelf_into_ref(").count(), 1);
+	assert!(output.kotlin[0].1.contains("fun _Shelf.intoRef(): Ref<_Shelf>"));
+	let (_, body) = glue.split_once("Java_ns__1Native_Shelf_1count(").unwrap();
+	assert!(!body.split_once("\n}").unwrap().0.contains("_ref("), "{body}");
+}
+
+/// A value's `&mut self` method hands the value back first, which shifts no result's lenders.
+#[test]
+fn handed_back_results_keep_their_lenders() {
+	use crate::ir::{Api, Arg, Function, Int, Loan, Mutability, Receiver, Type};
+	let text = Type::Ref(Mutability::Not, Box::new(Type::Str));
+	let loan = |n| Loan {
+		lenders: vec![Arg::Param(n)],
 		converted: false,
 		strict: false,
 	};
-	f.loans.push(loan(vec![Arg::Param(0), Arg::Param(1)]));
-	if tuple || result {
-		f.ok = Type::Option(Box::new(f.ok));
+	let mut feed = Function::bare("feed");
+	feed.receiver = Some(Receiver::Mut);
+	feed.params = vec![param("a", Type::Str), param("b", Type::Str)];
+	let mut split = feed.clone();
+	feed.ok = text.clone();
+	feed.lenders = vec![Arg::Param(0)];
+	split.ok = Type::Tuple(vec![text.clone(), text]);
+	split.loans = vec![loan(0), loan(1)];
+	for (method, lenders) in [(feed, vec!["a"]), (split, vec!["a", "b"])] {
+		let mut api = Api::of(vec![]);
+		shelve(&mut api, Type::Int(Int::U32), method);
+		let kotlin = &super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0)
+			.unwrap()
+			.kotlin[0]
+			.1;
+		let made: Vec<&str> = kotlin
+			.split("arrayOf<Any?>(")
+			.skip(1)
+			.map(|rest| rest.split_once(')').unwrap().0)
+			.collect();
+		// Once for the value, once for a borrow of it.
+		assert_eq!(made, lenders.repeat(2));
 	}
-	if tuple {
-		f.ok = Type::Tuple(vec![f.ok]);
-	}
-	if result {
-		f.err = Some(Type::Int(Int::U32));
-		f.loans.push(loan(vec![]));
-	}
-	let glue = books_with(f).glue;
-	let body = glue.split_once("_titled_ref(").unwrap().1.split_once("\n}").unwrap().0;
-	assert!(body.split_once("if status").unwrap().0.contains(".free();"), "{body}");
-	assert_eq!(body.matches(".free();").count(), 1, "{body}");
-	assert!(!body.contains("loan0.ptr.is_null()"), "{body}");
 }
 
+/// A call keeps nothing of a value it only reads, and what one lends a return is a borrow
+/// Rust owns, which the call neither makes nor frees.
 #[test]
-fn object_loan_frees_title() {
-	titled(false, false);
-}
-
-#[test]
-fn optional_object_tuple_frees_title() {
-	titled(true, false);
-}
-
-#[test]
-fn optional_object_result_frees_title() {
-	titled(false, true);
+fn each_argument_is_a_view_or_a_loan() {
+	use crate::ir::{Api, Arg, Function, Type};
+	let mut lends = Function::bare("head");
+	lends.params = vec![param("bytes", Type::Slice), param("key", Type::Slice)];
+	lends.ok = lends.params[0].ty.clone();
+	lends.lenders.push(Arg::Param(0));
+	let output = super::generate(&rust2_c::abi::Abi::new(&Api::of(vec![lends]), "ns"), "ns", 0).unwrap();
+	assert!(
+		output.kotlin[0]
+			.1
+			.contains("fun head(bytes: Ref<Bytes>, key: _Arg<_Bytes>): BorrowedBytes")
+	);
+	let (_, body) = output.glue.split_once("Java_ns__1Native_head_1ref(").unwrap();
+	let body = body.split_once("\n}").unwrap().0;
+	assert_eq!(body.matches("rt::Held(").count(), 1, "{body}");
+	assert!(!body.contains(".free()"), "{body}");
 }
 
 /// GC timing cannot reliably expose a missing reachability fence on the JVM.
@@ -441,10 +435,11 @@ fn optional_object_result_frees_title() {
 fn borrowed_traits_keep_lenders_through_jni() {
 	let output = books_with(crate::ir::Function::bare("empty"));
 	let kotlin = &output.kotlin[0].1;
-	for op in ["eq", "cmp", "hash"] {
+	// Each borrow class has its own, but for the order, which their shared interface defaults.
+	for (op, count) in [("eq", 2), ("partial_cmp", 1), ("cmp", 1), ("hash", 2)] {
 		let call = format!("_Native.Book_{op}_ref(");
 		let calls: Vec<_> = kotlin.lines().filter_map(|line| line.split_once(&call)).collect();
-		assert_eq!(calls.len(), 2);
+		assert_eq!(calls.len(), count, "{op}");
 		for (_, after) in calls {
 			assert!(after.contains("fence(this)"));
 			if op != "hash" {
@@ -460,12 +455,24 @@ fn borrowed_traits_keep_lenders_through_jni() {
 fn rules_keep_borrows_unmerged() {
 	let output = books_with(crate::ir::Function::bare("empty"));
 	let interfaces: Vec<_> = (output.kotlin[0].1.lines())
-		.filter_map(|line| line.strip_prefix("sealed interface ")?.strip_suffix(" {"))
-		.filter(|name| !name.contains(" : "))
+		.filter_map(|line| line.strip_prefix("sealed interface ")?.split([' ', ':']).next())
+		.filter(|name| !name.ends_with("RefMut"))
 		.collect();
 	assert!(!interfaces.is_empty());
 	for name in interfaces {
 		let rule = format!("\n-keep,allowshrinking,allowobfuscation class * implements ns.{name}\n");
 		assert!(output.rules.contains(&rule), "{name}:\n{}", output.rules);
 	}
+}
+
+/// A conversion only copies the path Kotlin passes, so it frees the buffer that crossed.
+#[test]
+fn converted_path_frees_its_buffer() {
+	use crate::ir::{Api, Function, Type};
+	let mut f = Function::bare("open");
+	f.params.push(param("path", Type::PathBuf));
+	let glue = super::generate(&rust2_c::abi::Abi::new(&Api::of(vec![f]), "ns"), "ns", 0)
+		.unwrap()
+		.glue;
+	assert!(glue.contains("= rt::Held(rt::buf("), "{glue}");
 }

@@ -1,32 +1,6 @@
 // moq.kt
-abstract class Ref<T> internal constructor(ptr: Long, internal val __len: Long, internal val __node: Long, internal val __epoch: Long, private val __lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : AutoCloseable {
-	final override fun close()
-}
-abstract class RefMut<T> internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<T>(ptr, len, node, epoch, lenders)
-class BorrowedStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Str>(ptr, len, node, epoch, lenders) {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-	fun copy(): Str
-}
-class BorrowedStrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(ptr, len, node, epoch, lenders) {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-	fun copy(): Str
-}
-class BorrowedBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Bytes>(ptr, len, node, epoch, lenders) {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	fun toByteArray(): ByteArray
-	fun copy(): Bytes
-}
-class BorrowedBytesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(ptr, len, node, epoch, lenders) {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	fun toByteArray(): ByteArray
-	fun copy(): Bytes
-}
+fun Str.asRef(): BorrowedStr
+fun Bytes.asRef(): BorrowedBytes
 enum class Bound {
 	UNBOUNDED,
 	INCLUDED,
@@ -458,7 +432,7 @@ class TransportLimits internal constructor() {
 data class DatagramDatagram(val timestamp: moq.Timestamp, val payload: rust2.std.Bytes) {
 	fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Bytes): moq.DatagramDatagram
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Arg<rust2.std.Bytes>): moq.DatagramDatagram
 	}
 }
 data class FrameInfo(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.ULong, val timestamp: moq.Timestamp) {
@@ -468,7 +442,7 @@ data class FrameInfo(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.ULong, 
 data class FrameFrame(val timestamp: moq.Timestamp, val payload: rust2.std.Bytes, @get:kotlin.jvm.JvmName("getCreated-kotlin") val created: moq.ClockInstant) {
 	fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Bytes): moq.FrameFrame
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Arg<rust2.std.Bytes>): moq.FrameFrame
 	}
 }
 data class GroupInfo(@get:kotlin.jvm.JvmName("getStart") val start: kotlin.ULong) : kotlin.Comparable<GroupInfo> {
@@ -610,7 +584,7 @@ data class HangContainerFrame(val timestamp: moq.Timestamp, val payload: rust2.s
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun decode(buf: rust2.std.Bytes): moq.HangContainerFrame
 	}
 }
-data class MuxContainerFrame(val timestamp: moq.Timestamp, val decode: moq.Timestamp?, val duration: moq.Timestamp?, val payload: rust2.std.Bytes, val keyframe: kotlin.Boolean) {
+data class MuxContainerFrame(val timestamp: moq.Timestamp, val decode: moq.Timestamp?, val duration: moq.Timestamp?, val payload: rust2.std.Bytes, val keyframe: kotlin.Boolean) : rust2.std.Arg<moq.MuxContainerFrame> {
 	fun debug(): kotlin.String
 }
 data class MuxContainerTimestampRewind(val timestamp: moq.Timestamp, val floor: moq.Timestamp) {
@@ -653,12 +627,12 @@ data class MuxCodecFlacConfig(@get:kotlin.jvm.JvmName("getMinBlockSize") val min
 data class MuxCodecH264Sps(@get:kotlin.jvm.JvmName("getProfile") val profile: kotlin.UByte, @get:kotlin.jvm.JvmName("getConstraints") val constraints: kotlin.UByte, @get:kotlin.jvm.JvmName("getLevel") val level: kotlin.UByte, @get:kotlin.jvm.JvmName("getCodedWidth") val codedWidth: kotlin.UInt, @get:kotlin.jvm.JvmName("getCodedHeight") val codedHeight: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(nal: rust2.std.Bytes): moq.MuxCodecH264Sps
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(nal: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecH264Sps
 	}
 }
 data class MuxCodecMp3Config(@get:kotlin.jvm.JvmName("getSampleRate") val sampleRate: kotlin.UInt, @get:kotlin.jvm.JvmName("getChannelCount") val channelCount: kotlin.UInt) {
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecMp3ErrorException::class) fun parse(data: rust2.std.Bytes): moq.MuxCodecMp3Config
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecMp3ErrorException::class) fun parse(data: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecMp3Config
 	}
 }
 class MuxCodecOpusMapping internal constructor() {
@@ -668,7 +642,6 @@ class MuxCodecOpusMapping internal constructor() {
 	@kotlin.jvm.JvmName("family") fun family(): kotlin.UByte
 	@kotlin.jvm.JvmName("streams") fun streams(): kotlin.UByte
 	@kotlin.jvm.JvmName("coupled") fun coupled(): kotlin.UByte
-	fun table(): rust2.std.Bytes
 }
 data class MuxContainerCtsWire(val _0: moq.MuxContainerKind)
 data class MuxContainerFmp4Fragment(val data: rust2.std.Bytes, val independent: kotlin.Boolean, val duration: rust2.std.Duration) {
@@ -1167,7 +1140,7 @@ enum class MuxCatalogCatalogFormat(internal val value: Int) {
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxCatalogCatalogFormat
 		@kotlin.jvm.JvmStatic val DEFAULT: moq.MuxCatalogCatalogFormat
-		@kotlin.jvm.JvmStatic fun detect(name: rust2.std.Str): moq.MuxCatalogCatalogFormat?
+		@kotlin.jvm.JvmStatic fun detect(name: rust2.std.Arg<rust2.std.Str>): moq.MuxCatalogCatalogFormat?
 	}
 }
 enum class MuxContainerKind(internal val value: Int) {
@@ -1384,7 +1357,6 @@ sealed class MuxContainerFmp4Chunk {
 	data class Init(val _0: rust2.std.Bytes) : MuxContainerFmp4Chunk()
 	data class Fragment(val _0: moq.MuxContainerFmp4Fragment) : MuxContainerFmp4Chunk()
 	fun debug(): kotlin.String
-	fun data(): rust2.std.Bytes
 	fun intoData(): rust2.std.Bytes
 	fun init(): rust2.std.Bytes?
 	fun fragment(): moq.MuxContainerFmp4Fragment?
@@ -1541,10 +1513,10 @@ enum class Level(internal val value: Int) : rust2.std.Keyable {
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ParkRefMut : ParkRef {
 	fun hold(cx: rust2.std.Waker): moq.BorrowedWaiter
 }
-class BorrowedPark internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Park>(ptr, len, node, epoch, lenders), ParkRef {
+class BorrowedPark internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Park>(_Native, ptr, len, node, epoch, lenders), ParkRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedParkMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Park>(ptr, len, node, epoch, lenders), ParkRefMut {
+class BorrowedParkMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Park>(_Native, ptr, len, node, epoch, lenders), ParkRefMut {
 	override fun debug(): kotlin.String
 }
 class Park internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ParkRefMut {
@@ -1564,8 +1536,8 @@ class Park internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun batch(poll: () -> rust2.std.Str): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface WaiterRefMut : WaiterRef {}
-class BorrowedWaiter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Waiter>(ptr, len, node, epoch, lenders), WaiterRef {}
-class BorrowedWaiterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Waiter>(ptr, len, node, epoch, lenders), WaiterRefMut {}
+class BorrowedWaiter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Waiter>(_Native, ptr, len, node, epoch, lenders), WaiterRef {}
+class BorrowedWaiterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Waiter>(_Native, ptr, len, node, epoch, lenders), WaiterRefMut {}
 class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, WaiterRefMut {
 	override fun close()
 	companion object {
@@ -1583,10 +1555,10 @@ class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun take(): moq.WaiterList
 	fun wake()
 }
-class BorrowedWaiterList internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<WaiterList>(ptr, len, node, epoch, lenders), WaiterListRef {
+class BorrowedWaiterList internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<WaiterList>(_Native, ptr, len, node, epoch, lenders), WaiterListRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedWaiterListMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<WaiterList>(ptr, len, node, epoch, lenders), WaiterListRefMut {
+class BorrowedWaiterListMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<WaiterList>(_Native, ptr, len, node, epoch, lenders), WaiterListRefMut {
 	override fun debug(): kotlin.String
 }
 class WaiterList internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, WaiterListRefMut {
@@ -1602,11 +1574,11 @@ class WaiterList internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface DecodeErrorRefMut : DecodeErrorRef {}
-class BorrowedDecodeError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DecodeError>(ptr, len, node, epoch, lenders), DecodeErrorRef {
+class BorrowedDecodeError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DecodeError>(_Native, ptr, len, node, epoch, lenders), DecodeErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedDecodeErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DecodeError>(ptr, len, node, epoch, lenders), DecodeErrorRefMut {
+class BorrowedDecodeErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DecodeError>(_Native, ptr, len, node, epoch, lenders), DecodeErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -1620,61 +1592,58 @@ class DecodeError internal constructor(raw: Long, lent: Boolean = false) : AutoC
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface DriverRefMut : DriverRef {
 	@kotlin.jvm.JvmName("poll-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun poll(now: moq.ClockInstant, waiter: moq.WaiterRef): moq.ClockInstant?
-	@kotlin.jvm.JvmName("poll") @kotlin.jvm.Throws(ErrorException::class) fun `poll-java`(_0: moq.ClockInstant?, _1: moq.WaiterRef): moq.ClockInstant?
 }
-class BorrowedDriver internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Driver>(ptr, len, node, epoch, lenders), DriverRef {
+class BorrowedDriver internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Driver>(_Native, ptr, len, node, epoch, lenders), DriverRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedDriverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Driver>(ptr, len, node, epoch, lenders), DriverRefMut {
+class BorrowedDriverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Driver>(_Native, ptr, len, node, epoch, lenders), DriverRefMut {
 	override fun debug(): kotlin.String
 }
 class Driver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, DriverRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface IdentityRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface IdentityRef : kotlin.Comparable<IdentityRef> {
+	fun partialCompareTo(other: IdentityRef): kotlin.Int?
+	override fun compareTo(other: IdentityRef): kotlin.Int
 	fun clone(): Identity
 	fun asStr(): BorrowedStr
 	fun isMinted(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface IdentityRefMut : IdentityRef {}
-class BorrowedIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Identity>(ptr, len, node, epoch, lenders), IdentityRef, kotlin.Comparable<IdentityRef> {
+class BorrowedIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Identity>(_Native, ptr, len, node, epoch, lenders), IdentityRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: IdentityRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Identity>(ptr, len, node, epoch, lenders), IdentityRefMut, kotlin.Comparable<IdentityRef> {
+class BorrowedIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Identity>(_Native, ptr, len, node, epoch, lenders), IdentityRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: IdentityRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, IdentityRefMut, kotlin.Comparable<Identity> {
+class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, IdentityRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: moq.Identity): kotlin.Int?
-	override fun compareTo(other: moq.Identity): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic fun random(): moq.Identity
 	}
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PathRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PathRef : kotlin.Comparable<PathRef> {
+	fun partialCompareTo(other: PathRef): kotlin.Int?
+	override fun compareTo(other: PathRef): kotlin.Int
 	fun clone(): Path
 	fun hasPrefix(prefix: moq.PathRef): kotlin.Boolean
 	fun stripPrefix(prefix: moq.PathRef): moq.Path?
 	@kotlin.jvm.JvmName("head-kotlin") fun head(n: rust2.std.USize): moq.Path?
-	@kotlin.jvm.JvmName("head") fun `head-java`(_0: rust2.std.USize?): moq.Path?
 	fun asStr(): BorrowedStr
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
-	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
 	@kotlin.jvm.Throws(PathErrorException::class) fun join(other: moq.PathRef): moq.Path
 	@kotlin.jvm.Throws(PathErrorException::class) fun resolve(rel: moq.PathRelativeRef): moq.Path
 	fun tryResolve(rel: moq.PathRelativeRef): moq.Path?
@@ -1682,68 +1651,62 @@ class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PathRefMut : PathRef {}
-class BorrowedPath internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Path>(ptr, len, node, epoch, lenders), PathRef, kotlin.Comparable<PathRef> {
+class BorrowedPath internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Path>(_Native, ptr, len, node, epoch, lenders), PathRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: PathRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedPathMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Path>(ptr, len, node, epoch, lenders), PathRefMut, kotlin.Comparable<PathRef> {
+class BorrowedPathMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Path>(_Native, ptr, len, node, epoch, lenders), PathRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: PathRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PathRefMut, kotlin.Comparable<Path> {
+class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PathRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: moq.Path): kotlin.Int?
-	override fun compareTo(other: moq.Path): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Path
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Str): moq.Path
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Arg<rust2.std.Str>): moq.Path
 		@kotlin.jvm.JvmStatic fun fromStatic(s: rust2.std.StaticStr): moq.Path
 		@kotlin.jvm.JvmStatic fun empty(): moq.Path
 	}
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixRef : kotlin.Comparable<PrefixRef> {
+	fun partialCompareTo(other: PrefixRef): kotlin.Int?
+	override fun compareTo(other: PrefixRef): kotlin.Int
 	fun clone(): Prefix
 	fun asStr(): BorrowedStr
 	fun isEmpty(): kotlin.Boolean
-	fun matches(path: rust2.std.Str): kotlin.Boolean
-	fun overlaps(path: rust2.std.Str): kotlin.Boolean
-	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Str): moq.Prefix
-	fun rebase(root: rust2.std.Str): moq.Prefix?
+	fun matches(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun overlaps(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Arg<rust2.std.Str>): moq.Prefix
+	fun rebase(root: rust2.std.Arg<rust2.std.Str>): moq.Prefix?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixRefMut : PrefixRef {}
-class BorrowedPrefix internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Prefix>(ptr, len, node, epoch, lenders), PrefixRef, kotlin.Comparable<PrefixRef> {
+class BorrowedPrefix internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Prefix>(_Native, ptr, len, node, epoch, lenders), PrefixRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: PrefixRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedPrefixMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Prefix>(ptr, len, node, epoch, lenders), PrefixRefMut, kotlin.Comparable<PrefixRef> {
+class BorrowedPrefixMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Prefix>(_Native, ptr, len, node, epoch, lenders), PrefixRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: PrefixRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PrefixRefMut, kotlin.Comparable<Prefix> {
+class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PrefixRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: moq.Prefix): kotlin.Int?
-	override fun compareTo(other: moq.Prefix): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Prefix
 		@kotlin.jvm.JvmStatic fun all(): moq.Prefix
@@ -1751,27 +1714,26 @@ class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixesRef {
 	fun clone(): Prefixes
-	fun matches(path: rust2.std.Str): kotlin.Boolean
+	fun matches(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun covers(other: moq.PrefixesRef): kotlin.Boolean
-	fun overlaps(path: rust2.std.Str): kotlin.Boolean
+	fun overlaps(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun intersect(other: moq.PrefixesRef): moq.Prefixes
-	fun rebase(root: rust2.std.Str): moq.Prefixes
-	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Str): moq.Prefixes
+	fun rebase(root: rust2.std.Arg<rust2.std.Str>): moq.Prefixes
+	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Arg<rust2.std.Str>): moq.Prefixes
 	fun iter(): kotlin.collections.List<moq.Prefix>
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
-	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixesRefMut : PrefixesRef {
 	fun insert(prefix: moq.Prefix): kotlin.Boolean
 }
-class BorrowedPrefixes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Prefixes>(ptr, len, node, epoch, lenders), PrefixesRef {
+class BorrowedPrefixes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Prefixes>(_Native, ptr, len, node, epoch, lenders), PrefixesRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedPrefixesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Prefixes>(ptr, len, node, epoch, lenders), PrefixesRefMut {
+class BorrowedPrefixesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Prefixes>(_Native, ptr, len, node, epoch, lenders), PrefixesRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -1790,15 +1752,12 @@ class Prefixes internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ServerRef {
 	fun clone(): Server
 	@kotlin.jvm.JvmName("deadline-kotlin") fun deadline(arrived: moq.ClockInstant): moq.ClockInstant?
-	@kotlin.jvm.JvmName("deadline") fun `deadline-java`(_0: moq.ClockInstant?): moq.ClockInstant?
 	@kotlin.jvm.JvmName("acceptSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun acceptSession(now: moq.ClockInstant, session: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
-	@kotlin.jvm.JvmName("acceptSession") @kotlin.jvm.Throws(ErrorException::class) suspend fun `acceptSession-java`(_0: moq.ClockInstant?, _1: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
 	@kotlin.jvm.JvmName("handshakeSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun handshakeSession(now: moq.ClockInstant, session: moq.TransportMemorySession): moq.ServerHandshake
-	@kotlin.jvm.JvmName("handshakeSession") @kotlin.jvm.Throws(ErrorException::class) suspend fun `handshakeSession-java`(_0: moq.ClockInstant?, _1: moq.TransportMemorySession): moq.ServerHandshake
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ServerRefMut : ServerRef {}
-class BorrowedServer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Server>(ptr, len, node, epoch, lenders), ServerRef {}
-class BorrowedServerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Server>(ptr, len, node, epoch, lenders), ServerRefMut {}
+class BorrowedServer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Server>(_Native, ptr, len, node, epoch, lenders), ServerRef {}
+class BorrowedServerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Server>(_Native, ptr, len, node, epoch, lenders), ServerRefMut {}
 class Server internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ServerRefMut {
 	override fun close()
 	fun withPublisherProducer(publish: moq.OriginProducerRef): moq.Server
@@ -1837,12 +1796,12 @@ class Server internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface SessionRefMut : SessionRef {}
-class BorrowedSession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Session>(ptr, len, node, epoch, lenders), SessionRef {
+class BorrowedSession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Session>(_Native, ptr, len, node, epoch, lenders), SessionRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedSessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Session>(ptr, len, node, epoch, lenders), SessionRefMut {
+class BorrowedSessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Session>(_Native, ptr, len, node, epoch, lenders), SessionRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -1858,11 +1817,10 @@ class Session internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun clone(): Client
 	fun url(): moq.BorrowedUrl?
 	@kotlin.jvm.JvmName("connectSession-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun connectSession(now: moq.ClockInstant, session: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
-	@kotlin.jvm.JvmName("connectSession") @kotlin.jvm.Throws(ErrorException::class) suspend fun `connectSession-java`(_0: moq.ClockInstant?, _1: moq.TransportMemorySession): kotlin.Pair<moq.Session, moq.Driver>
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClientRefMut : ClientRef {}
-class BorrowedClient internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Client>(ptr, len, node, epoch, lenders), ClientRef {}
-class BorrowedClientMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Client>(ptr, len, node, epoch, lenders), ClientRefMut {}
+class BorrowedClient internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Client>(_Native, ptr, len, node, epoch, lenders), ClientRef {}
+class BorrowedClientMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Client>(_Native, ptr, len, node, epoch, lenders), ClientRefMut {}
 class Client internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClientRefMut {
 	override fun close()
 	fun withPublisherProducer(publish: moq.OriginProducerRef): moq.Client
@@ -1884,25 +1842,19 @@ class Client internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Client
 	}
 }
-class BorrowedSessionError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.SessionError>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.SessionError
-}
-class BorrowedStreamError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.StreamError>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.StreamError
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ErrorRef {
 	fun clone(): Error
-	fun session(): BorrowedSessionError?
-	fun stream(): BorrowedStreamError?
+	fun session(): Ref<moq.SessionError>?
+	fun stream(): Ref<moq.StreamError>?
 	fun retry(): moq.Retry
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ErrorRefMut : ErrorRef {}
-class BorrowedError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Error>(ptr, len, node, epoch, lenders), ErrorRef {
+class BorrowedError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Error>(_Native, ptr, len, node, epoch, lenders), ErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Error>(ptr, len, node, epoch, lenders), ErrorRefMut {
+class BorrowedErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Error>(_Native, ptr, len, node, epoch, lenders), ErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -1940,10 +1892,10 @@ class Version internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface VersionsRefMut : VersionsRef {}
-class BorrowedVersions internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Versions>(ptr, len, node, epoch, lenders), VersionsRef {
+class BorrowedVersions internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Versions>(_Native, ptr, len, node, epoch, lenders), VersionsRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedVersionsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Versions>(ptr, len, node, epoch, lenders), VersionsRefMut {
+class BorrowedVersionsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Versions>(_Native, ptr, len, node, epoch, lenders), VersionsRefMut {
 	override fun debug(): kotlin.String
 }
 class Versions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, VersionsRefMut {
@@ -1956,19 +1908,17 @@ class Versions internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockClockRef {
 	fun clone(): ClockClock
 	@kotlin.jvm.JvmName("now-kotlin") fun now(): moq.ClockInstant
-	@kotlin.jvm.JvmName("now") fun `now-java`(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("wall-kotlin") fun wall(): moq.ClockWall
-	@kotlin.jvm.JvmName("wall") fun `wall-java`(): moq.ClockWall?
 	fun suspended(): rust2.std.Duration
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockClockRefMut : ClockClockRef {}
-class BorrowedClockClock internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockClock>(ptr, len, node, epoch, lenders), ClockClockRef {
+class BorrowedClockClock internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockClock>(_Native, ptr, len, node, epoch, lenders), ClockClockRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedClockClockMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockClock>(ptr, len, node, epoch, lenders), ClockClockRefMut {
+class BorrowedClockClockMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockClock>(_Native, ptr, len, node, epoch, lenders), ClockClockRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -1990,10 +1940,10 @@ class ClockClock internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	@kotlin.jvm.JvmName("set") fun set(at: moq.ClockInstant?)
 	suspend fun poll()
 }
-class BorrowedClockDeadline internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockDeadline>(ptr, len, node, epoch, lenders), ClockDeadlineRef {
+class BorrowedClockDeadline internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockDeadline>(_Native, ptr, len, node, epoch, lenders), ClockDeadlineRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedClockDeadlineMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockDeadline>(ptr, len, node, epoch, lenders), ClockDeadlineRefMut {
+class BorrowedClockDeadlineMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockDeadline>(_Native, ptr, len, node, epoch, lenders), ClockDeadlineRefMut {
 	override fun debug(): kotlin.String
 }
 class ClockDeadline internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClockDeadlineRefMut {
@@ -2007,16 +1957,14 @@ class ClockDeadline internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockDeadlinesRef {
 	fun clone(): ClockDeadlines
 	@kotlin.jvm.JvmName("advance-kotlin") fun advance(now: moq.ClockInstant)
-	@kotlin.jvm.JvmName("advance") fun `advance-java`(_0: moq.ClockInstant?)
 	@kotlin.jvm.JvmName("park") fun park(waiter: moq.WaiterRef): moq.ClockInstant?
 	@kotlin.jvm.JvmName("next") fun next(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("now-kotlin") fun now(): moq.ClockInstant
-	@kotlin.jvm.JvmName("now") fun `now-java`(): moq.ClockInstant?
 	fun enter(): moq.ClockEntered
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockDeadlinesRefMut : ClockDeadlinesRef {}
-class BorrowedClockDeadlines internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockDeadlines>(ptr, len, node, epoch, lenders), ClockDeadlinesRef {}
-class BorrowedClockDeadlinesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockDeadlines>(ptr, len, node, epoch, lenders), ClockDeadlinesRefMut {}
+class BorrowedClockDeadlines internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockDeadlines>(_Native, ptr, len, node, epoch, lenders), ClockDeadlinesRef {}
+class BorrowedClockDeadlinesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockDeadlines>(_Native, ptr, len, node, epoch, lenders), ClockDeadlinesRefMut {}
 class ClockDeadlines internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClockDeadlinesRefMut {
 	override fun close()
 	companion object {
@@ -2027,10 +1975,10 @@ class ClockDeadlines internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockEnteredRefMut : ClockEnteredRef {}
-class BorrowedClockEntered internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockEntered>(ptr, len, node, epoch, lenders), ClockEnteredRef {
+class BorrowedClockEntered internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockEntered>(_Native, ptr, len, node, epoch, lenders), ClockEnteredRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedClockEnteredMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockEntered>(ptr, len, node, epoch, lenders), ClockEnteredRefMut {
+class BorrowedClockEnteredMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockEntered>(_Native, ptr, len, node, epoch, lenders), ClockEnteredRefMut {
 	override fun debug(): kotlin.String
 }
 class ClockEntered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClockEnteredRefMut {
@@ -2040,23 +1988,20 @@ class ClockEntered internal constructor(raw: Long, lent: Boolean = false) : Auto
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockManualRef {
 	fun clone(): ClockManual
 	@kotlin.jvm.JvmName("now-kotlin") fun now(): moq.ClockInstant
-	@kotlin.jvm.JvmName("now") fun `now-java`(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("wall-kotlin") fun wall(): moq.ClockWall
-	@kotlin.jvm.JvmName("wall") fun `wall-java`(): moq.ClockWall?
 	fun suspended(): rust2.std.Duration
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockManualRefMut : ClockManualRef {
 	fun advance(duration: rust2.std.Duration)
 	@kotlin.jvm.JvmName("stepWall-kotlin") fun stepWall(wall: moq.ClockWall)
-	@kotlin.jvm.JvmName("stepWall") fun `stepWall-java`(_0: moq.ClockWall?)
 	fun setDrift(ppm: kotlin.Int)
 	fun suspend(duration: rust2.std.Duration)
 }
-class BorrowedClockManual internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockManual>(ptr, len, node, epoch, lenders), ClockManualRef {
+class BorrowedClockManual internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockManual>(_Native, ptr, len, node, epoch, lenders), ClockManualRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedClockManualMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockManual>(ptr, len, node, epoch, lenders), ClockManualRefMut {
+class BorrowedClockManualMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockManual>(_Native, ptr, len, node, epoch, lenders), ClockManualRefMut {
 	override fun debug(): kotlin.String
 }
 class ClockManual internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClockManualRefMut {
@@ -2070,8 +2015,8 @@ class ClockManual internal constructor(raw: Long, lent: Boolean = false) : AutoC
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockRngRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockRngRefMut : ClockRngRef {}
-class BorrowedClockRng internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockRng>(ptr, len, node, epoch, lenders), ClockRngRef {}
-class BorrowedClockRngMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockRng>(ptr, len, node, epoch, lenders), ClockRngRefMut {}
+class BorrowedClockRng internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockRng>(_Native, ptr, len, node, epoch, lenders), ClockRngRef {}
+class BorrowedClockRngMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockRng>(_Native, ptr, len, node, epoch, lenders), ClockRngRefMut {}
 class ClockRng internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClockRngRefMut {
 	override fun close()
 }
@@ -2080,11 +2025,10 @@ class ClockRng internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClockIntervalRefMut : ClockIntervalRef {
 	@kotlin.jvm.JvmName("tick-kotlin") suspend fun tick(): moq.ClockInstant
-	@kotlin.jvm.JvmName("tick") suspend fun `tick-java`(): moq.ClockInstant?
 	fun setMissedTickBehavior(missed: moq.ClockMissedTickBehavior)
 }
-class BorrowedClockInterval internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockInterval>(ptr, len, node, epoch, lenders), ClockIntervalRef {}
-class BorrowedClockIntervalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockInterval>(ptr, len, node, epoch, lenders), ClockIntervalRefMut {}
+class BorrowedClockInterval internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClockInterval>(_Native, ptr, len, node, epoch, lenders), ClockIntervalRef {}
+class BorrowedClockIntervalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClockInterval>(_Native, ptr, len, node, epoch, lenders), ClockIntervalRefMut {}
 class ClockInterval internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClockIntervalRefMut {
 	override fun close()
 }
@@ -2106,10 +2050,10 @@ class ClockWallMap internal constructor(raw: Long, lent: Boolean = false) : Auto
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface CoopBudgetRefMut : CoopBudgetRef {
 	suspend fun pollYield()
 }
-class BorrowedCoopBudget internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CoopBudget>(ptr, len, node, epoch, lenders), CoopBudgetRef {
+class BorrowedCoopBudget internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CoopBudget>(_Native, ptr, len, node, epoch, lenders), CoopBudgetRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedCoopBudgetMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CoopBudget>(ptr, len, node, epoch, lenders), CoopBudgetRefMut {
+class BorrowedCoopBudgetMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CoopBudget>(_Native, ptr, len, node, epoch, lenders), CoopBudgetRefMut {
 	override fun debug(): kotlin.String
 }
 class CoopBudget internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CoopBudgetRefMut {
@@ -2119,15 +2063,9 @@ class CoopBudget internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(passes: kotlin.UInt): moq.CoopBudget
 	}
 }
-class BorrowedOptionHangCatalogStats internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogStats?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogStats?
-}
-class BorrowedOptionHangCatalogEcho internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogEcho?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogEcho?
-}
-class BorrowedListPairStrHangCatalogInclude internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogInclude>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogInclude>>
-}
+sealed interface RustOptionHangCatalogStats
+sealed interface RustOptionHangCatalogEcho
+sealed interface RustMapTupleStringHangCatalogInclude
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogRef {
 	fun clone(): HangCatalog
 	val videoGet: moq.BorrowedHangCatalogVideo
@@ -2136,9 +2074,9 @@ class BorrowedListPairStrHangCatalogInclude internal constructor(ptr: Long, len:
 	val textGet: moq.BorrowedHangCatalogText
 	val jsonGet: moq.BorrowedHangCatalogJson
 	val binaryGet: moq.BorrowedHangCatalogBinary
-	val statsGet: BorrowedOptionHangCatalogStats
-	val echoGet: BorrowedOptionHangCatalogEcho
-	val includeGet: BorrowedListPairStrHangCatalogInclude
+	val statsGet: Ref<moq.RustOptionHangCatalogStats>
+	val echoGet: Ref<moq.RustOptionHangCatalogEcho>
+	val includeGet: Ref<moq.RustMapTupleStringHangCatalogInclude>
 	val skippedGet: moq.BorrowedHangCatalogSkipped
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
 	fun withoutExt(): moq.HangCatalog
@@ -2159,12 +2097,12 @@ class BorrowedListPairStrHangCatalogInclude internal constructor(ptr: Long, len:
 	fun includeSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogInclude>>)
 	fun skippedSet(value: moq.HangCatalogSkipped)
 }
-class BorrowedHangCatalog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalog>(ptr, len, node, epoch, lenders), HangCatalogRef {
+class BorrowedHangCatalog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalog>(_Native, ptr, len, node, epoch, lenders), HangCatalogRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalog>(ptr, len, node, epoch, lenders), HangCatalogRefMut {
+class BorrowedHangCatalogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalog>(_Native, ptr, len, node, epoch, lenders), HangCatalogRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2179,8 +2117,8 @@ class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic val DEFAULTNAME: rust2.std.Str
 		@kotlin.jvm.JvmStatic fun defaultTrackInfo(): moq.TrackInfo
 		@kotlin.jvm.JvmStatic fun defaultSubscription(): moq.TrackSubscription
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Bytes): moq.HangCatalog
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalog
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalog_ExtraRef {
@@ -2191,9 +2129,9 @@ class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	val textGet: moq.BorrowedHangCatalogText
 	val jsonGet: moq.BorrowedHangCatalogJson
 	val binaryGet: moq.BorrowedHangCatalogBinary
-	val statsGet: BorrowedOptionHangCatalogStats
-	val echoGet: BorrowedOptionHangCatalogEcho
-	val includeGet: BorrowedListPairStrHangCatalogInclude
+	val statsGet: Ref<moq.RustOptionHangCatalogStats>
+	val echoGet: Ref<moq.RustOptionHangCatalogEcho>
+	val includeGet: Ref<moq.RustMapTupleStringHangCatalogInclude>
 	val extGet: moq.BorrowedHangCatalog_Extra_
 	val skippedGet: moq.BorrowedHangCatalogSkipped
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
@@ -2216,12 +2154,12 @@ class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun extSet(value: moq.HangCatalog_Extra_)
 	fun skippedSet(value: moq.HangCatalogSkipped)
 }
-class BorrowedHangCatalog_Extra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalog_Extra>(ptr, len, node, epoch, lenders), HangCatalog_ExtraRef {
+class BorrowedHangCatalog_Extra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalog_Extra>(_Native, ptr, len, node, epoch, lenders), HangCatalog_ExtraRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalog_ExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalog_Extra>(ptr, len, node, epoch, lenders), HangCatalog_ExtraRefMut {
+class BorrowedHangCatalog_ExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalog_Extra>(_Native, ptr, len, node, epoch, lenders), HangCatalog_ExtraRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2233,8 +2171,8 @@ class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) :
 	override fun hashCode(): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalog_Extra
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Bytes): moq.HangCatalog_Extra
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalog_Extra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog_Extra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog_Extra
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogExtRef {
@@ -2245,9 +2183,9 @@ class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) :
 	val textGet: moq.BorrowedHangCatalogText
 	val jsonGet: moq.BorrowedHangCatalogJson
 	val binaryGet: moq.BorrowedHangCatalogBinary
-	val statsGet: BorrowedOptionHangCatalogStats
-	val echoGet: BorrowedOptionHangCatalogEcho
-	val includeGet: BorrowedListPairStrHangCatalogInclude
+	val statsGet: Ref<moq.RustOptionHangCatalogStats>
+	val echoGet: Ref<moq.RustOptionHangCatalogEcho>
+	val includeGet: Ref<moq.RustMapTupleStringHangCatalogInclude>
 	val extGet: moq.BorrowedMuxContainerTsExt
 	val skippedGet: moq.BorrowedHangCatalogSkipped
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
@@ -2270,12 +2208,12 @@ class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) :
 	fun extSet(value: moq.MuxContainerTsExt)
 	fun skippedSet(value: moq.HangCatalogSkipped)
 }
-class BorrowedHangCatalogExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogExt>(ptr, len, node, epoch, lenders), HangCatalogExtRef {
+class BorrowedHangCatalogExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogExt>(_Native, ptr, len, node, epoch, lenders), HangCatalogExtRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogExt>(ptr, len, node, epoch, lenders), HangCatalogExtRefMut {
+class BorrowedHangCatalogExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogExt>(_Native, ptr, len, node, epoch, lenders), HangCatalogExtRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2287,8 +2225,8 @@ class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : Au
 	override fun hashCode(): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogExt
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Bytes): moq.HangCatalogExt
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalogExt
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogExt
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogExt
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangErrorRef {
@@ -2296,11 +2234,11 @@ class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangErrorRefMut : HangErrorRef {}
-class BorrowedHangError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangError>(ptr, len, node, epoch, lenders), HangErrorRef {
+class BorrowedHangError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangError>(_Native, ptr, len, node, epoch, lenders), HangErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedHangErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangError>(ptr, len, node, epoch, lenders), HangErrorRefMut {
+class BorrowedHangErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangError>(_Native, ptr, len, node, epoch, lenders), HangErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -2313,21 +2251,18 @@ class HangError internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun clone(): MuxClock
 	fun now(): moq.Timestamp
 	@kotlin.jvm.JvmName("capture-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun capture(at: moq.ClockInstant): moq.Timestamp
-	@kotlin.jvm.JvmName("capture") @kotlin.jvm.Throws(MuxErrorException::class) fun `capture-java`(_0: moq.ClockInstant?): moq.Timestamp
 	@kotlin.jvm.JvmName("timescale-kotlin") fun timescale(): moq.Timescale
-	@kotlin.jvm.JvmName("timescale") fun `timescale-java`(): moq.Timescale?
 	fun wall(): moq.HangCatalogClock?
 	@kotlin.jvm.JvmName("wallClock-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun wallClock(pts: moq.Timestamp): moq.ClockWall
-	@kotlin.jvm.JvmName("wallClock") @kotlin.jvm.Throws(MuxErrorException::class) fun `wallClock-java`(_0: moq.Timestamp): moq.ClockWall?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxClockRefMut : MuxClockRef {}
-class BorrowedMuxClock internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxClock>(ptr, len, node, epoch, lenders), MuxClockRef {
+class BorrowedMuxClock internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxClock>(_Native, ptr, len, node, epoch, lenders), MuxClockRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxClockMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxClock>(ptr, len, node, epoch, lenders), MuxClockRefMut {
+class BorrowedMuxClockMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxClock>(_Native, ptr, len, node, epoch, lenders), MuxClockRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2344,15 +2279,13 @@ class MuxClock internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("at-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun at(epoch: moq.ClockInstant, wall: moq.ClockWall): moq.MuxClock
 	}
 }
-class BorrowedOptionBandwidthLimit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.BandwidthLimit?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.BandwidthLimit?
-}
+sealed interface RustOptionBandwidthLimit
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxIngestRef {
 	fun clone(): MuxIngest
 	val maxAgeGet: rust2.std.Duration?
 	val bandwidthGet: moq.BorrowedBandwidthAllocator
 	val lingerGet: rust2.std.Duration
-	val rateGet: BorrowedOptionBandwidthLimit
+	val rateGet: Ref<moq.RustOptionBandwidthLimit>
 	fun catalog(): moq.MuxCatalogConfig
 	fun debug(): kotlin.String
 }
@@ -2362,10 +2295,10 @@ class BorrowedOptionBandwidthLimit internal constructor(ptr: Long, len: Long, no
 	fun lingerSet(value: rust2.std.Duration)
 	fun rateSet(value: moq.BandwidthLimit?)
 }
-class BorrowedMuxIngest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxIngest>(ptr, len, node, epoch, lenders), MuxIngestRef {
+class BorrowedMuxIngest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxIngest>(_Native, ptr, len, node, epoch, lenders), MuxIngestRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxIngestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxIngest>(ptr, len, node, epoch, lenders), MuxIngestRefMut {
+class BorrowedMuxIngestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxIngest>(_Native, ptr, len, node, epoch, lenders), MuxIngestRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxIngest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxIngestRefMut {
@@ -2377,8 +2310,8 @@ class MuxIngest internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxLingerUnitRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxLingerUnitRefMut : MuxLingerUnitRef {}
-class BorrowedMuxLingerUnit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxLingerUnit>(ptr, len, node, epoch, lenders), MuxLingerUnitRef {}
-class BorrowedMuxLingerUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxLingerUnit>(ptr, len, node, epoch, lenders), MuxLingerUnitRefMut {}
+class BorrowedMuxLingerUnit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxLingerUnit>(_Native, ptr, len, node, epoch, lenders), MuxLingerUnitRef {}
+class BorrowedMuxLingerUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxLingerUnit>(_Native, ptr, len, node, epoch, lenders), MuxLingerUnitRefMut {}
 class MuxLingerUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxLingerUnitRefMut {
 	override fun close()
 	suspend fun wait()
@@ -2393,12 +2326,10 @@ class MuxLingerUnit internal constructor(raw: Long, lent: Boolean = false) : Aut
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxPacerRefMut : MuxPacerRef {
 	@kotlin.jvm.JvmName("pace-kotlin") fun pace(ts: moq.Timestamp, now: moq.ClockInstant): moq.ClockInstant
-	@kotlin.jvm.JvmName("pace") fun `pace-java`(_0: moq.Timestamp, _1: moq.ClockInstant?): moq.ClockInstant?
 	@kotlin.jvm.JvmName("hurry-kotlin") fun hurry(ts: moq.Timestamp, now: moq.ClockInstant): moq.ClockInstant
-	@kotlin.jvm.JvmName("hurry") fun `hurry-java`(_0: moq.Timestamp, _1: moq.ClockInstant?): moq.ClockInstant?
 }
-class BorrowedMuxPacer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxPacer>(ptr, len, node, epoch, lenders), MuxPacerRef {}
-class BorrowedMuxPacerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxPacer>(ptr, len, node, epoch, lenders), MuxPacerRefMut {}
+class BorrowedMuxPacer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxPacer>(_Native, ptr, len, node, epoch, lenders), MuxPacerRef {}
+class BorrowedMuxPacerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxPacer>(_Native, ptr, len, node, epoch, lenders), MuxPacerRefMut {}
 class MuxPacer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxPacerRefMut {
 	override fun close()
 	fun withLead(lead: rust2.std.Duration): moq.MuxPacer
@@ -2411,8 +2342,8 @@ class MuxPacer internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun broadcast(): moq.BroadcastConsumer
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxBindingRefMut : MuxBindingRef {}
-class BorrowedMuxBinding internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxBinding>(ptr, len, node, epoch, lenders), MuxBindingRef {}
-class BorrowedMuxBindingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxBinding>(ptr, len, node, epoch, lenders), MuxBindingRefMut {}
+class BorrowedMuxBinding internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxBinding>(_Native, ptr, len, node, epoch, lenders), MuxBindingRef {}
+class BorrowedMuxBindingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxBinding>(_Native, ptr, len, node, epoch, lenders), MuxBindingRefMut {}
 class MuxBinding internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxBindingRefMut {
 	override fun close()
 	companion object {
@@ -2429,14 +2360,14 @@ class MuxBinding internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun resolveReference(rel: moq.PathRelative?): moq.Path?
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun resolve(rel: moq.PathRelative?): moq.BroadcastConsumer
 	@kotlin.jvm.Throws(MuxErrorException::class) fun bind(rel: moq.PathRelative?): moq.MuxBinding
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun subscribeTrack(rel: moq.PathRelative?, name: Ref<Str>): moq.TrackSubscriber
 	@kotlin.jvm.Throws(MuxErrorException::class) fun follow(rel: moq.PathRelative?): moq.MuxFollowIdentities
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSourceRefMut : MuxSourceRef {}
-class BorrowedMuxSource internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSource>(ptr, len, node, epoch, lenders), MuxSourceRef {}
-class BorrowedMuxSourceMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSource>(ptr, len, node, epoch, lenders), MuxSourceRefMut {}
+class BorrowedMuxSource internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSource>(_Native, ptr, len, node, epoch, lenders), MuxSourceRef {}
+class BorrowedMuxSourceMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSource>(_Native, ptr, len, node, epoch, lenders), MuxSourceRefMut {}
 class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSourceRefMut {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun subscribeTrack(rel: moq.PathRelative?, name: rust2.std.Str): moq.TrackSubscriber
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(origin: moq.OriginConsumer, broadcast: moq.BroadcastConsumer): moq.MuxSource
 	}
@@ -2446,11 +2377,11 @@ class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxErrorRefMut : MuxErrorRef {}
-class BorrowedMuxError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxError>(ptr, len, node, epoch, lenders), MuxErrorRef {
+class BorrowedMuxError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxError>(_Native, ptr, len, node, epoch, lenders), MuxErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxError>(ptr, len, node, epoch, lenders), MuxErrorRefMut {
+class BorrowedMuxErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxError>(_Native, ptr, len, node, epoch, lenders), MuxErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -2491,10 +2422,10 @@ class TokioDuration internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun healthySet(value: moq.TokioDuration?)
 	fun timeoutSet(value: moq.MoqTokioCliBound?)
 }
-class BorrowedTokioBackoff internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioBackoff>(ptr, len, node, epoch, lenders), TokioBackoffRef {
+class BorrowedTokioBackoff internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioBackoff>(_Native, ptr, len, node, epoch, lenders), TokioBackoffRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioBackoffMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioBackoff>(ptr, len, node, epoch, lenders), TokioBackoffRefMut {
+class BorrowedTokioBackoffMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioBackoff>(_Native, ptr, len, node, epoch, lenders), TokioBackoffRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioBackoff internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioBackoffRefMut {
@@ -2509,8 +2440,8 @@ class TokioBackoff internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun connect(addrs: moq.MoqTokioAddrs): moq.TokioConnecting
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioClientRefMut : TokioClientRef {}
-class BorrowedTokioClient internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioClient>(ptr, len, node, epoch, lenders), TokioClientRef {}
-class BorrowedTokioClientMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioClient>(ptr, len, node, epoch, lenders), TokioClientRefMut {}
+class BorrowedTokioClient internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioClient>(_Native, ptr, len, node, epoch, lenders), TokioClientRef {}
+class BorrowedTokioClientMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioClient>(_Native, ptr, len, node, epoch, lenders), TokioClientRefMut {}
 class TokioClient internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioClientRefMut {
 	override fun close()
 	fun withPublisherProducer(publish: moq.OriginProducerRef): moq.TokioClient
@@ -2546,8 +2477,8 @@ class TokioClient internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun auth(): moq.AuthHandle
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioConnectingRefMut : TokioConnectingRef {}
-class BorrowedTokioConnecting internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnecting>(ptr, len, node, epoch, lenders), TokioConnectingRef {}
-class BorrowedTokioConnectingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnecting>(ptr, len, node, epoch, lenders), TokioConnectingRefMut {}
+class BorrowedTokioConnecting internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnecting>(_Native, ptr, len, node, epoch, lenders), TokioConnectingRef {}
+class BorrowedTokioConnectingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnecting>(_Native, ptr, len, node, epoch, lenders), TokioConnectingRefMut {}
 class TokioConnecting internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioConnectingRefMut {
 	override fun close()
 }
@@ -2571,10 +2502,10 @@ class TokioConnecting internal constructor(raw: Long, lent: Boolean = false) : A
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioConnectionRefMut : TokioConnectionRef {}
-class BorrowedTokioConnection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnection>(ptr, len, node, epoch, lenders), TokioConnectionRef {
+class BorrowedTokioConnection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnection>(_Native, ptr, len, node, epoch, lenders), TokioConnectionRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioConnectionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnection>(ptr, len, node, epoch, lenders), TokioConnectionRefMut {
+class BorrowedTokioConnectionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnection>(_Native, ptr, len, node, epoch, lenders), TokioConnectionRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioConnection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioConnectionRefMut {
@@ -2591,11 +2522,11 @@ class TokioConnection internal constructor(raw: Long, lent: Boolean = false) : A
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioErrorRefMut : TokioErrorRef {}
-class BorrowedTokioError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioError>(ptr, len, node, epoch, lenders), TokioErrorRef {
+class BorrowedTokioError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioError>(_Native, ptr, len, node, epoch, lenders), TokioErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioError>(ptr, len, node, epoch, lenders), TokioErrorRefMut {
+class BorrowedTokioErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioError>(_Native, ptr, len, node, epoch, lenders), TokioErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -2614,10 +2545,10 @@ class TokioError internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioLogRefMut : TokioLogRef {
 	fun levelSet(value: moq.Level)
 }
-class BorrowedTokioLog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioLog>(ptr, len, node, epoch, lenders), TokioLogRef {
+class BorrowedTokioLog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioLog>(_Native, ptr, len, node, epoch, lenders), TokioLogRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioLogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioLog>(ptr, len, node, epoch, lenders), TokioLogRefMut {
+class BorrowedTokioLogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioLog>(_Native, ptr, len, node, epoch, lenders), TokioLogRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioLogRefMut {
@@ -2636,8 +2567,8 @@ class TokioLog internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	fun websocketLocalAddr(): rust2.std.SocketAddr?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioServerRefMut : TokioServerRef {}
-class BorrowedTokioServer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServer>(ptr, len, node, epoch, lenders), TokioServerRef {}
-class BorrowedTokioServerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServer>(ptr, len, node, epoch, lenders), TokioServerRefMut {}
+class BorrowedTokioServer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServer>(_Native, ptr, len, node, epoch, lenders), TokioServerRef {}
+class BorrowedTokioServerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServer>(_Native, ptr, len, node, epoch, lenders), TokioServerRefMut {}
 class TokioServer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioServerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun servePublish(origin: moq.OriginConsumer)
@@ -2653,8 +2584,8 @@ class TokioServer internal constructor(raw: Long, lent: Boolean = false) : AutoC
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthWatchRefMut : AuthWatchRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun changed(): moq.AuthGrant?
 }
-class BorrowedAuthWatch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthWatch>(ptr, len, node, epoch, lenders), AuthWatchRef {}
-class BorrowedAuthWatchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthWatch>(ptr, len, node, epoch, lenders), AuthWatchRefMut {}
+class BorrowedAuthWatch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthWatch>(_Native, ptr, len, node, epoch, lenders), AuthWatchRef {}
+class BorrowedAuthWatchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthWatch>(_Native, ptr, len, node, epoch, lenders), AuthWatchRefMut {}
 class AuthWatch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AuthWatchRefMut {
 	override fun close()
 }
@@ -2662,8 +2593,8 @@ class AuthWatch internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthRequestsRefMut : AuthRequestsRef {
 	suspend fun next(): moq.AuthRequest?
 }
-class BorrowedAuthRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthRequests>(ptr, len, node, epoch, lenders), AuthRequestsRef {}
-class BorrowedAuthRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthRequests>(ptr, len, node, epoch, lenders), AuthRequestsRefMut {}
+class BorrowedAuthRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthRequests>(_Native, ptr, len, node, epoch, lenders), AuthRequestsRef {}
+class BorrowedAuthRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthRequests>(_Native, ptr, len, node, epoch, lenders), AuthRequestsRefMut {}
 class AuthRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AuthRequestsRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.AuthRequest>
@@ -2673,8 +2604,8 @@ class AuthRequests internal constructor(raw: Long, lent: Boolean = false) : Auto
 	suspend fun closed(): moq.Error
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthRequestRefMut : AuthRequestRef {}
-class BorrowedAuthRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthRequest>(ptr, len, node, epoch, lenders), AuthRequestRef {}
-class BorrowedAuthRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthRequest>(ptr, len, node, epoch, lenders), AuthRequestRefMut {}
+class BorrowedAuthRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthRequest>(_Native, ptr, len, node, epoch, lenders), AuthRequestRef {}
+class BorrowedAuthRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthRequest>(_Native, ptr, len, node, epoch, lenders), AuthRequestRefMut {}
 class AuthRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AuthRequestRefMut {
 	override fun close()
 	fun accept(grant: moq.AuthGrant): moq.AuthIssued
@@ -2685,8 +2616,8 @@ class AuthRequest internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	suspend fun closed(): moq.Error
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthIssuedRefMut : AuthIssuedRef {}
-class BorrowedAuthIssued internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthIssued>(ptr, len, node, epoch, lenders), AuthIssuedRef {}
-class BorrowedAuthIssuedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthIssued>(ptr, len, node, epoch, lenders), AuthIssuedRefMut {}
+class BorrowedAuthIssued internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthIssued>(_Native, ptr, len, node, epoch, lenders), AuthIssuedRef {}
+class BorrowedAuthIssuedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthIssued>(_Native, ptr, len, node, epoch, lenders), AuthIssuedRefMut {}
 class AuthIssued internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AuthIssuedRefMut {
 	override fun close()
 	fun revoke(code: moq.SessionError, reason: rust2.std.Str)
@@ -2703,12 +2634,12 @@ class AuthIssued internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun subscribeSet(value: moq.Prefixes)
 	@kotlin.jvm.JvmName("expiresSet") fun expiresSet(value: moq.ClockWall?)
 }
-class BorrowedAuthGrant internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthGrant>(ptr, len, node, epoch, lenders), AuthGrantRef {
+class BorrowedAuthGrant internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthGrant>(_Native, ptr, len, node, epoch, lenders), AuthGrantRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedAuthGrantMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthGrant>(ptr, len, node, epoch, lenders), AuthGrantRefMut {
+class BorrowedAuthGrantMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthGrant>(_Native, ptr, len, node, epoch, lenders), AuthGrantRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2731,8 +2662,8 @@ class AuthGrant internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthHandleRefMut : AuthHandleRef {}
-class BorrowedAuthHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthHandle>(ptr, len, node, epoch, lenders), AuthHandleRef {}
-class BorrowedAuthHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthHandle>(ptr, len, node, epoch, lenders), AuthHandleRefMut {}
+class BorrowedAuthHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthHandle>(_Native, ptr, len, node, epoch, lenders), AuthHandleRef {}
+class BorrowedAuthHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthHandle>(_Native, ptr, len, node, epoch, lenders), AuthHandleRefMut {}
 class AuthHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AuthHandleRefMut {
 	override fun close()
 	companion object {
@@ -2748,12 +2679,12 @@ class AuthHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthCredentialRefMut : AuthCredentialRef {}
-class BorrowedAuthCredential internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthCredential>(ptr, len, node, epoch, lenders), AuthCredentialRef {
+class BorrowedAuthCredential internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthCredential>(_Native, ptr, len, node, epoch, lenders), AuthCredentialRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedAuthCredentialMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthCredential>(ptr, len, node, epoch, lenders), AuthCredentialRefMut {
+class BorrowedAuthCredentialMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthCredential>(_Native, ptr, len, node, epoch, lenders), AuthCredentialRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2770,12 +2701,12 @@ class AuthCredential internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthTokenRefMut : AuthTokenRef {}
-class BorrowedAuthToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthToken>(ptr, len, node, epoch, lenders), AuthTokenRef {
+class BorrowedAuthToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthToken>(_Native, ptr, len, node, epoch, lenders), AuthTokenRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedAuthTokenMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthToken>(ptr, len, node, epoch, lenders), AuthTokenRefMut {
+class BorrowedAuthTokenMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthToken>(_Native, ptr, len, node, epoch, lenders), AuthTokenRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2793,8 +2724,8 @@ class AuthToken internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun answered()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AuthTokensRefMut : AuthTokensRef {}
-class BorrowedAuthTokens internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthTokens>(ptr, len, node, epoch, lenders), AuthTokensRef {}
-class BorrowedAuthTokensMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthTokens>(ptr, len, node, epoch, lenders), AuthTokensRefMut {}
+class BorrowedAuthTokens internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AuthTokens>(_Native, ptr, len, node, epoch, lenders), AuthTokensRef {}
+class BorrowedAuthTokensMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AuthTokens>(_Native, ptr, len, node, epoch, lenders), AuthTokensRefMut {}
 class AuthTokens internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AuthTokensRefMut {
 	override fun close()
 	companion object {
@@ -2808,12 +2739,12 @@ class AuthTokens internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GoawayGoawayRefMut : GoawayGoawayRef {}
-class BorrowedGoawayGoaway internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GoawayGoaway>(ptr, len, node, epoch, lenders), GoawayGoawayRef {
+class BorrowedGoawayGoaway internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GoawayGoaway>(_Native, ptr, len, node, epoch, lenders), GoawayGoawayRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedGoawayGoawayMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GoawayGoaway>(ptr, len, node, epoch, lenders), GoawayGoawayRefMut {
+class BorrowedGoawayGoawayMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GoawayGoaway>(_Native, ptr, len, node, epoch, lenders), GoawayGoawayRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2835,8 +2766,8 @@ class GoawayGoaway internal constructor(raw: Long, lent: Boolean = false) : Auto
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun poll(): moq.GoawayGoaway
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GoawayConsumerRefMut : GoawayConsumerRef {}
-class BorrowedGoawayConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GoawayConsumer>(ptr, len, node, epoch, lenders), GoawayConsumerRef {}
-class BorrowedGoawayConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GoawayConsumer>(ptr, len, node, epoch, lenders), GoawayConsumerRefMut {}
+class BorrowedGoawayConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GoawayConsumer>(_Native, ptr, len, node, epoch, lenders), GoawayConsumerRef {}
+class BorrowedGoawayConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GoawayConsumer>(_Native, ptr, len, node, epoch, lenders), GoawayConsumerRefMut {}
 class GoawayConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GoawayConsumerRefMut {
 	override fun close()
 }
@@ -2845,17 +2776,16 @@ class GoawayConsumer internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun asStr(): BorrowedStr
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
-	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PathRelativeRefMut : PathRelativeRef {}
-class BorrowedPathRelative internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PathRelative>(ptr, len, node, epoch, lenders), PathRelativeRef {
+class BorrowedPathRelative internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PathRelative>(_Native, ptr, len, node, epoch, lenders), PathRelativeRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedPathRelativeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PathRelative>(ptr, len, node, epoch, lenders), PathRelativeRefMut {
+class BorrowedPathRelativeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PathRelative>(_Native, ptr, len, node, epoch, lenders), PathRelativeRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun toString(): kotlin.String
@@ -2869,7 +2799,7 @@ class PathRelative internal constructor(raw: Long, lent: Boolean = false) : Auto
 	override fun hashCode(): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.PathRelative
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Str): moq.PathRelative
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Arg<rust2.std.Str>): moq.PathRelative
 		@kotlin.jvm.JvmStatic fun empty(): moq.PathRelative
 	}
 }
@@ -2935,10 +2865,10 @@ class ReconnectConfig internal constructor(raw: Long, lent: Boolean = false) : A
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ReconnectDialErrorRefMut : ReconnectDialErrorRef {}
-class BorrowedReconnectDialError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ReconnectDialError>(ptr, len, node, epoch, lenders), ReconnectDialErrorRef {
+class BorrowedReconnectDialError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ReconnectDialError>(_Native, ptr, len, node, epoch, lenders), ReconnectDialErrorRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedReconnectDialErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ReconnectDialError>(ptr, len, node, epoch, lenders), ReconnectDialErrorRefMut {
+class BorrowedReconnectDialErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ReconnectDialError>(_Native, ptr, len, node, epoch, lenders), ReconnectDialErrorRefMut {
 	override fun debug(): kotlin.String
 }
 class ReconnectDialError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ReconnectDialErrorRefMut {
@@ -2952,8 +2882,8 @@ class ReconnectDialError internal constructor(raw: Long, lent: Boolean = false) 
 	suspend fun next(): moq.ReconnectDialError?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ReconnectDialsErrorRefMut : ReconnectDialsErrorRef {}
-class BorrowedReconnectDialsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ReconnectDialsError>(ptr, len, node, epoch, lenders), ReconnectDialsErrorRef {}
-class BorrowedReconnectDialsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ReconnectDialsError>(ptr, len, node, epoch, lenders), ReconnectDialsErrorRefMut {}
+class BorrowedReconnectDialsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ReconnectDialsError>(_Native, ptr, len, node, epoch, lenders), ReconnectDialsErrorRef {}
+class BorrowedReconnectDialsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ReconnectDialsError>(_Native, ptr, len, node, epoch, lenders), ReconnectDialsErrorRefMut {}
 class ReconnectDialsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ReconnectDialsErrorRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.ReconnectDialError>
@@ -2962,23 +2892,20 @@ class ReconnectDialsError internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.ReconnectDialsError
 	}
 }
-class BorrowedSetupToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.SetupToken>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.SetupToken
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ServerHandshakeRef {
 	fun path(): BorrowedStr
 	fun role(): moq.SetupRole?
 	@kotlin.jvm.JvmName("peerNode") fun peerNode(): rust2.std.NonZeroU64?
 	fun peerImplementation(): BorrowedStr?
 	fun auth(): moq.AuthHandle
-	fun token(): BorrowedSetupToken?
+	fun token(): Ref<moq.SetupToken>?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ServerHandshakeRefMut : ServerHandshakeRef {
 	fun requests(): moq.AuthRequests
 	suspend fun expired()
 }
-class BorrowedServerHandshake internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ServerHandshake>(ptr, len, node, epoch, lenders), ServerHandshakeRef {}
-class BorrowedServerHandshakeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ServerHandshake>(ptr, len, node, epoch, lenders), ServerHandshakeRefMut {}
+class BorrowedServerHandshake internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ServerHandshake>(_Native, ptr, len, node, epoch, lenders), ServerHandshakeRef {}
+class BorrowedServerHandshakeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ServerHandshake>(_Native, ptr, len, node, epoch, lenders), ServerHandshakeRefMut {}
 class ServerHandshake internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ServerHandshakeRefMut {
 	override fun close()
 	fun withPublisherProducer(publish: moq.OriginProducerRef): moq.ServerHandshake
@@ -3049,13 +2976,13 @@ class SessionLimits internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsTierRefMut : StatsTierRef {}
-class BorrowedStatsTier internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsTier>(ptr, len, node, epoch, lenders), StatsTierRef {
+class BorrowedStatsTier internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsTier>(_Native, ptr, len, node, epoch, lenders), StatsTierRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsTierMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsTier>(ptr, len, node, epoch, lenders), StatsTierRefMut {
+class BorrowedStatsTierMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsTier>(_Native, ptr, len, node, epoch, lenders), StatsTierRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun toString(): kotlin.String
@@ -3081,12 +3008,12 @@ class StatsTier internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsSnapshotRefMut : StatsSnapshotRef {}
-class BorrowedStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSnapshot>(ptr, len, node, epoch, lenders), StatsSnapshotRef {
+class BorrowedStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSnapshot>(_Native, ptr, len, node, epoch, lenders), StatsSnapshotRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSnapshot>(ptr, len, node, epoch, lenders), StatsSnapshotRefMut {
+class BorrowedStatsSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSnapshot>(_Native, ptr, len, node, epoch, lenders), StatsSnapshotRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -3100,26 +3027,22 @@ class StatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsSnapshot
 	}
 }
-class BorrowedListListStatsTrafficEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.StatsTrafficEntry>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.StatsTrafficEntry>
-}
-class BorrowedListListStatsSessionEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.StatsSessionEntry>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.StatsSessionEntry>
-}
+sealed interface RustVecStatsTrafficEntry
+sealed interface RustVecStatsSessionEntry
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsReportRef {
 	fun clone(): StatsReport
-	val trafficGet: BorrowedListListStatsTrafficEntry
-	val sessionsGet: BorrowedListListStatsSessionEntry
+	val trafficGet: Ref<moq.RustVecStatsTrafficEntry>
+	val sessionsGet: Ref<moq.RustVecStatsSessionEntry>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsReportRefMut : StatsReportRef {
 	fun trafficSet(value: kotlin.collections.List<moq.StatsTrafficEntry>)
 	fun sessionsSet(value: kotlin.collections.List<moq.StatsSessionEntry>)
 }
-class BorrowedStatsReport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsReport>(ptr, len, node, epoch, lenders), StatsReportRef {
+class BorrowedStatsReport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsReport>(_Native, ptr, len, node, epoch, lenders), StatsReportRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsReportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsReport>(ptr, len, node, epoch, lenders), StatsReportRefMut {
+class BorrowedStatsReportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsReport>(_Native, ptr, len, node, epoch, lenders), StatsReportRefMut {
 	override fun debug(): kotlin.String
 }
 class StatsReport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsReportRefMut {
@@ -3147,10 +3070,10 @@ class StatsReport internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun announcedSet(value: moq.StatsAnnounced)
 	fun closedSet(value: kotlin.Boolean)
 }
-class BorrowedStatsTrafficEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsTrafficEntry>(ptr, len, node, epoch, lenders), StatsTrafficEntryRef {
+class BorrowedStatsTrafficEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsTrafficEntry>(_Native, ptr, len, node, epoch, lenders), StatsTrafficEntryRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsTrafficEntryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsTrafficEntry>(ptr, len, node, epoch, lenders), StatsTrafficEntryRefMut {
+class BorrowedStatsTrafficEntryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsTrafficEntry>(_Native, ptr, len, node, epoch, lenders), StatsTrafficEntryRefMut {
 	override fun debug(): kotlin.String
 }
 class StatsTrafficEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsTrafficEntryRefMut {
@@ -3187,10 +3110,10 @@ class StatsAnnounced internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun presenceSet(value: moq.StatsPresence)
 	fun closedSet(value: kotlin.Boolean)
 }
-class BorrowedStatsSessionEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSessionEntry>(ptr, len, node, epoch, lenders), StatsSessionEntryRef {
+class BorrowedStatsSessionEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSessionEntry>(_Native, ptr, len, node, epoch, lenders), StatsSessionEntryRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsSessionEntryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSessionEntry>(ptr, len, node, epoch, lenders), StatsSessionEntryRefMut {
+class BorrowedStatsSessionEntryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSessionEntry>(_Native, ptr, len, node, epoch, lenders), StatsSessionEntryRefMut {
 	override fun debug(): kotlin.String
 }
 class StatsSessionEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsSessionEntryRefMut {
@@ -3207,10 +3130,10 @@ class StatsSessionEntry internal constructor(raw: Long, lent: Boolean = false) :
 	fun excludeSet(value: moq.Prefixes)
 	fun excludeRootedSet(value: moq.Prefixes)
 }
-class BorrowedStatsConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsConfig>(ptr, len, node, epoch, lenders), StatsConfigRef {
+class BorrowedStatsConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsConfig>(_Native, ptr, len, node, epoch, lenders), StatsConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsConfig>(ptr, len, node, epoch, lenders), StatsConfigRefMut {
+class BorrowedStatsConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsConfig>(_Native, ptr, len, node, epoch, lenders), StatsConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class StatsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsConfigRefMut {
@@ -3229,11 +3152,10 @@ class StatsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun tier(tier: moq.StatsTier): moq.StatsHandle
 	fun snapshot(): moq.StatsSnapshot
 	@kotlin.jvm.JvmName("report-kotlin") fun report(report: moq.StatsReportRefMut, now: moq.ClockInstant)
-	@kotlin.jvm.JvmName("report") fun `report-java`(_0: moq.StatsReportRefMut, _1: moq.ClockInstant?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsRegistryRefMut : StatsRegistryRef {}
-class BorrowedStatsRegistry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsRegistry>(ptr, len, node, epoch, lenders), StatsRegistryRef {}
-class BorrowedStatsRegistryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsRegistry>(ptr, len, node, epoch, lenders), StatsRegistryRefMut {}
+class BorrowedStatsRegistry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsRegistry>(_Native, ptr, len, node, epoch, lenders), StatsRegistryRef {}
+class BorrowedStatsRegistryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsRegistry>(_Native, ptr, len, node, epoch, lenders), StatsRegistryRefMut {}
 class StatsRegistry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsRegistryRefMut {
 	override fun close()
 	companion object {
@@ -3249,8 +3171,8 @@ class StatsRegistry internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun request(request: moq.StatsSessionInfo): moq.StatsSession
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsHandleRefMut : StatsHandleRef {}
-class BorrowedStatsHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsHandle>(ptr, len, node, epoch, lenders), StatsHandleRef {}
-class BorrowedStatsHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsHandle>(ptr, len, node, epoch, lenders), StatsHandleRefMut {}
+class BorrowedStatsHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsHandle>(_Native, ptr, len, node, epoch, lenders), StatsHandleRef {}
+class BorrowedStatsHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsHandle>(_Native, ptr, len, node, epoch, lenders), StatsHandleRefMut {}
 class StatsHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsHandleRefMut {
 	override fun close()
 	companion object {
@@ -3267,10 +3189,10 @@ class StatsHandle internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun labelSet(value: moq.Path)
 	fun reasonSet(value: moq.StatsRefusalKind)
 }
-class BorrowedStatsRefusal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsRefusal>(ptr, len, node, epoch, lenders), StatsRefusalRef {
+class BorrowedStatsRefusal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsRefusal>(_Native, ptr, len, node, epoch, lenders), StatsRefusalRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsRefusalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsRefusal>(ptr, len, node, epoch, lenders), StatsRefusalRefMut {
+class BorrowedStatsRefusalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsRefusal>(_Native, ptr, len, node, epoch, lenders), StatsRefusalRefMut {
 	override fun debug(): kotlin.String
 }
 class StatsRefusal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsRefusalRefMut {
@@ -3290,10 +3212,10 @@ class StatsRefusal internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun labelSet(value: moq.Path)
 	fun rootSet(value: moq.Path)
 }
-class BorrowedStatsSessionInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSessionInfo>(ptr, len, node, epoch, lenders), StatsSessionInfoRef {
+class BorrowedStatsSessionInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSessionInfo>(_Native, ptr, len, node, epoch, lenders), StatsSessionInfoRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsSessionInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSessionInfo>(ptr, len, node, epoch, lenders), StatsSessionInfoRefMut {
+class BorrowedStatsSessionInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSessionInfo>(_Native, ptr, len, node, epoch, lenders), StatsSessionInfoRefMut {
 	override fun debug(): kotlin.String
 }
 class StatsSessionInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsSessionInfoRefMut {
@@ -3306,8 +3228,8 @@ class StatsSessionInfo internal constructor(raw: Long, lent: Boolean = false) : 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsWireRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsWireRefMut : StatsWireRef {}
-class BorrowedStatsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsWire>(ptr, len, node, epoch, lenders), StatsWireRef {}
-class BorrowedStatsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsWire>(ptr, len, node, epoch, lenders), StatsWireRefMut {}
+class BorrowedStatsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsWire>(_Native, ptr, len, node, epoch, lenders), StatsWireRef {}
+class BorrowedStatsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsWire>(_Native, ptr, len, node, epoch, lenders), StatsWireRefMut {}
 class StatsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsWireRefMut {
 	override fun close()
 	companion object {
@@ -3320,8 +3242,8 @@ class StatsWire internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun retag(tier: moq.StatsTier, label: moq.Path)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsSessionRefMut : StatsSessionRef {}
-class BorrowedStatsSession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSession>(ptr, len, node, epoch, lenders), StatsSessionRef {}
-class BorrowedStatsSessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSession>(ptr, len, node, epoch, lenders), StatsSessionRefMut {}
+class BorrowedStatsSession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsSession>(_Native, ptr, len, node, epoch, lenders), StatsSessionRef {}
+class BorrowedStatsSessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsSession>(_Native, ptr, len, node, epoch, lenders), StatsSessionRefMut {}
 class StatsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsSessionRefMut {
 	override fun close()
 	companion object {
@@ -3334,10 +3256,10 @@ class StatsSession internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsBillRefMut : StatsBillRef {}
-class BorrowedStatsBill internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsBill>(ptr, len, node, epoch, lenders), StatsBillRef {
+class BorrowedStatsBill internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<StatsBill>(_Native, ptr, len, node, epoch, lenders), StatsBillRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStatsBillMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsBill>(ptr, len, node, epoch, lenders), StatsBillRefMut {
+class BorrowedStatsBillMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<StatsBill>(_Native, ptr, len, node, epoch, lenders), StatsBillRefMut {
 	override fun debug(): kotlin.String
 }
 class StatsBill internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsBillRefMut {
@@ -3367,10 +3289,10 @@ class StatsBill internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportWireRefMut : TransportWireRef {}
-class BorrowedTransportWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportWire>(ptr, len, node, epoch, lenders), TransportWireRef {
+class BorrowedTransportWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportWire>(_Native, ptr, len, node, epoch, lenders), TransportWireRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTransportWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportWire>(ptr, len, node, epoch, lenders), TransportWireRefMut {
+class BorrowedTransportWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportWire>(_Native, ptr, len, node, epoch, lenders), TransportWireRefMut {
 	override fun debug(): kotlin.String
 }
 class TransportWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TransportWireRefMut {
@@ -3384,16 +3306,14 @@ class TransportWire internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportProbeRef {
 	fun clone(): TransportProbe
 	@kotlin.jvm.JvmName("target-kotlin") fun target(): moq.BandwidthRate
-	@kotlin.jvm.JvmName("target") fun `target-java`(): moq.BandwidthRate?
 	@kotlin.jvm.JvmName("setTarget-kotlin") fun setTarget(rate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("setTarget") fun `setTarget-java`(_0: moq.BandwidthRate?)
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportProbeRefMut : TransportProbeRef {}
-class BorrowedTransportProbe internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportProbe>(ptr, len, node, epoch, lenders), TransportProbeRef {
+class BorrowedTransportProbe internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportProbe>(_Native, ptr, len, node, epoch, lenders), TransportProbeRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTransportProbeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportProbe>(ptr, len, node, epoch, lenders), TransportProbeRefMut {
+class BorrowedTransportProbeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportProbe>(_Native, ptr, len, node, epoch, lenders), TransportProbeRefMut {
 	override fun debug(): kotlin.String
 }
 class TransportProbe internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TransportProbeRefMut {
@@ -3413,10 +3333,10 @@ class TransportProbe internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun get(): moq.BandwidthCap?
 	suspend fun changed(): moq.BandwidthCap?
 }
-class BorrowedBandwidthLimit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthLimit>(ptr, len, node, epoch, lenders), BandwidthLimitRef {
+class BorrowedBandwidthLimit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthLimit>(_Native, ptr, len, node, epoch, lenders), BandwidthLimitRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedBandwidthLimitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthLimit>(ptr, len, node, epoch, lenders), BandwidthLimitRefMut {
+class BorrowedBandwidthLimitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthLimit>(_Native, ptr, len, node, epoch, lenders), BandwidthLimitRefMut {
 	override fun debug(): kotlin.String
 }
 class BandwidthLimit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthLimitRefMut {
@@ -3434,8 +3354,8 @@ class BandwidthLimit internal constructor(raw: Long, lent: Boolean = false) : Au
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthDemandRefMut : BandwidthDemandRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun wantedChanged(): kotlin.Boolean
 }
-class BorrowedBandwidthDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthDemand>(ptr, len, node, epoch, lenders), BandwidthDemandRef {}
-class BorrowedBandwidthDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthDemand>(ptr, len, node, epoch, lenders), BandwidthDemandRefMut {}
+class BorrowedBandwidthDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthDemand>(_Native, ptr, len, node, epoch, lenders), BandwidthDemandRef {}
+class BorrowedBandwidthDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthDemand>(_Native, ptr, len, node, epoch, lenders), BandwidthDemandRefMut {}
 class BandwidthDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthDemandRefMut {
 	override fun close()
 }
@@ -3443,11 +3363,10 @@ class BandwidthDemand internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.JvmName("rate") fun rate(): moq.BandwidthRate?
 	fun consume(): moq.BandwidthConsumer
 	@kotlin.jvm.JvmName("update-kotlin") fun update(max: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("update") fun `update-java`(_0: moq.BandwidthRate?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthReservationRefMut : BandwidthReservationRef {}
-class BorrowedBandwidthReservation internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthReservation>(ptr, len, node, epoch, lenders), BandwidthReservationRef {}
-class BorrowedBandwidthReservationMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthReservation>(ptr, len, node, epoch, lenders), BandwidthReservationRefMut {}
+class BorrowedBandwidthReservation internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthReservation>(_Native, ptr, len, node, epoch, lenders), BandwidthReservationRef {}
+class BorrowedBandwidthReservationMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthReservation>(_Native, ptr, len, node, epoch, lenders), BandwidthReservationRefMut {}
 class BandwidthReservation internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthReservationRefMut {
 	override fun close()
 }
@@ -3455,11 +3374,10 @@ class BandwidthReservation internal constructor(raw: Long, lent: Boolean = false
 	@kotlin.jvm.JvmName("rate") fun rate(): moq.BandwidthRate?
 	fun consume(): moq.BandwidthConsumer
 	@kotlin.jvm.JvmName("update-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun update(max: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("update") @kotlin.jvm.Throws(ErrorException::class) fun `update-java`(_0: moq.BandwidthRate?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthViewerRefMut : BandwidthViewerRef {}
-class BorrowedBandwidthViewer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthViewer>(ptr, len, node, epoch, lenders), BandwidthViewerRef {}
-class BorrowedBandwidthViewerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthViewer>(ptr, len, node, epoch, lenders), BandwidthViewerRefMut {}
+class BorrowedBandwidthViewer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthViewer>(_Native, ptr, len, node, epoch, lenders), BandwidthViewerRef {}
+class BorrowedBandwidthViewerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthViewer>(_Native, ptr, len, node, epoch, lenders), BandwidthViewerRefMut {}
 class BandwidthViewer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthViewerRefMut {
 	override fun close()
 }
@@ -3487,8 +3405,8 @@ class BandwidthCap internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun demand(): moq.BandwidthDemand
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthProducerRefMut : BandwidthProducerRef {}
-class BorrowedBandwidthProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthProducer>(ptr, len, node, epoch, lenders), BandwidthProducerRef {}
-class BorrowedBandwidthProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthProducer>(ptr, len, node, epoch, lenders), BandwidthProducerRefMut {}
+class BorrowedBandwidthProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthProducer>(_Native, ptr, len, node, epoch, lenders), BandwidthProducerRef {}
+class BorrowedBandwidthProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthProducer>(_Native, ptr, len, node, epoch, lenders), BandwidthProducerRefMut {}
 class BandwidthProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthProducerRefMut {
 	override fun close()
 	companion object {
@@ -3501,8 +3419,8 @@ class BandwidthProducer internal constructor(raw: Long, lent: Boolean = false) :
 	fun consume(): moq.BandwidthConsumer
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthWeakRefMut : BandwidthWeakRef {}
-class BorrowedBandwidthWeak internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthWeak>(ptr, len, node, epoch, lenders), BandwidthWeakRef {}
-class BorrowedBandwidthWeakMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthWeak>(ptr, len, node, epoch, lenders), BandwidthWeakRefMut {}
+class BorrowedBandwidthWeak internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthWeak>(_Native, ptr, len, node, epoch, lenders), BandwidthWeakRef {}
+class BorrowedBandwidthWeakMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthWeak>(_Native, ptr, len, node, epoch, lenders), BandwidthWeakRefMut {}
 class BandwidthWeak internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthWeakRefMut {
 	override fun close()
 }
@@ -3510,14 +3428,13 @@ class BandwidthWeak internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun clone(): BandwidthAllocator
 	@kotlin.jvm.JvmName("setTarget") fun setTarget(target: moq.BandwidthRate?)
 	@kotlin.jvm.JvmName("reserve-kotlin") fun reserve(track: moq.TrackDemandRef, max: moq.BandwidthRate): moq.BandwidthReservation
-	@kotlin.jvm.JvmName("reserve") fun `reserve-java`(_0: moq.TrackDemandRef, _1: moq.BandwidthRate?): moq.BandwidthReservation
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthAllocatorRefMut : BandwidthAllocatorRef {}
-class BorrowedBandwidthAllocator internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthAllocator>(ptr, len, node, epoch, lenders), BandwidthAllocatorRef {
+class BorrowedBandwidthAllocator internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthAllocator>(_Native, ptr, len, node, epoch, lenders), BandwidthAllocatorRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedBandwidthAllocatorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthAllocator>(ptr, len, node, epoch, lenders), BandwidthAllocatorRefMut {
+class BorrowedBandwidthAllocatorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthAllocator>(_Native, ptr, len, node, epoch, lenders), BandwidthAllocatorRefMut {
 	override fun debug(): kotlin.String
 }
 class BandwidthAllocator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthAllocatorRefMut {
@@ -3532,15 +3449,14 @@ class BandwidthAllocator internal constructor(raw: Long, lent: Boolean = false) 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthViewersRef {
 	fun clone(): BandwidthViewers
 	@kotlin.jvm.JvmName("watch-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun watch(max: moq.BandwidthRate): moq.BandwidthViewer
-	@kotlin.jvm.JvmName("watch") @kotlin.jvm.Throws(ErrorException::class) fun `watch-java`(_0: moq.BandwidthRate?): moq.BandwidthViewer
 	@kotlin.jvm.JvmName("setTarget") @kotlin.jvm.Throws(ErrorException::class) fun setTarget(target: moq.BandwidthRate?)
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthViewersRefMut : BandwidthViewersRef {}
-class BorrowedBandwidthViewers internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthViewers>(ptr, len, node, epoch, lenders), BandwidthViewersRef {
+class BorrowedBandwidthViewers internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthViewers>(_Native, ptr, len, node, epoch, lenders), BandwidthViewersRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedBandwidthViewersMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthViewers>(ptr, len, node, epoch, lenders), BandwidthViewersRefMut {
+class BorrowedBandwidthViewersMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthViewers>(_Native, ptr, len, node, epoch, lenders), BandwidthViewersRefMut {
 	override fun debug(): kotlin.String
 }
 class BandwidthViewers internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthViewersRefMut {
@@ -3560,8 +3476,8 @@ class BandwidthViewers internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BandwidthConsumerRefMut : BandwidthConsumerRef {
 	@kotlin.jvm.JvmName("changed") @kotlin.jvm.Throws(ErrorException::class) suspend fun changed(): moq.BandwidthRate?
 }
-class BorrowedBandwidthConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthConsumer>(ptr, len, node, epoch, lenders), BandwidthConsumerRef {}
-class BorrowedBandwidthConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthConsumer>(ptr, len, node, epoch, lenders), BandwidthConsumerRefMut {}
+class BorrowedBandwidthConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BandwidthConsumer>(_Native, ptr, len, node, epoch, lenders), BandwidthConsumerRef {}
+class BorrowedBandwidthConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BandwidthConsumer>(_Native, ptr, len, node, epoch, lenders), BandwidthConsumerRefMut {}
 class BandwidthConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BandwidthConsumerRefMut {
 	override fun close()
 }
@@ -3571,8 +3487,8 @@ class BandwidthConsumer internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastDatagramRequestsRefMut : BroadcastDatagramRequestsRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun requested(): moq.DatagramRequest
 }
-class BorrowedBroadcastDatagramRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastDatagramRequests>(ptr, len, node, epoch, lenders), BroadcastDatagramRequestsRef {}
-class BorrowedBroadcastDatagramRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastDatagramRequests>(ptr, len, node, epoch, lenders), BroadcastDatagramRequestsRefMut {}
+class BorrowedBroadcastDatagramRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastDatagramRequests>(_Native, ptr, len, node, epoch, lenders), BroadcastDatagramRequestsRef {}
+class BorrowedBroadcastDatagramRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastDatagramRequests>(_Native, ptr, len, node, epoch, lenders), BroadcastDatagramRequestsRefMut {}
 class BroadcastDatagramRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastDatagramRequestsRefMut {
 	override fun close()
 }
@@ -3580,16 +3496,16 @@ class BroadcastDatagramRequests internal constructor(raw: Long, lent: Boolean = 
 	fun clone(): BroadcastConsumer
 	@kotlin.jvm.Throws(ErrorException::class) fun tracks(): moq.BroadcastTracks
 	fun info(): moq.BorrowedBroadcastInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun track(name: rust2.std.Str): moq.TrackConsumer
-	@kotlin.jvm.Throws(ErrorException::class) fun meta(name: rust2.std.Str): moq.MetaConsumer
-	@kotlin.jvm.Throws(ErrorException::class) fun datagrams(name: rust2.std.Str): moq.DatagramConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun track(name: rust2.std.Arg<rust2.std.Str>): moq.TrackConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun meta(name: rust2.std.Arg<rust2.std.Str>): moq.MetaConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun datagrams(name: rust2.std.Arg<rust2.std.Str>): moq.DatagramConsumer
 	fun isClosed(): kotlin.Boolean
 	suspend fun closed()
 	fun isClone(other: moq.BroadcastConsumerRef): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastConsumerRefMut : BroadcastConsumerRef {}
-class BorrowedBroadcastConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastConsumer>(ptr, len, node, epoch, lenders), BroadcastConsumerRef {}
-class BorrowedBroadcastConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastConsumer>(ptr, len, node, epoch, lenders), BroadcastConsumerRefMut {}
+class BorrowedBroadcastConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastConsumer>(_Native, ptr, len, node, epoch, lenders), BroadcastConsumerRef {}
+class BorrowedBroadcastConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastConsumer>(_Native, ptr, len, node, epoch, lenders), BroadcastConsumerRefMut {}
 class BroadcastConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastConsumerRefMut {
 	override fun close()
 }
@@ -3600,20 +3516,18 @@ class BroadcastConsumer internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastDemandRefMut : BroadcastDemandRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun wantedChanged(): kotlin.Boolean
 }
-class BorrowedBroadcastDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastDemand>(ptr, len, node, epoch, lenders), BroadcastDemandRef {}
-class BorrowedBroadcastDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastDemand>(ptr, len, node, epoch, lenders), BroadcastDemandRefMut {}
+class BorrowedBroadcastDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastDemand>(_Native, ptr, len, node, epoch, lenders), BroadcastDemandRef {}
+class BorrowedBroadcastDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastDemand>(_Native, ptr, len, node, epoch, lenders), BroadcastDemandRefMut {}
 class BroadcastDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastDemandRefMut {
 	override fun close()
 }
-class BorrowedOptionIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.Identity?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.Identity?
-}
+sealed interface RustOptionIdentity
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastInfoRef {
 	fun clone(): BroadcastInfo
 	val poolGet: moq.BorrowedCachePool
 	val cacheDurationGet: rust2.std.Duration?
 	val pathGet: moq.BorrowedPath
-	val identityGet: BorrowedOptionIdentity
+	val identityGet: Ref<moq.RustOptionIdentity>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastInfoRefMut : BroadcastInfoRef {
@@ -3622,10 +3536,10 @@ class BorrowedOptionIdentity internal constructor(ptr: Long, len: Long, node: Lo
 	fun pathSet(value: moq.Path)
 	fun identitySet(value: moq.Identity?)
 }
-class BorrowedBroadcastInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastInfo>(ptr, len, node, epoch, lenders), BroadcastInfoRef {
+class BorrowedBroadcastInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastInfo>(_Native, ptr, len, node, epoch, lenders), BroadcastInfoRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedBroadcastInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastInfo>(ptr, len, node, epoch, lenders), BroadcastInfoRefMut {
+class BorrowedBroadcastInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastInfo>(_Native, ptr, len, node, epoch, lenders), BroadcastInfoRefMut {
 	override fun debug(): kotlin.String
 }
 class BroadcastInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastInfoRefMut {
@@ -3641,20 +3555,20 @@ class BroadcastInfo internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun clone(): BroadcastProducer
 	fun info(): moq.BorrowedBroadcastInfo
 	fun demand(): moq.BroadcastDemand
-	fun createTrack(name: rust2.std.Str, info: moq.TrackInfo?): moq.TrackProducer?
-	fun createDatagrams(name: rust2.std.Str, info: moq.DatagramInfo): moq.DatagramProducer?
-	fun reserveTrack(name: rust2.std.Str): moq.TrackRequest?
-	fun reserveUnlistedTrack(name: rust2.std.Str): moq.TrackRequest?
-	fun uniqueTrack(suffix: rust2.std.Str, info: moq.TrackInfo?): moq.TrackProducer
-	fun uniqueName(suffix: rust2.std.Str): rust2.std.Str
+	fun createTrack(name: rust2.std.Arg<rust2.std.Str>, info: moq.TrackInfo?): moq.TrackProducer?
+	fun createDatagrams(name: rust2.std.Arg<rust2.std.Str>, info: moq.DatagramInfo): moq.DatagramProducer?
+	fun reserveTrack(name: rust2.std.Arg<rust2.std.Str>): moq.TrackRequest?
+	fun reserveUnlistedTrack(name: rust2.std.Arg<rust2.std.Str>): moq.TrackRequest?
+	fun uniqueTrack(suffix: rust2.std.Arg<rust2.std.Str>, info: moq.TrackInfo?): moq.TrackProducer
+	fun uniqueName(suffix: rust2.std.Arg<rust2.std.Str>): rust2.std.Str
 	fun requests(): moq.BroadcastRequests
 	fun consume(): moq.BroadcastConsumer
 	fun close_()
 	fun isClone(other: moq.BroadcastProducerRef): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastProducerRefMut : BroadcastProducerRef {}
-class BorrowedBroadcastProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastProducer>(ptr, len, node, epoch, lenders), BroadcastProducerRef {}
-class BorrowedBroadcastProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastProducer>(ptr, len, node, epoch, lenders), BroadcastProducerRefMut {}
+class BorrowedBroadcastProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastProducer>(_Native, ptr, len, node, epoch, lenders), BroadcastProducerRef {}
+class BorrowedBroadcastProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastProducer>(_Native, ptr, len, node, epoch, lenders), BroadcastProducerRefMut {}
 class BroadcastProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastProducerRefMut {
 	override fun close()
 	companion object {
@@ -3673,25 +3587,25 @@ class BroadcastProducer internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastRequestsRefMut : BroadcastRequestsRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun requestedTrack(): moq.TrackRequest
 }
-class BorrowedBroadcastRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastRequests>(ptr, len, node, epoch, lenders), BroadcastRequestsRef {}
-class BorrowedBroadcastRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastRequests>(ptr, len, node, epoch, lenders), BroadcastRequestsRefMut {}
+class BorrowedBroadcastRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastRequests>(_Native, ptr, len, node, epoch, lenders), BroadcastRequestsRef {}
+class BorrowedBroadcastRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastRequests>(_Native, ptr, len, node, epoch, lenders), BroadcastRequestsRefMut {}
 class BroadcastRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastRequestsRefMut {
 	override fun close()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastListerRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun pollWanted()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun pollUnwanted()
-	@kotlin.jvm.Throws(ErrorException::class) fun add(name: rust2.std.Str, info: moq.TrackInfo)
-	@kotlin.jvm.Throws(ErrorException::class) fun remove(kind: moq.BroadcastKind, name: rust2.std.Str)
-	@kotlin.jvm.Throws(ErrorException::class) fun finish(kind: moq.BroadcastKind, name: rust2.std.Str)
+	@kotlin.jvm.Throws(ErrorException::class) fun add(name: rust2.std.Arg<rust2.std.Str>, info: moq.TrackInfo)
+	@kotlin.jvm.Throws(ErrorException::class) fun remove(kind: moq.BroadcastKind, name: rust2.std.Arg<rust2.std.Str>)
+	@kotlin.jvm.Throws(ErrorException::class) fun finish(kind: moq.BroadcastKind, name: rust2.std.Arg<rust2.std.Str>)
 	fun synced()
 	fun clear()
 	fun end()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastListerRefMut : BroadcastListerRef {}
-class BorrowedBroadcastLister internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastLister>(ptr, len, node, epoch, lenders), BroadcastListerRef {}
-class BorrowedBroadcastListerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastLister>(ptr, len, node, epoch, lenders), BroadcastListerRefMut {}
+class BorrowedBroadcastLister internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastLister>(_Native, ptr, len, node, epoch, lenders), BroadcastListerRef {}
+class BorrowedBroadcastListerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastLister>(_Native, ptr, len, node, epoch, lenders), BroadcastListerRefMut {}
 class BroadcastLister internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastListerRefMut {
 	override fun close()
 }
@@ -3701,8 +3615,8 @@ class BroadcastLister internal constructor(raw: Long, lent: Boolean = false) : A
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastTracksRefMut : BroadcastTracksRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun next(): moq.BroadcastTracksEvent?
 }
-class BorrowedBroadcastTracks internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastTracks>(ptr, len, node, epoch, lenders), BroadcastTracksRef {}
-class BorrowedBroadcastTracksMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastTracks>(ptr, len, node, epoch, lenders), BroadcastTracksRefMut {}
+class BorrowedBroadcastTracks internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastTracks>(_Native, ptr, len, node, epoch, lenders), BroadcastTracksRef {}
+class BorrowedBroadcastTracksMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastTracks>(_Native, ptr, len, node, epoch, lenders), BroadcastTracksRefMut {}
 class BroadcastTracks internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastTracksRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.BroadcastTracksEvent>
@@ -3712,10 +3626,10 @@ class BroadcastTracks internal constructor(raw: Long, lent: Boolean = false) : A
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastTracksEventRefMut : BroadcastTracksEventRef {}
-class BorrowedBroadcastTracksEvent internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastTracksEvent>(ptr, len, node, epoch, lenders), BroadcastTracksEventRef {
+class BorrowedBroadcastTracksEvent internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<BroadcastTracksEvent>(_Native, ptr, len, node, epoch, lenders), BroadcastTracksEventRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedBroadcastTracksEventMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastTracksEvent>(ptr, len, node, epoch, lenders), BroadcastTracksEventRefMut {
+class BorrowedBroadcastTracksEventMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<BroadcastTracksEvent>(_Native, ptr, len, node, epoch, lenders), BroadcastTracksEventRefMut {
 	override fun debug(): kotlin.String
 }
 class BroadcastTracksEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastTracksEventRefMut {
@@ -3727,10 +3641,10 @@ class BroadcastTracksEvent internal constructor(raw: Long, lent: Boolean = false
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface CacheConfigRefMut : CacheConfigRef {}
-class BorrowedCacheConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CacheConfig>(ptr, len, node, epoch, lenders), CacheConfigRef {
+class BorrowedCacheConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CacheConfig>(_Native, ptr, len, node, epoch, lenders), CacheConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedCacheConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CacheConfig>(ptr, len, node, epoch, lenders), CacheConfigRefMut {
+class BorrowedCacheConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CacheConfig>(_Native, ptr, len, node, epoch, lenders), CacheConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class CacheConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CacheConfigRefMut {
@@ -3750,15 +3664,14 @@ class CacheConfig internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.JvmName("resize") fun resize(capacity: kotlin.ULong?)
 	fun expiry(): rust2.std.Duration?
 	@kotlin.jvm.JvmName("poll-kotlin") fun poll(now: moq.ClockInstant, waiter: moq.WaiterRef): moq.ClockInstant?
-	@kotlin.jvm.JvmName("poll") fun `poll-java`(_0: moq.ClockInstant?, _1: moq.WaiterRef): moq.ClockInstant?
 	fun downgrade(): moq.CachePoolWeak
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface CachePoolRefMut : CachePoolRef {}
-class BorrowedCachePool internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CachePool>(ptr, len, node, epoch, lenders), CachePoolRef {
+class BorrowedCachePool internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CachePool>(_Native, ptr, len, node, epoch, lenders), CachePoolRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedCachePoolMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CachePool>(ptr, len, node, epoch, lenders), CachePoolRefMut {
+class BorrowedCachePoolMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CachePool>(_Native, ptr, len, node, epoch, lenders), CachePoolRefMut {
 	override fun debug(): kotlin.String
 }
 class CachePool internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CachePoolRefMut {
@@ -3776,10 +3689,10 @@ class CachePool internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface CachePoolWeakRefMut : CachePoolWeakRef {}
-class BorrowedCachePoolWeak internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CachePoolWeak>(ptr, len, node, epoch, lenders), CachePoolWeakRef {
+class BorrowedCachePoolWeak internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<CachePoolWeak>(_Native, ptr, len, node, epoch, lenders), CachePoolWeakRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedCachePoolWeakMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CachePoolWeak>(ptr, len, node, epoch, lenders), CachePoolWeakRefMut {
+class BorrowedCachePoolWeakMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<CachePoolWeak>(_Native, ptr, len, node, epoch, lenders), CachePoolWeakRefMut {
 	override fun debug(): kotlin.String
 }
 class CachePoolWeak internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CachePoolWeakRefMut {
@@ -3797,8 +3710,8 @@ class CachePoolWeak internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.Throws(ErrorException::class) fun write(datagram: moq.DatagramDatagram)
 	suspend fun priorityChanged(): kotlin.Byte?
 }
-class BorrowedDatagramProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DatagramProducer>(ptr, len, node, epoch, lenders), DatagramProducerRef {}
-class BorrowedDatagramProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DatagramProducer>(ptr, len, node, epoch, lenders), DatagramProducerRefMut {}
+class BorrowedDatagramProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DatagramProducer>(_Native, ptr, len, node, epoch, lenders), DatagramProducerRef {}
+class BorrowedDatagramProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DatagramProducer>(_Native, ptr, len, node, epoch, lenders), DatagramProducerRefMut {}
 class DatagramProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, DatagramProducerRefMut {
 	override fun close()
 	fun finish()
@@ -3809,8 +3722,8 @@ class DatagramProducer internal constructor(raw: Long, lent: Boolean = false) : 
 	fun priority(): kotlin.Byte?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface DatagramRequestRefMut : DatagramRequestRef {}
-class BorrowedDatagramRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DatagramRequest>(ptr, len, node, epoch, lenders), DatagramRequestRef {}
-class BorrowedDatagramRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DatagramRequest>(ptr, len, node, epoch, lenders), DatagramRequestRefMut {}
+class BorrowedDatagramRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DatagramRequest>(_Native, ptr, len, node, epoch, lenders), DatagramRequestRef {}
+class BorrowedDatagramRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DatagramRequest>(_Native, ptr, len, node, epoch, lenders), DatagramRequestRefMut {}
 class DatagramRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, DatagramRequestRefMut {
 	override fun close()
 	fun accept(info: moq.DatagramInfo): moq.DatagramProducer
@@ -3826,8 +3739,8 @@ class DatagramRequest internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun recv(): moq.DatagramDatagram?
 	fun setPriority(priority: kotlin.Byte)
 }
-class BorrowedDatagramConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DatagramConsumer>(ptr, len, node, epoch, lenders), DatagramConsumerRef {}
-class BorrowedDatagramConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DatagramConsumer>(ptr, len, node, epoch, lenders), DatagramConsumerRefMut {}
+class BorrowedDatagramConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<DatagramConsumer>(_Native, ptr, len, node, epoch, lenders), DatagramConsumerRef {}
+class BorrowedDatagramConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<DatagramConsumer>(_Native, ptr, len, node, epoch, lenders), DatagramConsumerRefMut {}
 class DatagramConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, DatagramConsumerRefMut {
 	override fun close()
 }
@@ -3851,15 +3764,14 @@ class DatagramInfo internal constructor(raw: Long, lent: Boolean = false) : Auto
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface FrameProducerRef {
 	fun group(): moq.BorrowedGroupProducer
 	@kotlin.jvm.JvmName("remaining-kotlin") fun remaining(): rust2.std.USize
-	@kotlin.jvm.JvmName("remaining") fun `remaining-java`(): rust2.std.USize?
 	@get:kotlin.jvm.JvmName("getSizeGet") val sizeGet: kotlin.ULong
 	val timestampGet: moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface FrameProducerRefMut : FrameProducerRef {
-	@kotlin.jvm.Throws(ErrorException::class) fun write(chunk: rust2.std.Bytes)
+	@kotlin.jvm.Throws(ErrorException::class) fun write(chunk: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedFrameProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<FrameProducer>(ptr, len, node, epoch, lenders), FrameProducerRef {}
-class BorrowedFrameProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<FrameProducer>(ptr, len, node, epoch, lenders), FrameProducerRefMut {}
+class BorrowedFrameProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<FrameProducer>(_Native, ptr, len, node, epoch, lenders), FrameProducerRef {}
+class BorrowedFrameProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<FrameProducer>(_Native, ptr, len, node, epoch, lenders), FrameProducerRefMut {}
 class FrameProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, FrameProducerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) fun finish(): moq.GroupProducer
@@ -3874,8 +3786,8 @@ class FrameProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun readChunk(): rust2.std.Bytes?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun readAll(): rust2.std.Bytes
 }
-class BorrowedFrameConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<FrameConsumer>(ptr, len, node, epoch, lenders), FrameConsumerRef {}
-class BorrowedFrameConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<FrameConsumer>(ptr, len, node, epoch, lenders), FrameConsumerRefMut {}
+class BorrowedFrameConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<FrameConsumer>(_Native, ptr, len, node, epoch, lenders), FrameConsumerRef {}
+class BorrowedFrameConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<FrameConsumer>(_Native, ptr, len, node, epoch, lenders), FrameConsumerRefMut {}
 class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, FrameConsumerRefMut {
 	override fun close()
 }
@@ -3883,7 +3795,6 @@ class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.JvmName("timescale") fun timescale(): moq.Timescale?
 	suspend fun ready(frame: moq.FrameInfo)
 	@kotlin.jvm.JvmName("frameCount-kotlin") fun frameCount(): rust2.std.USize
-	@kotlin.jvm.JvmName("frameCount") fun `frameCount-java`(): rust2.std.USize?
 	fun latest(): moq.Timestamp?
 	fun consume(): moq.GroupConsumer
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
@@ -3893,8 +3804,8 @@ class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GroupProducerRefMut : GroupProducerRef {
 	@kotlin.jvm.Throws(ErrorException::class) fun writeFrame(frame: moq.FrameFrame)
 }
-class BorrowedGroupProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupProducer>(ptr, len, node, epoch, lenders), GroupProducerRef {}
-class BorrowedGroupProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupProducer>(ptr, len, node, epoch, lenders), GroupProducerRefMut {}
+class BorrowedGroupProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupProducer>(_Native, ptr, len, node, epoch, lenders), GroupProducerRef {}
+class BorrowedGroupProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupProducer>(_Native, ptr, len, node, epoch, lenders), GroupProducerRefMut {}
 class GroupProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GroupProducerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) fun createFrame(frame: moq.FrameInfo): moq.FrameProducer
@@ -3905,13 +3816,12 @@ class GroupProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GroupFinishedRef {
 	@kotlin.jvm.JvmName("frameCount-kotlin") fun frameCount(): rust2.std.USize
-	@kotlin.jvm.JvmName("frameCount") fun `frameCount-java`(): rust2.std.USize?
 	fun consume(): moq.GroupConsumer
 	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GroupFinishedRefMut : GroupFinishedRef {}
-class BorrowedGroupFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupFinished>(ptr, len, node, epoch, lenders), GroupFinishedRef {}
-class BorrowedGroupFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupFinished>(ptr, len, node, epoch, lenders), GroupFinishedRefMut {}
+class BorrowedGroupFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupFinished>(_Native, ptr, len, node, epoch, lenders), GroupFinishedRef {}
+class BorrowedGroupFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupFinished>(_Native, ptr, len, node, epoch, lenders), GroupFinishedRefMut {}
 class GroupFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GroupFinishedRefMut {
 	override fun close()
 }
@@ -3924,8 +3834,8 @@ class GroupFinished internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GroupDemandRefMut : GroupDemandRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun wantedChanged(): kotlin.Boolean
 }
-class BorrowedGroupDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupDemand>(ptr, len, node, epoch, lenders), GroupDemandRef {}
-class BorrowedGroupDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupDemand>(ptr, len, node, epoch, lenders), GroupDemandRefMut {}
+class BorrowedGroupDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupDemand>(_Native, ptr, len, node, epoch, lenders), GroupDemandRef {}
+class BorrowedGroupDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupDemand>(_Native, ptr, len, node, epoch, lenders), GroupDemandRefMut {}
 class GroupDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GroupDemandRefMut {
 	override fun close()
 }
@@ -3933,10 +3843,8 @@ class GroupDemand internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun clone(): GroupConsumer
 	@kotlin.jvm.JvmName("timescale") fun timescale(): moq.Timescale?
 	@kotlin.jvm.JvmName("created-kotlin") fun created(): moq.ClockInstant
-	@kotlin.jvm.JvmName("created") fun `created-java`(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("index") fun index(): kotlin.ULong
 	@kotlin.jvm.JvmName("frameCount-kotlin") fun frameCount(): rust2.std.USize
-	@kotlin.jvm.JvmName("frameCount") fun `frameCount-java`(): rust2.std.USize?
 	@kotlin.jvm.JvmName("end") fun end(): kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
 }
@@ -3946,8 +3854,8 @@ class GroupDemand internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun readFrame(): moq.FrameFrame?
 	@kotlin.jvm.JvmName("finished") @kotlin.jvm.Throws(ErrorException::class) suspend fun finished(): kotlin.ULong
 }
-class BorrowedGroupConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupConsumer>(ptr, len, node, epoch, lenders), GroupConsumerRef {}
-class BorrowedGroupConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupConsumer>(ptr, len, node, epoch, lenders), GroupConsumerRefMut {}
+class BorrowedGroupConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupConsumer>(_Native, ptr, len, node, epoch, lenders), GroupConsumerRef {}
+class BorrowedGroupConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupConsumer>(_Native, ptr, len, node, epoch, lenders), GroupConsumerRefMut {}
 class GroupConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GroupConsumerRefMut {
 	override fun close()
 	fun withRange(frames: moq.BoundsU64): moq.GroupConsumer
@@ -3960,10 +3868,10 @@ class GroupConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GroupFetchRefMut : GroupFetchRef {
 	fun prioritySet(value: kotlin.Byte)
 }
-class BorrowedGroupFetch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupFetch>(ptr, len, node, epoch, lenders), GroupFetchRef {
+class BorrowedGroupFetch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<GroupFetch>(_Native, ptr, len, node, epoch, lenders), GroupFetchRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedGroupFetchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupFetch>(ptr, len, node, epoch, lenders), GroupFetchRefMut {
+class BorrowedGroupFetchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<GroupFetch>(_Native, ptr, len, node, epoch, lenders), GroupFetchRefMut {
 	override fun debug(): kotlin.String
 }
 class GroupFetch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GroupFetchRefMut {
@@ -3985,8 +3893,8 @@ class GroupFetch internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun finished(): moq.TrackPosition
 	@kotlin.jvm.Throws(ErrorException::class) fun update(subscription: moq.TrackSubscription)
 }
-class BorrowedMetaSubscriber internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MetaSubscriber>(ptr, len, node, epoch, lenders), MetaSubscriberRef {}
-class BorrowedMetaSubscriberMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MetaSubscriber>(ptr, len, node, epoch, lenders), MetaSubscriberRefMut {}
+class BorrowedMetaSubscriber internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MetaSubscriber>(_Native, ptr, len, node, epoch, lenders), MetaSubscriberRef {}
+class BorrowedMetaSubscriberMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MetaSubscriber>(_Native, ptr, len, node, epoch, lenders), MetaSubscriberRefMut {}
 class MetaSubscriber internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MetaSubscriberRefMut {
 	override fun close()
 }
@@ -3998,10 +3906,10 @@ class MetaSubscriber internal constructor(raw: Long, lent: Boolean = false) : Au
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MetaGroupRefMut : MetaGroupRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun nextHeader(): moq.FrameInfo?
 }
-class BorrowedMetaGroup internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MetaGroup>(ptr, len, node, epoch, lenders), MetaGroupRef {
+class BorrowedMetaGroup internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MetaGroup>(_Native, ptr, len, node, epoch, lenders), MetaGroupRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMetaGroupMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MetaGroup>(ptr, len, node, epoch, lenders), MetaGroupRefMut {
+class BorrowedMetaGroupMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MetaGroup>(_Native, ptr, len, node, epoch, lenders), MetaGroupRefMut {
 	override fun debug(): kotlin.String
 }
 class MetaGroup internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MetaGroupRefMut {
@@ -4015,8 +3923,8 @@ class MetaGroup internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun subscribe(subscription: moq.TrackSubscription?): moq.MetaSubscriber
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MetaConsumerRefMut : MetaConsumerRef {}
-class BorrowedMetaConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MetaConsumer>(ptr, len, node, epoch, lenders), MetaConsumerRef {}
-class BorrowedMetaConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MetaConsumer>(ptr, len, node, epoch, lenders), MetaConsumerRefMut {}
+class BorrowedMetaConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MetaConsumer>(_Native, ptr, len, node, epoch, lenders), MetaConsumerRef {}
+class BorrowedMetaConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MetaConsumer>(_Native, ptr, len, node, epoch, lenders), MetaConsumerRefMut {}
 class MetaConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MetaConsumerRefMut {
 	override fun close()
 }
@@ -4030,8 +3938,8 @@ class MetaConsumer internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackFinishedRefMut : TrackFinishedRef {}
-class BorrowedTrackFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackFinished>(ptr, len, node, epoch, lenders), TrackFinishedRef {}
-class BorrowedTrackFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackFinished>(ptr, len, node, epoch, lenders), TrackFinishedRefMut {}
+class BorrowedTrackFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackFinished>(_Native, ptr, len, node, epoch, lenders), TrackFinishedRef {}
+class BorrowedTrackFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackFinished>(_Native, ptr, len, node, epoch, lenders), TrackFinishedRefMut {}
 class TrackFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackFinishedRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) fun abort(err: moq.Error)
@@ -4049,8 +3957,8 @@ class TrackFinished internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun skipGroups(groups: moq.RangeU64)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackRequestsRefMut : TrackRequestsRef {}
-class BorrowedTrackRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackRequests>(ptr, len, node, epoch, lenders), TrackRequestsRef {}
-class BorrowedTrackRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackRequests>(ptr, len, node, epoch, lenders), TrackRequestsRefMut {}
+class BorrowedTrackRequests internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackRequests>(_Native, ptr, len, node, epoch, lenders), TrackRequestsRef {}
+class BorrowedTrackRequestsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackRequests>(_Native, ptr, len, node, epoch, lenders), TrackRequestsRefMut {}
 class TrackRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackRequestsRefMut {
 	override fun close()
 }
@@ -4064,8 +3972,8 @@ class TrackRequests internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackDemandRefMut : TrackDemandRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun wantedChanged(): kotlin.Boolean
 }
-class BorrowedTrackDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackDemand>(ptr, len, node, epoch, lenders), TrackDemandRef {}
-class BorrowedTrackDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackDemand>(ptr, len, node, epoch, lenders), TrackDemandRefMut {}
+class BorrowedTrackDemand internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackDemand>(_Native, ptr, len, node, epoch, lenders), TrackDemandRef {}
+class BorrowedTrackDemandMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackDemand>(_Native, ptr, len, node, epoch, lenders), TrackDemandRefMut {}
 class TrackDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackDemandRefMut {
 	override fun close()
 }
@@ -4088,8 +3996,8 @@ class TrackDemand internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	suspend fun largest(): moq.TrackPosition?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun newestGroup(): moq.GroupConsumer?
 }
-class BorrowedTrackSubscriber internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackSubscriber>(ptr, len, node, epoch, lenders), TrackSubscriberRef {}
-class BorrowedTrackSubscriberMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackSubscriber>(ptr, len, node, epoch, lenders), TrackSubscriberRefMut {}
+class BorrowedTrackSubscriber internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackSubscriber>(_Native, ptr, len, node, epoch, lenders), TrackSubscriberRef {}
+class BorrowedTrackSubscriberMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackSubscriber>(_Native, ptr, len, node, epoch, lenders), TrackSubscriberRefMut {}
 class TrackSubscriber internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackSubscriberRefMut {
 	override fun close()
 	fun ordered(): moq.TrackOrdered
@@ -4112,15 +4020,15 @@ class TrackSubscriber internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun finished(): moq.TrackPosition
 	suspend fun largest(): moq.TrackPosition?
 }
-class BorrowedTrackOrdered internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackOrdered>(ptr, len, node, epoch, lenders), TrackOrderedRef {}
-class BorrowedTrackOrderedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackOrdered>(ptr, len, node, epoch, lenders), TrackOrderedRefMut {}
+class BorrowedTrackOrdered internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackOrdered>(_Native, ptr, len, node, epoch, lenders), TrackOrderedRef {}
+class BorrowedTrackOrderedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackOrdered>(_Native, ptr, len, node, epoch, lenders), TrackOrderedRefMut {}
 class TrackOrdered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackOrderedRefMut {
 	override fun close()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackItemRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackItemRefMut : TrackItemRef {}
-class BorrowedTrackItem internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackItem>(ptr, len, node, epoch, lenders), TrackItemRef {}
-class BorrowedTrackItemMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackItem>(ptr, len, node, epoch, lenders), TrackItemRefMut {}
+class BorrowedTrackItem internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackItem>(_Native, ptr, len, node, epoch, lenders), TrackItemRef {}
+class BorrowedTrackItemMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackItem>(_Native, ptr, len, node, epoch, lenders), TrackItemRefMut {}
 class TrackItem internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackItemRefMut {
 	override fun close()
 }
@@ -4134,8 +4042,8 @@ class TrackItem internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackRequestRefMut : TrackRequestRef {
 	suspend fun subscriptionChanged(): moq.TrackSubscription?
 }
-class BorrowedTrackRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackRequest>(ptr, len, node, epoch, lenders), TrackRequestRef {}
-class BorrowedTrackRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackRequest>(ptr, len, node, epoch, lenders), TrackRequestRefMut {}
+class BorrowedTrackRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackRequest>(_Native, ptr, len, node, epoch, lenders), TrackRequestRef {}
+class BorrowedTrackRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackRequest>(_Native, ptr, len, node, epoch, lenders), TrackRequestRefMut {}
 class TrackRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackRequestRefMut {
 	override fun close()
 	fun accept(info: moq.TrackInfo?): moq.TrackProducer
@@ -4159,12 +4067,12 @@ class TrackRequest internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun compressionSet(value: moq.TrackCompression)
 	fun refreshSet(value: moq.TrackRefresh)
 }
-class BorrowedTrackInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackInfo>(ptr, len, node, epoch, lenders), TrackInfoRef {
+class BorrowedTrackInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackInfo>(_Native, ptr, len, node, epoch, lenders), TrackInfoRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedTrackInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackInfo>(ptr, len, node, epoch, lenders), TrackInfoRefMut {
+class BorrowedTrackInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackInfo>(_Native, ptr, len, node, epoch, lenders), TrackInfoRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4223,8 +4131,8 @@ class TrackRefresh internal constructor(raw: Long, lent: Boolean = false) : Auto
 	@kotlin.jvm.Throws(ErrorException::class) fun finishAt(end: moq.TrackPosition)
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun subscriptionChanged(): moq.TrackSubscription?
 }
-class BorrowedTrackProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackProducer>(ptr, len, node, epoch, lenders), TrackProducerRef {}
-class BorrowedTrackProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackProducer>(ptr, len, node, epoch, lenders), TrackProducerRefMut {}
+class BorrowedTrackProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackProducer>(_Native, ptr, len, node, epoch, lenders), TrackProducerRef {}
+class BorrowedTrackProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackProducer>(_Native, ptr, len, node, epoch, lenders), TrackProducerRefMut {}
 class TrackProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackProducerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) fun finish(): moq.TrackFinished
@@ -4238,8 +4146,8 @@ class TrackProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackAbortHandleRefMut : TrackAbortHandleRef {}
-class BorrowedTrackAbortHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackAbortHandle>(ptr, len, node, epoch, lenders), TrackAbortHandleRef {}
-class BorrowedTrackAbortHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackAbortHandle>(ptr, len, node, epoch, lenders), TrackAbortHandleRefMut {}
+class BorrowedTrackAbortHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackAbortHandle>(_Native, ptr, len, node, epoch, lenders), TrackAbortHandleRef {}
+class BorrowedTrackAbortHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackAbortHandle>(_Native, ptr, len, node, epoch, lenders), TrackAbortHandleRefMut {}
 class TrackAbortHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackAbortHandleRefMut {
 	override fun close()
 }
@@ -4254,8 +4162,8 @@ class TrackAbortHandle internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackConsumerRefMut : TrackConsumerRef {
 	suspend fun largest(): moq.TrackPosition?
 }
-class BorrowedTrackConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackConsumer>(ptr, len, node, epoch, lenders), TrackConsumerRef {}
-class BorrowedTrackConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackConsumer>(ptr, len, node, epoch, lenders), TrackConsumerRefMut {}
+class BorrowedTrackConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackConsumer>(_Native, ptr, len, node, epoch, lenders), TrackConsumerRef {}
+class BorrowedTrackConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackConsumer>(_Native, ptr, len, node, epoch, lenders), TrackConsumerRefMut {}
 class TrackConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackConsumerRefMut {
 	override fun close()
 	fun unmetered(): moq.TrackConsumer
@@ -4267,28 +4175,26 @@ class TrackConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun refresh()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackControlRefMut : TrackControlRef {}
-class BorrowedTrackControl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackControl>(ptr, len, node, epoch, lenders), TrackControlRef {}
-class BorrowedTrackControlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackControl>(ptr, len, node, epoch, lenders), TrackControlRefMut {}
+class BorrowedTrackControl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackControl>(_Native, ptr, len, node, epoch, lenders), TrackControlRef {}
+class BorrowedTrackControlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackControl>(_Native, ptr, len, node, epoch, lenders), TrackControlRefMut {}
 class TrackControl internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackControlRefMut {
 	override fun close()
 }
-class BorrowedListListTrackRange internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.TrackRange>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.TrackRange>
-}
+sealed interface RustVecTrackRange
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackSubscriptionRef {
 	fun clone(): TrackSubscription
-	val rangesGet: BorrowedListListTrackRange
+	val rangesGet: Ref<moq.RustVecTrackRange>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackSubscriptionRefMut : TrackSubscriptionRef {
 	fun rangesSet(value: kotlin.collections.List<moq.TrackRange>)
 }
-class BorrowedTrackSubscription internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackSubscription>(ptr, len, node, epoch, lenders), TrackSubscriptionRef {
+class BorrowedTrackSubscription internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackSubscription>(_Native, ptr, len, node, epoch, lenders), TrackSubscriptionRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedTrackSubscriptionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackSubscription>(ptr, len, node, epoch, lenders), TrackSubscriptionRefMut {
+class BorrowedTrackSubscriptionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackSubscription>(_Native, ptr, len, node, epoch, lenders), TrackSubscriptionRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4322,8 +4228,8 @@ class TrackSubscription internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackFillGroupsRefMut : TrackFillGroupsRef {
 	@kotlin.jvm.JvmName("wantedChanged") suspend fun wantedChanged(): kotlin.ULong?
 }
-class BorrowedTrackFillGroups internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackFillGroups>(ptr, len, node, epoch, lenders), TrackFillGroupsRef {}
-class BorrowedTrackFillGroupsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackFillGroups>(ptr, len, node, epoch, lenders), TrackFillGroupsRefMut {}
+class BorrowedTrackFillGroups internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TrackFillGroups>(_Native, ptr, len, node, epoch, lenders), TrackFillGroupsRef {}
+class BorrowedTrackFillGroupsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TrackFillGroups>(_Native, ptr, len, node, epoch, lenders), TrackFillGroupsRefMut {}
 class TrackFillGroups internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackFillGroupsRefMut {
 	override fun close()
 }
@@ -4331,8 +4237,8 @@ class TrackFillGroups internal constructor(raw: Long, lent: Boolean = false) : A
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginFollowingRefMut : OriginFollowingRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun available(): moq.BroadcastConsumer?
 }
-class BorrowedOriginFollowing internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginFollowing>(ptr, len, node, epoch, lenders), OriginFollowingRef {}
-class BorrowedOriginFollowingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginFollowing>(ptr, len, node, epoch, lenders), OriginFollowingRefMut {}
+class BorrowedOriginFollowing internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginFollowing>(_Native, ptr, len, node, epoch, lenders), OriginFollowingRef {}
+class BorrowedOriginFollowingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginFollowing>(_Native, ptr, len, node, epoch, lenders), OriginFollowingRefMut {}
 class OriginFollowing internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginFollowingRefMut {
 	override fun close()
 }
@@ -4343,20 +4249,18 @@ class OriginFollowing internal constructor(raw: Long, lent: Boolean = false) : A
 	fun withdraw()
 	fun isAnnounced(): kotlin.Boolean
 	@kotlin.jvm.JvmName("setCost-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun setCost(cost: moq.OriginCost)
-	@kotlin.jvm.JvmName("setCost") @kotlin.jvm.Throws(ErrorException::class) fun `setCost-java`(_0: moq.OriginCost?)
 	@kotlin.jvm.Throws(ErrorException::class) fun setAuth(auth: moq.AuthCredential?)
 	suspend fun requested(): moq.OriginRequest?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginClaimRefMut : OriginClaimRef {}
-class BorrowedOriginClaim internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginClaim>(ptr, len, node, epoch, lenders), OriginClaimRef {}
-class BorrowedOriginClaimMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginClaim>(ptr, len, node, epoch, lenders), OriginClaimRefMut {}
+class BorrowedOriginClaim internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginClaim>(_Native, ptr, len, node, epoch, lenders), OriginClaimRef {}
+class BorrowedOriginClaimMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginClaim>(_Native, ptr, len, node, epoch, lenders), OriginClaimRefMut {}
 class OriginClaim internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginClaimRefMut {
 	override fun close()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginConfigRef {
 	fun clone(): OriginConfig
 	@get:kotlin.jvm.JvmName("getMaxHopsGet-kotlin") val maxHopsGet: rust2.std.NonZeroUSize
-	@kotlin.jvm.JvmName("getMaxHopsGet") fun `getMaxHopsGet-java`(): rust2.std.NonZeroUSize?
 	val poolGet: moq.BorrowedCachePool
 	val cacheDurationGet: rust2.std.Duration?
 	val proxyGet: kotlin.Boolean
@@ -4364,15 +4268,14 @@ class OriginClaim internal constructor(raw: Long, lent: Boolean = false) : AutoC
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginConfigRefMut : OriginConfigRef {
 	@kotlin.jvm.JvmName("maxHopsSet-kotlin") fun maxHopsSet(value: rust2.std.NonZeroUSize)
-	@kotlin.jvm.JvmName("maxHopsSet") fun `maxHopsSet-java`(_0: rust2.std.NonZeroUSize?)
 	fun poolSet(value: moq.CachePool)
 	fun cacheDurationSet(value: rust2.std.Duration?)
 	fun proxySet(value: kotlin.Boolean)
 }
-class BorrowedOriginConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginConfig>(ptr, len, node, epoch, lenders), OriginConfigRef {
+class BorrowedOriginConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginConfig>(_Native, ptr, len, node, epoch, lenders), OriginConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedOriginConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginConfig>(ptr, len, node, epoch, lenders), OriginConfigRefMut {
+class BorrowedOriginConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginConfig>(_Native, ptr, len, node, epoch, lenders), OriginConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class OriginConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginConfigRefMut {
@@ -4385,7 +4288,6 @@ class OriginConfig internal constructor(raw: Long, lent: Boolean = false) : Auto
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginConsumerRef {
 	fun clone(): OriginConsumer
 	@kotlin.jvm.JvmName("node-kotlin") fun node(): rust2.std.NonZeroU64
-	@kotlin.jvm.JvmName("node") fun `node-java`(): rust2.std.NonZeroU64?
 	@kotlin.jvm.Throws(ErrorException::class) fun exclude(prefix: rust2.std.Str): moq.OriginConsumer
 	fun announced(): moq.AnnounceConsumer
 	fun routes(): moq.OriginRoutes
@@ -4398,8 +4300,8 @@ class OriginConfig internal constructor(raw: Long, lent: Boolean = false) : Auto
 	@kotlin.jvm.Throws(ErrorException::class) fun absolute(path: rust2.std.Str): moq.Path
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginConsumerRefMut : OriginConsumerRef {}
-class BorrowedOriginConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginConsumer>(ptr, len, node, epoch, lenders), OriginConsumerRef {}
-class BorrowedOriginConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginConsumer>(ptr, len, node, epoch, lenders), OriginConsumerRefMut {}
+class BorrowedOriginConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginConsumer>(_Native, ptr, len, node, epoch, lenders), OriginConsumerRef {}
+class BorrowedOriginConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginConsumer>(_Native, ptr, len, node, epoch, lenders), OriginConsumerRefMut {}
 class OriginConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginConsumerRefMut {
 	override fun close()
 	fun local(): moq.OriginConsumer
@@ -4410,10 +4312,9 @@ class OriginConsumer internal constructor(raw: Long, lent: Boolean = false) : Au
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginDriverRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginDriverRefMut : OriginDriverRef {
 	@kotlin.jvm.JvmName("poll-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun poll(now: moq.ClockInstant, waiter: moq.WaiterRef): moq.ClockInstant?
-	@kotlin.jvm.JvmName("poll") @kotlin.jvm.Throws(ErrorException::class) fun `poll-java`(_0: moq.ClockInstant?, _1: moq.WaiterRef): moq.ClockInstant?
 }
-class BorrowedOriginDriver internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginDriver>(ptr, len, node, epoch, lenders), OriginDriverRef {}
-class BorrowedOriginDriverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginDriver>(ptr, len, node, epoch, lenders), OriginDriverRefMut {}
+class BorrowedOriginDriver internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginDriver>(_Native, ptr, len, node, epoch, lenders), OriginDriverRef {}
+class BorrowedOriginDriverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginDriver>(_Native, ptr, len, node, epoch, lenders), OriginDriverRefMut {}
 class OriginDriver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginDriverRefMut {
 	override fun close()
 }
@@ -4421,9 +4322,7 @@ class OriginDriver internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun clone(): OriginProducer
 	fun config(): moq.OriginConfig
 	@kotlin.jvm.JvmName("node-kotlin") fun node(): rust2.std.NonZeroU64
-	@kotlin.jvm.JvmName("node") fun `node-java`(): rust2.std.NonZeroU64?
 	@kotlin.jvm.JvmName("isOwn-kotlin") fun isOwn(id: rust2.std.NonZeroU64): kotlin.Boolean
-	@kotlin.jvm.JvmName("isOwn") fun `isOwn-java`(_0: rust2.std.NonZeroU64?): kotlin.Boolean
 	@kotlin.jvm.Throws(ErrorException::class) fun route(path: rust2.std.Str, options: moq.OriginRouteOptions): moq.OriginRoute
 	@kotlin.jvm.Throws(ErrorException::class) fun claim(prefix: rust2.std.Str, options: moq.OriginRouteOptions): moq.OriginClaim
 	@kotlin.jvm.Throws(ErrorException::class) fun scope(root: rust2.std.Str, prefixes: moq.PrefixesRef): moq.OriginProducer
@@ -4435,8 +4334,8 @@ class OriginDriver internal constructor(raw: Long, lent: Boolean = false) : Auto
 	@kotlin.jvm.Throws(ErrorException::class) fun absolute(path: rust2.std.Str): moq.Path
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginProducerRefMut : OriginProducerRef {}
-class BorrowedOriginProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginProducer>(ptr, len, node, epoch, lenders), OriginProducerRef {}
-class BorrowedOriginProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginProducer>(ptr, len, node, epoch, lenders), OriginProducerRefMut {}
+class BorrowedOriginProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginProducer>(_Native, ptr, len, node, epoch, lenders), OriginProducerRef {}
+class BorrowedOriginProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginProducer>(_Native, ptr, len, node, epoch, lenders), OriginProducerRefMut {}
 class OriginProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginProducerRefMut {
 	override fun close()
 	fun withStats(session: moq.StatsSession): moq.OriginProducer
@@ -4451,8 +4350,8 @@ class OriginProducer internal constructor(raw: Long, lent: Boolean = false) : Au
 	suspend fun unwanted()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginRequestRefMut : OriginRequestRef {}
-class BorrowedOriginRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRequest>(ptr, len, node, epoch, lenders), OriginRequestRef {}
-class BorrowedOriginRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRequest>(ptr, len, node, epoch, lenders), OriginRequestRefMut {}
+class BorrowedOriginRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRequest>(_Native, ptr, len, node, epoch, lenders), OriginRequestRef {}
+class BorrowedOriginRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRequest>(_Native, ptr, len, node, epoch, lenders), OriginRequestRefMut {}
 class OriginRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginRequestRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) fun route(options: moq.OriginRouteOptions): moq.OriginRoute
@@ -4468,12 +4367,11 @@ class OriginRequest internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun withdraw()
 	fun isAnnounced(): kotlin.Boolean
 	@kotlin.jvm.JvmName("setCost-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun setCost(cost: moq.OriginCost)
-	@kotlin.jvm.JvmName("setCost") @kotlin.jvm.Throws(ErrorException::class) fun `setCost-java`(_0: moq.OriginCost?)
 	@kotlin.jvm.Throws(ErrorException::class) fun setAuth(auth: moq.AuthCredential?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginRouteRefMut : OriginRouteRef {}
-class BorrowedOriginRoute internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRoute>(ptr, len, node, epoch, lenders), OriginRouteRef {}
-class BorrowedOriginRouteMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRoute>(ptr, len, node, epoch, lenders), OriginRouteRefMut {}
+class BorrowedOriginRoute internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRoute>(_Native, ptr, len, node, epoch, lenders), OriginRouteRef {}
+class BorrowedOriginRouteMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRoute>(_Native, ptr, len, node, epoch, lenders), OriginRouteRefMut {}
 class OriginRoute internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginRouteRefMut {
 	override fun close()
 }
@@ -4481,18 +4379,17 @@ class OriginRoute internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	fun clone(): OriginRouteInfo
 	fun identity(): moq.BorrowedIdentity
 	@kotlin.jvm.JvmName("cost-kotlin") fun cost(): moq.OriginCost
-	@kotlin.jvm.JvmName("cost") fun `cost-java`(): moq.OriginCost?
 	fun available(): kotlin.Boolean
 	fun draining(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginRouteInfoRefMut : OriginRouteInfoRef {}
-class BorrowedOriginRouteInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRouteInfo>(ptr, len, node, epoch, lenders), OriginRouteInfoRef {
+class BorrowedOriginRouteInfo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRouteInfo>(_Native, ptr, len, node, epoch, lenders), OriginRouteInfoRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedOriginRouteInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRouteInfo>(ptr, len, node, epoch, lenders), OriginRouteInfoRefMut {
+class BorrowedOriginRouteInfoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRouteInfo>(_Native, ptr, len, node, epoch, lenders), OriginRouteInfoRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4508,10 +4405,10 @@ class OriginRouteInfo internal constructor(raw: Long, lent: Boolean = false) : A
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OriginRouteOptionsRefMut : OriginRouteOptionsRef {}
-class BorrowedOriginRouteOptions internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRouteOptions>(ptr, len, node, epoch, lenders), OriginRouteOptionsRef {
+class BorrowedOriginRouteOptions internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRouteOptions>(_Native, ptr, len, node, epoch, lenders), OriginRouteOptionsRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedOriginRouteOptionsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRouteOptions>(ptr, len, node, epoch, lenders), OriginRouteOptionsRefMut {
+class BorrowedOriginRouteOptionsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRouteOptions>(_Native, ptr, len, node, epoch, lenders), OriginRouteOptionsRefMut {
 	override fun debug(): kotlin.String
 }
 class OriginRouteOptions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginRouteOptionsRefMut {
@@ -4535,10 +4432,10 @@ class OriginRouteOptions internal constructor(raw: Long, lent: Boolean = false) 
 	fun kindSet(value: moq.OriginRouteKind)
 	fun announceSet(value: moq.AnnounceAnnounce)
 }
-class BorrowedOriginRouteEvent internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRouteEvent>(ptr, len, node, epoch, lenders), OriginRouteEventRef {
+class BorrowedOriginRouteEvent internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRouteEvent>(_Native, ptr, len, node, epoch, lenders), OriginRouteEventRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedOriginRouteEventMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRouteEvent>(ptr, len, node, epoch, lenders), OriginRouteEventRefMut {
+class BorrowedOriginRouteEventMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRouteEvent>(_Native, ptr, len, node, epoch, lenders), OriginRouteEventRefMut {
 	override fun debug(): kotlin.String
 }
 class OriginRouteEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginRouteEventRefMut {
@@ -4555,8 +4452,8 @@ class OriginRouteEvent internal constructor(raw: Long, lent: Boolean = false) : 
 	suspend fun next(): moq.OriginRouteEvent?
 	fun tryNext(): moq.OriginRouteEvent?
 }
-class BorrowedOriginRoutes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRoutes>(ptr, len, node, epoch, lenders), OriginRoutesRef {}
-class BorrowedOriginRoutesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRoutes>(ptr, len, node, epoch, lenders), OriginRoutesRefMut {}
+class BorrowedOriginRoutes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OriginRoutes>(_Native, ptr, len, node, epoch, lenders), OriginRoutesRef {}
+class BorrowedOriginRoutesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OriginRoutes>(_Native, ptr, len, node, epoch, lenders), OriginRoutesRefMut {}
 class OriginRoutes internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OriginRoutesRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.OriginRouteEvent>
@@ -4571,8 +4468,8 @@ class OriginRoutes internal constructor(raw: Long, lent: Boolean = false) : Auto
 	suspend fun next(): moq.AnnounceEvent?
 	fun tryNext(): moq.AnnounceEvent?
 }
-class BorrowedAnnounceConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AnnounceConsumer>(ptr, len, node, epoch, lenders), AnnounceConsumerRef {}
-class BorrowedAnnounceConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AnnounceConsumer>(ptr, len, node, epoch, lenders), AnnounceConsumerRefMut {}
+class BorrowedAnnounceConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AnnounceConsumer>(_Native, ptr, len, node, epoch, lenders), AnnounceConsumerRef {}
+class BorrowedAnnounceConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AnnounceConsumer>(_Native, ptr, len, node, epoch, lenders), AnnounceConsumerRefMut {}
 class AnnounceConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AnnounceConsumerRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.AnnounceEvent>
@@ -4582,10 +4479,10 @@ class AnnounceConsumer internal constructor(raw: Long, lent: Boolean = false) : 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AnnounceEventRefMut : AnnounceEventRef {}
-class BorrowedAnnounceEvent internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AnnounceEvent>(ptr, len, node, epoch, lenders), AnnounceEventRef {
+class BorrowedAnnounceEvent internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AnnounceEvent>(_Native, ptr, len, node, epoch, lenders), AnnounceEventRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedAnnounceEventMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AnnounceEvent>(ptr, len, node, epoch, lenders), AnnounceEventRefMut {
+class BorrowedAnnounceEventMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AnnounceEvent>(_Native, ptr, len, node, epoch, lenders), AnnounceEventRefMut {
 	override fun debug(): kotlin.String
 }
 class AnnounceEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AnnounceEventRefMut {
@@ -4602,35 +4499,33 @@ class AnnounceEvent internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun prefixSet(value: moq.Path)
 	fun routeSet(value: moq.OriginRouteInfo)
 }
-class BorrowedAnnounceAnnounce internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AnnounceAnnounce>(ptr, len, node, epoch, lenders), AnnounceAnnounceRef {
+class BorrowedAnnounceAnnounce internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<AnnounceAnnounce>(_Native, ptr, len, node, epoch, lenders), AnnounceAnnounceRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedAnnounceAnnounceMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AnnounceAnnounce>(ptr, len, node, epoch, lenders), AnnounceAnnounceRefMut {
+class BorrowedAnnounceAnnounceMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<AnnounceAnnounce>(_Native, ptr, len, node, epoch, lenders), AnnounceAnnounceRefMut {
 	override fun debug(): kotlin.String
 }
 class AnnounceAnnounce internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AnnounceAnnounceRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 }
-class BorrowedListPairStrHangStatsRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
-}
+sealed interface RustMapTupleStringHangStatsRendition
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotRef {
 	fun clone(): HangStatsSnapshot
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangStatsRendition
+	val renditionsGet: Ref<moq.RustMapTupleStringHangStatsRendition>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotRefMut : HangStatsSnapshotRef {
 	fun transportSet(value: moq.HangStatsTransport)
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>)
 }
-class BorrowedHangStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsSnapshot>(ptr, len, node, epoch, lenders), HangStatsSnapshotRef {
+class BorrowedHangStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsSnapshot>(_Native, ptr, len, node, epoch, lenders), HangStatsSnapshotRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangStatsSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsSnapshot>(ptr, len, node, epoch, lenders), HangStatsSnapshotRefMut {
+class BorrowedHangStatsSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsSnapshot>(_Native, ptr, len, node, epoch, lenders), HangStatsSnapshotRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4644,14 +4539,12 @@ class HangStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsSnapshot
 	}
 }
-class BorrowedStr_ internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.Str>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.Str
-}
+sealed interface RustString
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotStringRef {
 	fun clone(): HangStatsSnapshotString
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangStatsRendition
-	val extGet: BorrowedStr_
+	val renditionsGet: Ref<moq.RustMapTupleStringHangStatsRendition>
+	val extGet: Ref<moq.RustString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotStringRefMut : HangStatsSnapshotStringRef {
@@ -4659,12 +4552,12 @@ class BorrowedStr_ internal constructor(ptr: Long, len: Long, node: Long, epoch:
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>)
 	fun extSet(value: rust2.std.Str)
 }
-class BorrowedHangStatsSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsSnapshotString>(ptr, len, node, epoch, lenders), HangStatsSnapshotStringRef {
+class BorrowedHangStatsSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangStatsSnapshotStringRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangStatsSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsSnapshotString>(ptr, len, node, epoch, lenders), HangStatsSnapshotStringRefMut {
+class BorrowedHangStatsSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangStatsSnapshotStringRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4694,12 +4587,12 @@ class HangStatsSnapshotString internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.JvmName("skippedSet") fun skippedSet(value: kotlin.ULong)
 	@kotlin.jvm.JvmName("bitrateSet") fun bitrateSet(value: kotlin.ULong?)
 }
-class BorrowedHangStatsRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsRendition>(ptr, len, node, epoch, lenders), HangStatsRenditionRef {
+class BorrowedHangStatsRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsRendition>(_Native, ptr, len, node, epoch, lenders), HangStatsRenditionRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangStatsRenditionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsRendition>(ptr, len, node, epoch, lenders), HangStatsRenditionRefMut {
+class BorrowedHangStatsRenditionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsRendition>(_Native, ptr, len, node, epoch, lenders), HangStatsRenditionRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4733,12 +4626,12 @@ class HangStatsRendition internal constructor(raw: Long, lent: Boolean = false) 
 	fun uptimeSet(value: rust2.std.Duration?)
 	fun ageSet(value: rust2.std.Duration?)
 }
-class BorrowedHangStatsTransport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsTransport>(ptr, len, node, epoch, lenders), HangStatsTransportRef {
+class BorrowedHangStatsTransport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangStatsTransport>(_Native, ptr, len, node, epoch, lenders), HangStatsTransportRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangStatsTransportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsTransport>(ptr, len, node, epoch, lenders), HangStatsTransportRefMut {
+class BorrowedHangStatsTransportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangStatsTransport>(_Native, ptr, len, node, epoch, lenders), HangStatsTransportRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4752,25 +4645,23 @@ class HangStatsTransport internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsTransport
 	}
 }
-class BorrowedListPairStrHangEchoRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>
-}
+sealed interface RustMapTupleStringHangEchoRendition
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotRef {
 	fun clone(): HangEchoSnapshot
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangEchoRendition
+	val renditionsGet: Ref<moq.RustMapTupleStringHangEchoRendition>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotRefMut : HangEchoSnapshotRef {
 	fun transportSet(value: moq.HangStatsTransport)
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>)
 }
-class BorrowedHangEchoSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoSnapshot>(ptr, len, node, epoch, lenders), HangEchoSnapshotRef {
+class BorrowedHangEchoSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoSnapshot>(_Native, ptr, len, node, epoch, lenders), HangEchoSnapshotRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangEchoSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoSnapshot>(ptr, len, node, epoch, lenders), HangEchoSnapshotRefMut {
+class BorrowedHangEchoSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoSnapshot>(_Native, ptr, len, node, epoch, lenders), HangEchoSnapshotRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4787,8 +4678,8 @@ class HangEchoSnapshot internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotStringRef {
 	fun clone(): HangEchoSnapshotString
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangEchoRendition
-	val extGet: BorrowedStr_
+	val renditionsGet: Ref<moq.RustMapTupleStringHangEchoRendition>
+	val extGet: Ref<moq.RustString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotStringRefMut : HangEchoSnapshotStringRef {
@@ -4796,12 +4687,12 @@ class HangEchoSnapshot internal constructor(raw: Long, lent: Boolean = false) : 
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>)
 	fun extSet(value: rust2.std.Str)
 }
-class BorrowedHangEchoSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoSnapshotString>(ptr, len, node, epoch, lenders), HangEchoSnapshotStringRef {
+class BorrowedHangEchoSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangEchoSnapshotStringRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangEchoSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoSnapshotString>(ptr, len, node, epoch, lenders), HangEchoSnapshotStringRefMut {
+class BorrowedHangEchoSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangEchoSnapshotStringRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4815,9 +4706,7 @@ class HangEchoSnapshotString internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangEchoSnapshotString
 	}
 }
-class BorrowedOptionHangEchoArrival internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangEchoArrival?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangEchoArrival?
-}
+sealed interface RustOptionHangEchoArrival
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoRenditionRef {
 	fun clone(): HangEchoRendition
 	@get:kotlin.jvm.JvmName("getFramesGet") val framesGet: kotlin.ULong
@@ -4828,7 +4717,7 @@ class BorrowedOptionHangEchoArrival internal constructor(ptr: Long, len: Long, n
 	@get:kotlin.jvm.JvmName("getStallsGet") val stallsGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getUnderrunsGet") val underrunsGet: kotlin.ULong
 	val stalledGet: rust2.std.Duration
-	val arrivalGet: BorrowedOptionHangEchoArrival
+	val arrivalGet: Ref<moq.RustOptionHangEchoArrival>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoRenditionRefMut : HangEchoRenditionRef {
@@ -4842,12 +4731,12 @@ class BorrowedOptionHangEchoArrival internal constructor(ptr: Long, len: Long, n
 	fun stalledSet(value: rust2.std.Duration)
 	fun arrivalSet(value: moq.HangEchoArrival?)
 }
-class BorrowedHangEchoRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoRendition>(ptr, len, node, epoch, lenders), HangEchoRenditionRef {
+class BorrowedHangEchoRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoRendition>(_Native, ptr, len, node, epoch, lenders), HangEchoRenditionRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangEchoRenditionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoRendition>(ptr, len, node, epoch, lenders), HangEchoRenditionRefMut {
+class BorrowedHangEchoRenditionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoRendition>(_Native, ptr, len, node, epoch, lenders), HangEchoRenditionRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4865,20 +4754,18 @@ class HangEchoRendition internal constructor(raw: Long, lent: Boolean = false) :
 	fun clone(): HangEchoArrival
 	val timestampGet: moq.Timestamp
 	@get:kotlin.jvm.JvmName("getWallGet-kotlin") val wallGet: moq.ClockWall
-	@kotlin.jvm.JvmName("getWallGet") fun `getWallGet-java`(): moq.ClockWall?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoArrivalRefMut : HangEchoArrivalRef {
 	fun timestampSet(value: moq.Timestamp)
 	@kotlin.jvm.JvmName("wallSet-kotlin") fun wallSet(value: moq.ClockWall)
-	@kotlin.jvm.JvmName("wallSet") fun `wallSet-java`(_0: moq.ClockWall?)
 }
-class BorrowedHangEchoArrival internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoArrival>(ptr, len, node, epoch, lenders), HangEchoArrivalRef {
+class BorrowedHangEchoArrival internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangEchoArrival>(_Native, ptr, len, node, epoch, lenders), HangEchoArrivalRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangEchoArrivalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoArrival>(ptr, len, node, epoch, lenders), HangEchoArrivalRefMut {
+class BorrowedHangEchoArrivalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangEchoArrival>(_Native, ptr, len, node, epoch, lenders), HangEchoArrivalRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4895,19 +4782,19 @@ class HangEchoArrival internal constructor(raw: Long, lent: Boolean = false) : A
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthObserverRef {
 	fun clone(): HangHealthObserver
 	val pathGet: moq.BorrowedPath
-	val identityGet: BorrowedOptionIdentity
+	val identityGet: Ref<moq.RustOptionIdentity>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthObserverRefMut : HangHealthObserverRef {
 	fun pathSet(value: moq.Path)
 	fun identitySet(value: moq.Identity?)
 }
-class BorrowedHangHealthObserver internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthObserver>(ptr, len, node, epoch, lenders), HangHealthObserverRef {
+class BorrowedHangHealthObserver internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthObserver>(_Native, ptr, len, node, epoch, lenders), HangHealthObserverRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthObserverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthObserver>(ptr, len, node, epoch, lenders), HangHealthObserverRefMut {
+class BorrowedHangHealthObserverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthObserver>(_Native, ptr, len, node, epoch, lenders), HangHealthObserverRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4931,12 +4818,12 @@ class HangHealthObserver internal constructor(raw: Long, lent: Boolean = false) 
 	fun observerSet(value: moq.HangHealthObserver)
 	fun snapshotSet(value: moq.HangEchoSnapshotString)
 }
-class BorrowedHangHealthReportEchoSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthReportEchoSnapshotString>(ptr, len, node, epoch, lenders), HangHealthReportEchoSnapshotStringRef {
+class BorrowedHangHealthReportEchoSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthReportEchoSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangHealthReportEchoSnapshotStringRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthReportEchoSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthReportEchoSnapshotString>(ptr, len, node, epoch, lenders), HangHealthReportEchoSnapshotStringRefMut {
+class BorrowedHangHealthReportEchoSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthReportEchoSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangHealthReportEchoSnapshotStringRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4960,12 +4847,12 @@ class HangHealthReportEchoSnapshotString internal constructor(raw: Long, lent: B
 	fun observerSet(value: moq.HangHealthObserver)
 	fun snapshotSet(value: moq.HangStatsSnapshotString)
 }
-class BorrowedHangHealthReportStatsSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthReportStatsSnapshotString>(ptr, len, node, epoch, lenders), HangHealthReportStatsSnapshotStringRef {
+class BorrowedHangHealthReportStatsSnapshotString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthReportStatsSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangHealthReportStatsSnapshotStringRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthReportStatsSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthReportStatsSnapshotString>(ptr, len, node, epoch, lenders), HangHealthReportStatsSnapshotStringRefMut {
+class BorrowedHangHealthReportStatsSnapshotStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthReportStatsSnapshotString>(_Native, ptr, len, node, epoch, lenders), HangHealthReportStatsSnapshotStringRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -4993,12 +4880,12 @@ class HangHealthReportStatsSnapshotString internal constructor(raw: Long, lent: 
 	fun publisherSet(value: moq.HangHealthPublisherThresholds)
 	fun viewerSet(value: moq.HangHealthViewerThresholds)
 }
-class BorrowedHangHealthThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthThresholds>(ptr, len, node, epoch, lenders), HangHealthThresholdsRef {
+class BorrowedHangHealthThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthThresholdsRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthThresholds>(ptr, len, node, epoch, lenders), HangHealthThresholdsRefMut {
+class BorrowedHangHealthThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthThresholdsRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5024,12 +4911,12 @@ class HangHealthThresholds internal constructor(raw: Long, lent: Boolean = false
 	fun lossSet(value: moq.HangHealthLimitsF64)
 	fun headroomSet(value: moq.HangHealthLimitsF64)
 }
-class BorrowedHangHealthTransportThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthTransportThresholds>(ptr, len, node, epoch, lenders), HangHealthTransportThresholdsRef {
+class BorrowedHangHealthTransportThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthTransportThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthTransportThresholdsRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthTransportThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthTransportThresholds>(ptr, len, node, epoch, lenders), HangHealthTransportThresholdsRefMut {
+class BorrowedHangHealthTransportThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthTransportThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthTransportThresholdsRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5048,12 +4935,12 @@ class HangHealthTransportThresholds internal constructor(raw: Long, lent: Boolea
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthPublisherThresholdsRefMut : HangHealthPublisherThresholdsRef {
 	fun skippedSet(value: moq.HangHealthLimitsF64)
 }
-class BorrowedHangHealthPublisherThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthPublisherThresholds>(ptr, len, node, epoch, lenders), HangHealthPublisherThresholdsRef {
+class BorrowedHangHealthPublisherThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthPublisherThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthPublisherThresholdsRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthPublisherThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthPublisherThresholds>(ptr, len, node, epoch, lenders), HangHealthPublisherThresholdsRefMut {
+class BorrowedHangHealthPublisherThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthPublisherThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthPublisherThresholdsRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5076,12 +4963,12 @@ class HangHealthPublisherThresholds internal constructor(raw: Long, lent: Boolea
 	fun errorsSet(value: moq.HangHealthLimitsF64)
 	fun stalledSet(value: moq.HangHealthLimitsF64)
 }
-class BorrowedHangHealthViewerThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthViewerThresholds>(ptr, len, node, epoch, lenders), HangHealthViewerThresholdsRef {
+class BorrowedHangHealthViewerThresholds internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthViewerThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthViewerThresholdsRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthViewerThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthViewerThresholds>(ptr, len, node, epoch, lenders), HangHealthViewerThresholdsRefMut {
+class BorrowedHangHealthViewerThresholdsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthViewerThresholds>(_Native, ptr, len, node, epoch, lenders), HangHealthViewerThresholdsRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5104,12 +4991,12 @@ class HangHealthViewerThresholds internal constructor(raw: Long, lent: Boolean =
 	fun valueSet(value: kotlin.Double?)
 	fun verdictSet(value: moq.HangHealthVerdict)
 }
-class BorrowedHangHealthEvidence internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthEvidence>(ptr, len, node, epoch, lenders), HangHealthEvidenceRef {
+class BorrowedHangHealthEvidence internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthEvidence>(_Native, ptr, len, node, epoch, lenders), HangHealthEvidenceRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthEvidenceMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthEvidence>(ptr, len, node, epoch, lenders), HangHealthEvidenceRefMut {
+class BorrowedHangHealthEvidenceMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthEvidence>(_Native, ptr, len, node, epoch, lenders), HangHealthEvidenceRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5120,13 +5007,11 @@ class HangHealthEvidence internal constructor(raw: Long, lent: Boolean = false) 
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
-class BorrowedListListHangHealthEvidence internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.HangHealthEvidence>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.HangHealthEvidence>
-}
+sealed interface RustVecHangHealthEvidence
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthConnectionRef {
 	fun clone(): HangHealthConnection
 	val verdictGet: moq.HangHealthVerdict
-	val evidenceGet: BorrowedListListHangHealthEvidence
+	val evidenceGet: Ref<moq.RustVecHangHealthEvidence>
 	val staleGet: kotlin.Boolean
 	@get:kotlin.jvm.JvmName("getLostBytesGet") val lostBytesGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getLostPacketsGet") val lostPacketsGet: kotlin.ULong?
@@ -5139,12 +5024,12 @@ class BorrowedListListHangHealthEvidence internal constructor(ptr: Long, len: Lo
 	@kotlin.jvm.JvmName("lostBytesSet") fun lostBytesSet(value: kotlin.ULong?)
 	@kotlin.jvm.JvmName("lostPacketsSet") fun lostPacketsSet(value: kotlin.ULong?)
 }
-class BorrowedHangHealthConnection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthConnection>(ptr, len, node, epoch, lenders), HangHealthConnectionRef {
+class BorrowedHangHealthConnection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthConnection>(_Native, ptr, len, node, epoch, lenders), HangHealthConnectionRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthConnectionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthConnection>(ptr, len, node, epoch, lenders), HangHealthConnectionRefMut {
+class BorrowedHangHealthConnectionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthConnection>(_Native, ptr, len, node, epoch, lenders), HangHealthConnectionRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5161,7 +5046,7 @@ class HangHealthConnection internal constructor(raw: Long, lent: Boolean = false
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthRenditionRef {
 	fun clone(): HangHealthRendition
 	val verdictGet: moq.HangHealthVerdict
-	val evidenceGet: BorrowedListListHangHealthEvidence
+	val evidenceGet: Ref<moq.RustVecHangHealthEvidence>
 	@get:kotlin.jvm.JvmName("getFramesGet") val framesGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getBytesGet") val bytesGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
@@ -5174,12 +5059,12 @@ class HangHealthConnection internal constructor(raw: Long, lent: Boolean = false
 	@kotlin.jvm.JvmName("bytesSet") fun bytesSet(value: kotlin.ULong?)
 	@kotlin.jvm.JvmName("bitrateSet") fun bitrateSet(value: kotlin.ULong?)
 }
-class BorrowedHangHealthRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthRendition>(ptr, len, node, epoch, lenders), HangHealthRenditionRef {
+class BorrowedHangHealthRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangHealthRendition>(_Native, ptr, len, node, epoch, lenders), HangHealthRenditionRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangHealthRenditionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthRendition>(ptr, len, node, epoch, lenders), HangHealthRenditionRefMut {
+class BorrowedHangHealthRenditionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangHealthRendition>(_Native, ptr, len, node, epoch, lenders), HangHealthRenditionRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5195,23 +5080,22 @@ class HangHealthRendition internal constructor(raw: Long, lent: Boolean = false)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalog_Extra_Ref {
 	fun clone(): HangCatalog_Extra_
-	fun get(name: rust2.std.Str): moq.BorrowedJson?
+	fun get(name: rust2.std.Arg<rust2.std.Str>): moq.BorrowedJson?
 	fun iter(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
-	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalog_Extra_RefMut : HangCatalog_Extra_Ref {
 	@kotlin.jvm.Throws(HangErrorException::class) fun set(name: rust2.std.Str, value: moq.Json)
-	fun remove(name: rust2.std.Str): moq.Json?
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.Json?
 }
-class BorrowedHangCatalog_Extra_ internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalog_Extra_>(ptr, len, node, epoch, lenders), HangCatalog_Extra_Ref {
+class BorrowedHangCatalog_Extra_ internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalog_Extra_>(_Native, ptr, len, node, epoch, lenders), HangCatalog_Extra_Ref {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalog_Extra_Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalog_Extra_>(ptr, len, node, epoch, lenders), HangCatalog_Extra_RefMut {
+class BorrowedHangCatalog_Extra_Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalog_Extra_>(_Native, ptr, len, node, epoch, lenders), HangCatalog_Extra_RefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5225,17 +5109,15 @@ class HangCatalog_Extra_ internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalog_Extra_
 	}
 }
-class BorrowedListULong internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>
-}
+sealed interface RustMapTupleStringU64
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogSkippedRef {
 	fun clone(): HangCatalogSkipped
-	val videoGet: BorrowedListULong
-	val audioGet: BorrowedListULong
-	val textGet: BorrowedListULong
-	val jsonGet: BorrowedListULong
-	val binaryGet: BorrowedListULong
-	val includeGet: BorrowedListULong
+	val videoGet: Ref<moq.RustMapTupleStringU64>
+	val audioGet: Ref<moq.RustMapTupleStringU64>
+	val textGet: Ref<moq.RustMapTupleStringU64>
+	val jsonGet: Ref<moq.RustMapTupleStringU64>
+	val binaryGet: Ref<moq.RustMapTupleStringU64>
+	val includeGet: Ref<moq.RustMapTupleStringU64>
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("version") fun version(): kotlin.ULong?
 	fun debug(): kotlin.String
@@ -5248,12 +5130,12 @@ class BorrowedListULong internal constructor(ptr: Long, len: Long, node: Long, e
 	fun binarySet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>)
 	fun includeSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>)
 }
-class BorrowedHangCatalogSkipped internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogSkipped>(ptr, len, node, epoch, lenders), HangCatalogSkippedRef {
+class BorrowedHangCatalogSkipped internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogSkipped>(_Native, ptr, len, node, epoch, lenders), HangCatalogSkippedRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogSkippedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogSkipped>(ptr, len, node, epoch, lenders), HangCatalogSkippedRefMut {
+class BorrowedHangCatalogSkippedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogSkipped>(_Native, ptr, len, node, epoch, lenders), HangCatalogSkippedRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5272,20 +5154,18 @@ class HangCatalogSkipped internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(HangErrorException::class) suspend fun pollInfo(): moq.TrackInfo
 	@kotlin.jvm.Throws(HangErrorException::class) suspend fun pollNext(): moq.MoqJsonTimedCatalog?
 }
-class BorrowedHangCatalogConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogConsumer>(ptr, len, node, epoch, lenders), HangCatalogConsumerRef {}
-class BorrowedHangCatalogConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogConsumer>(ptr, len, node, epoch, lenders), HangCatalogConsumerRefMut {}
+class BorrowedHangCatalogConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogConsumer>(_Native, ptr, len, node, epoch, lenders), HangCatalogConsumerRef {}
+class BorrowedHangCatalogConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogConsumer>(_Native, ptr, len, node, epoch, lenders), HangCatalogConsumerRefMut {}
 class HangCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, HangCatalogConsumerRefMut {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer, delay: rust2.std.Duration): moq.HangCatalogConsumer
 	}
 }
-class BorrowedListPairStrHangCatalogAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogAudioConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogAudioRef {
 	fun clone(): HangCatalogAudio
-	val renditionsGet: BorrowedListPairStrHangCatalogAudioConfig
+	val renditionsGet: Ref<moq.RustMapTupleStringHangCatalogAudioConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun enabled(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
 	fun ranked(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
@@ -5293,15 +5173,15 @@ class BorrowedListPairStrHangCatalogAudioConfig internal constructor(ptr: Long, 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogAudioRefMut : HangCatalogAudioRef {
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogAudioConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogAudioConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogAudioConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogAudioConfig?
 }
-class BorrowedHangCatalogAudio internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogAudio>(ptr, len, node, epoch, lenders), HangCatalogAudioRef {
+class BorrowedHangCatalogAudio internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogAudio>(_Native, ptr, len, node, epoch, lenders), HangCatalogAudioRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogAudioMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogAudio>(ptr, len, node, epoch, lenders), HangCatalogAudioRefMut {
+class BorrowedHangCatalogAudioMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogAudio>(_Native, ptr, len, node, epoch, lenders), HangCatalogAudioRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5315,33 +5195,22 @@ class HangCatalogAudio internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogAudio
 	}
 }
-class BorrowedOptionPathRelative internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.PathRelative?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.PathRelative?
-}
-class BorrowedOptionStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.Str?>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.Str?
-}
-class BorrowedHangCatalogAudioCodec internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogAudioCodec>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogAudioCodec
-}
-class BorrowedOptionHangCatalogAudioLayout internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogAudioLayout?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogAudioLayout?
-}
-class BorrowedOptionBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.Bytes?>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.Bytes?
-}
+sealed interface RustOptionPathRelative
+sealed interface RustOptionString
+sealed interface RustOptionHangCatalogAudioLayout
+sealed interface RustOptionBytes
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogAudioConfigRef {
 	fun clone(): HangCatalogAudioConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val labelGet: BorrowedOptionStr
-	val codecGet: BorrowedHangCatalogAudioCodec
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val labelGet: Ref<moq.RustOptionString>
+	val codecGet: Ref<moq.HangCatalogAudioCodec>
 	@get:kotlin.jvm.JvmName("getSampleRateGet") val sampleRateGet: kotlin.UInt
 	@get:kotlin.jvm.JvmName("getChannelCountGet") val channelCountGet: kotlin.UInt
-	val layoutGet: BorrowedOptionHangCatalogAudioLayout
+	val layoutGet: Ref<moq.RustOptionHangCatalogAudioLayout>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val enabledGet: kotlin.Boolean
-	val descriptionGet: BorrowedOptionBytes
+	val descriptionGet: Ref<moq.RustOptionBytes>
 	val containerGet: moq.BorrowedHangCatalogContainer
 	val jitterGet: rust2.std.Duration?
 	val warmupGet: rust2.std.Duration?
@@ -5365,12 +5234,12 @@ class BorrowedOptionBytes internal constructor(ptr: Long, len: Long, node: Long,
 	fun warmupSet(value: rust2.std.Duration?)
 	fun delaySet(value: rust2.std.Duration?)
 }
-class BorrowedHangCatalogAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogAudioConfig>(ptr, len, node, epoch, lenders), HangCatalogAudioConfigRef {
+class BorrowedHangCatalogAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogAudioConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogAudioConfigRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogAudioConfig>(ptr, len, node, epoch, lenders), HangCatalogAudioConfigRefMut {
+class BorrowedHangCatalogAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogAudioConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogAudioConfigRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5384,26 +5253,24 @@ class HangCatalogAudioConfig internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(codec: moq.HangCatalogAudioCodec, sampleRate: kotlin.UInt, channelCount: kotlin.UInt): moq.HangCatalogAudioConfig
 	}
 }
-class BorrowedListPairStrHangCatalogBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogBinaryConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryRef {
 	fun clone(): HangCatalogBinary
-	val tracksGet: BorrowedListPairStrHangCatalogBinaryConfig
+	val tracksGet: Ref<moq.RustMapTupleStringHangCatalogBinaryConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryRefMut : HangCatalogBinaryRef {
 	fun tracksSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogBinaryConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogBinaryConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogBinaryConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogBinaryConfig?
 }
-class BorrowedHangCatalogBinary internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogBinary>(ptr, len, node, epoch, lenders), HangCatalogBinaryRef {
+class BorrowedHangCatalogBinary internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogBinary>(_Native, ptr, len, node, epoch, lenders), HangCatalogBinaryRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogBinaryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogBinary>(ptr, len, node, epoch, lenders), HangCatalogBinaryRefMut {
+class BorrowedHangCatalogBinaryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogBinary>(_Native, ptr, len, node, epoch, lenders), HangCatalogBinaryRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5417,22 +5284,17 @@ class HangCatalogBinary internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogBinary
 	}
 }
-class BorrowedHangCatalogMode internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogMode>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogMode
-}
-class BorrowedListPairStrJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
-}
+sealed interface RustJsonMapTupleStringJson
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryConfigRef {
 	fun clone(): HangCatalogBinaryConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val modeGet: BorrowedHangCatalogMode
-	val mimeGet: BorrowedOptionStr
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val modeGet: Ref<moq.HangCatalogMode>
+	val mimeGet: Ref<moq.RustOptionString>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val jitterGet: rust2.std.Duration?
 	val delayGet: rust2.std.Duration?
-	val extraGet: BorrowedListPairStrJson
+	val extraGet: Ref<moq.RustJsonMapTupleStringJson>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryConfigRefMut : HangCatalogBinaryConfigRef {
@@ -5445,12 +5307,12 @@ class BorrowedListPairStrJson internal constructor(ptr: Long, len: Long, node: L
 	fun delaySet(value: rust2.std.Duration?)
 	fun extraSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>)
 }
-class BorrowedHangCatalogBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogBinaryConfig>(ptr, len, node, epoch, lenders), HangCatalogBinaryConfigRef {
+class BorrowedHangCatalogBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogBinaryConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogBinaryConfigRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogBinaryConfig>(ptr, len, node, epoch, lenders), HangCatalogBinaryConfigRefMut {
+class BorrowedHangCatalogBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogBinaryConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogBinaryConfigRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5469,12 +5331,12 @@ class HangCatalogBinaryConfig internal constructor(raw: Long, lent: Boolean = fa
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogContainerRefMut : HangCatalogContainerRef {}
-class BorrowedHangCatalogContainer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogContainer>(ptr, len, node, epoch, lenders), HangCatalogContainerRef {
+class BorrowedHangCatalogContainer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogContainer>(_Native, ptr, len, node, epoch, lenders), HangCatalogContainerRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogContainerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogContainer>(ptr, len, node, epoch, lenders), HangCatalogContainerRefMut {
+class BorrowedHangCatalogContainerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogContainer>(_Native, ptr, len, node, epoch, lenders), HangCatalogContainerRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5496,12 +5358,12 @@ class HangCatalogContainer internal constructor(raw: Long, lent: Boolean = false
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogEchoRefMut : HangCatalogEchoRef {
 	fun pathSet(value: moq.PathRelative)
 }
-class BorrowedHangCatalogEcho internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogEcho>(ptr, len, node, epoch, lenders), HangCatalogEchoRef {
+class BorrowedHangCatalogEcho internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogEcho>(_Native, ptr, len, node, epoch, lenders), HangCatalogEchoRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogEchoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogEcho>(ptr, len, node, epoch, lenders), HangCatalogEchoRefMut {
+class BorrowedHangCatalogEchoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogEcho>(_Native, ptr, len, node, epoch, lenders), HangCatalogEchoRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5523,12 +5385,12 @@ class HangCatalogEcho internal constructor(raw: Long, lent: Boolean = false) : A
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogIncludeRefMut : HangCatalogIncludeRef {
 	fun broadcastSet(value: moq.PathRelative)
 }
-class BorrowedHangCatalogInclude internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogInclude>(ptr, len, node, epoch, lenders), HangCatalogIncludeRef {
+class BorrowedHangCatalogInclude internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogInclude>(_Native, ptr, len, node, epoch, lenders), HangCatalogIncludeRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogIncludeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogInclude>(ptr, len, node, epoch, lenders), HangCatalogIncludeRefMut {
+class BorrowedHangCatalogIncludeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogInclude>(_Native, ptr, len, node, epoch, lenders), HangCatalogIncludeRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5542,26 +5404,24 @@ class HangCatalogInclude internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.PathRelative): moq.HangCatalogInclude
 	}
 }
-class BorrowedListPairStrHangCatalogJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogJsonConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonRef {
 	fun clone(): HangCatalogJson
-	val tracksGet: BorrowedListPairStrHangCatalogJsonConfig
+	val tracksGet: Ref<moq.RustMapTupleStringHangCatalogJsonConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonRefMut : HangCatalogJsonRef {
 	fun tracksSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogJsonConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogJsonConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogJsonConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogJsonConfig?
 }
-class BorrowedHangCatalogJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogJson>(ptr, len, node, epoch, lenders), HangCatalogJsonRef {
+class BorrowedHangCatalogJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogJson>(_Native, ptr, len, node, epoch, lenders), HangCatalogJsonRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogJson>(ptr, len, node, epoch, lenders), HangCatalogJsonRefMut {
+class BorrowedHangCatalogJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogJson>(_Native, ptr, len, node, epoch, lenders), HangCatalogJsonRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5577,14 +5437,14 @@ class HangCatalogJson internal constructor(raw: Long, lent: Boolean = false) : A
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonConfigRef {
 	fun clone(): HangCatalogJsonConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val modeGet: BorrowedHangCatalogMode
-	val schemaGet: BorrowedOptionStr
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val modeGet: Ref<moq.HangCatalogMode>
+	val schemaGet: Ref<moq.RustOptionString>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val jitterGet: rust2.std.Duration?
 	val delayGet: rust2.std.Duration?
-	val extraGet: BorrowedListPairStrJson
+	val extraGet: Ref<moq.RustJsonMapTupleStringJson>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonConfigRefMut : HangCatalogJsonConfigRef {
@@ -5597,12 +5457,12 @@ class HangCatalogJson internal constructor(raw: Long, lent: Boolean = false) : A
 	fun delaySet(value: rust2.std.Duration?)
 	fun extraSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>)
 }
-class BorrowedHangCatalogJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogJsonConfig>(ptr, len, node, epoch, lenders), HangCatalogJsonConfigRef {
+class BorrowedHangCatalogJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogJsonConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogJsonConfigRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogJsonConfig>(ptr, len, node, epoch, lenders), HangCatalogJsonConfigRefMut {
+class BorrowedHangCatalogJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogJsonConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogJsonConfigRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5618,18 +5478,18 @@ class HangCatalogJsonConfig internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogStatsRef {
 	fun clone(): HangCatalogStats
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogStatsRefMut : HangCatalogStatsRef {
 	fun trackSet(value: rust2.std.Str)
 }
-class BorrowedHangCatalogStats internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogStats>(ptr, len, node, epoch, lenders), HangCatalogStatsRef {
+class BorrowedHangCatalogStats internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogStats>(_Native, ptr, len, node, epoch, lenders), HangCatalogStatsRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogStatsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogStats>(ptr, len, node, epoch, lenders), HangCatalogStatsRefMut {
+class BorrowedHangCatalogStatsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogStats>(_Native, ptr, len, node, epoch, lenders), HangCatalogStatsRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5643,26 +5503,24 @@ class HangCatalogStats internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: rust2.std.Str): moq.HangCatalogStats
 	}
 }
-class BorrowedListPairStrHangCatalogTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogTextConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogTextRef {
 	fun clone(): HangCatalogText
-	val renditionsGet: BorrowedListPairStrHangCatalogTextConfig
+	val renditionsGet: Ref<moq.RustMapTupleStringHangCatalogTextConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogTextRefMut : HangCatalogTextRef {
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogTextConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogTextConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogTextConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogTextConfig?
 }
-class BorrowedHangCatalogText internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogText>(ptr, len, node, epoch, lenders), HangCatalogTextRef {
+class BorrowedHangCatalogText internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogText>(_Native, ptr, len, node, epoch, lenders), HangCatalogTextRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogTextMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogText>(ptr, len, node, epoch, lenders), HangCatalogTextRefMut {
+class BorrowedHangCatalogTextMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogText>(_Native, ptr, len, node, epoch, lenders), HangCatalogTextRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5676,20 +5534,14 @@ class HangCatalogText internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogText
 	}
 }
-class BorrowedHangCatalogTextFormat internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogTextFormat>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogTextFormat
-}
-class BorrowedHangCatalogTextRole internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogTextRole>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogTextRole
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogTextConfigRef {
 	fun clone(): HangCatalogTextConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val formatGet: BorrowedHangCatalogTextFormat
-	val roleGet: BorrowedHangCatalogTextRole
-	val langGet: BorrowedOptionStr
-	val labelGet: BorrowedOptionStr
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val formatGet: Ref<moq.HangCatalogTextFormat>
+	val roleGet: Ref<moq.HangCatalogTextRole>
+	val langGet: Ref<moq.RustOptionString>
+	val labelGet: Ref<moq.RustOptionString>
 	val containerGet: moq.BorrowedHangCatalogContainer
 	val jitterGet: rust2.std.Duration?
 	val delayGet: rust2.std.Duration?
@@ -5706,12 +5558,12 @@ class BorrowedHangCatalogTextRole internal constructor(ptr: Long, len: Long, nod
 	fun jitterSet(value: rust2.std.Duration?)
 	fun delaySet(value: rust2.std.Duration?)
 }
-class BorrowedHangCatalogTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogTextConfig>(ptr, len, node, epoch, lenders), HangCatalogTextConfigRef {
+class BorrowedHangCatalogTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogTextConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogTextConfigRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogTextConfig>(ptr, len, node, epoch, lenders), HangCatalogTextConfigRefMut {
+class BorrowedHangCatalogTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogTextConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogTextConfigRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5758,12 +5610,12 @@ class HangCatalogTimeline internal constructor(raw: Long, lent: Boolean = false)
 	fun masteringSet(value: moq.HangCatalogMastering?)
 	fun contentLightSet(value: moq.HangCatalogContentLight?)
 }
-class BorrowedHangCatalogColor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogColor>(ptr, len, node, epoch, lenders), HangCatalogColorRef {
+class BorrowedHangCatalogColor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogColor>(_Native, ptr, len, node, epoch, lenders), HangCatalogColorRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogColorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogColor>(ptr, len, node, epoch, lenders), HangCatalogColorRefMut {
+class BorrowedHangCatalogColorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogColor>(_Native, ptr, len, node, epoch, lenders), HangCatalogColorRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5782,12 +5634,12 @@ class HangCatalogColor internal constructor(raw: Long, lent: Boolean = false) : 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogProjectionRefMut : HangCatalogProjectionRef {}
-class BorrowedHangCatalogProjection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogProjection>(ptr, len, node, epoch, lenders), HangCatalogProjectionRef {
+class BorrowedHangCatalogProjection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogProjection>(_Native, ptr, len, node, epoch, lenders), HangCatalogProjectionRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogProjectionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogProjection>(ptr, len, node, epoch, lenders), HangCatalogProjectionRefMut {
+class BorrowedHangCatalogProjectionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogProjection>(_Native, ptr, len, node, epoch, lenders), HangCatalogProjectionRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5801,16 +5653,12 @@ class HangCatalogProjection internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogProjection
 	}
 }
-class BorrowedListPairStrHangCatalogVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogVideoConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogVideoConfig>>
-}
-class BorrowedOptionHangCatalogDisplay internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogDisplay?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogDisplay?
-}
+sealed interface RustMapTupleStringHangCatalogVideoConfig
+sealed interface RustOptionHangCatalogDisplay
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogVideoRef {
 	fun clone(): HangCatalogVideo
-	val renditionsGet: BorrowedListPairStrHangCatalogVideoConfig
-	val displayGet: BorrowedOptionHangCatalogDisplay
+	val renditionsGet: Ref<moq.RustMapTupleStringHangCatalogVideoConfig>
+	val displayGet: Ref<moq.RustOptionHangCatalogDisplay>
 	val rotationGet: kotlin.Double?
 	val flipGet: kotlin.Boolean?
 	fun isEmpty(): kotlin.Boolean
@@ -5824,16 +5672,16 @@ class BorrowedOptionHangCatalogDisplay internal constructor(ptr: Long, len: Long
 	fun displaySet(value: moq.HangCatalogDisplay?)
 	fun rotationSet(value: kotlin.Double?)
 	fun flipSet(value: kotlin.Boolean?)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogVideoConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogVideoConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogVideoConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogVideoConfig?
 	@kotlin.jvm.Throws(HangErrorException::class) fun setProperties(properties: moq.HangCatalogVideoProperties)
 }
-class BorrowedHangCatalogVideo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogVideo>(ptr, len, node, epoch, lenders), HangCatalogVideoRef {
+class BorrowedHangCatalogVideo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogVideo>(_Native, ptr, len, node, epoch, lenders), HangCatalogVideoRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogVideoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogVideo>(ptr, len, node, epoch, lenders), HangCatalogVideoRefMut {
+class BorrowedHangCatalogVideoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogVideo>(_Native, ptr, len, node, epoch, lenders), HangCatalogVideoRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5849,7 +5697,7 @@ class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogVideoPropertiesRef {
 	fun clone(): HangCatalogVideoProperties
-	val displayGet: BorrowedOptionHangCatalogDisplay
+	val displayGet: Ref<moq.RustOptionHangCatalogDisplay>
 	val rotationGet: kotlin.Double?
 	val flipGet: kotlin.Boolean?
 	fun debug(): kotlin.String
@@ -5859,12 +5707,12 @@ class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : 
 	fun rotationSet(value: kotlin.Double?)
 	fun flipSet(value: kotlin.Boolean?)
 }
-class BorrowedHangCatalogVideoProperties internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogVideoProperties>(ptr, len, node, epoch, lenders), HangCatalogVideoPropertiesRef {
+class BorrowedHangCatalogVideoProperties internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogVideoProperties>(_Native, ptr, len, node, epoch, lenders), HangCatalogVideoPropertiesRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogVideoPropertiesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogVideoProperties>(ptr, len, node, epoch, lenders), HangCatalogVideoPropertiesRefMut {
+class BorrowedHangCatalogVideoPropertiesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogVideoProperties>(_Native, ptr, len, node, epoch, lenders), HangCatalogVideoPropertiesRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5878,32 +5726,23 @@ class HangCatalogVideoProperties internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogVideoProperties
 	}
 }
-class BorrowedHangCatalogVideoCodec internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogVideoCodec>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogVideoCodec
-}
-class BorrowedOptionHangCatalogColor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogColor?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogColor?
-}
-class BorrowedOptionHangCatalogProjection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogProjection?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogProjection?
-}
-class BorrowedOptionHangCatalogStereo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogStereo?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogStereo?
-}
+sealed interface RustOptionHangCatalogColor
+sealed interface RustOptionHangCatalogProjection
+sealed interface RustOptionHangCatalogStereo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogVideoConfigRef {
 	fun clone(): HangCatalogVideoConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val labelGet: BorrowedOptionStr
-	val codecGet: BorrowedHangCatalogVideoCodec
-	val descriptionGet: BorrowedOptionBytes
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val labelGet: Ref<moq.RustOptionString>
+	val codecGet: Ref<moq.HangCatalogVideoCodec>
+	val descriptionGet: Ref<moq.RustOptionBytes>
 	@get:kotlin.jvm.JvmName("getCodedWidthGet") val codedWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getCodedHeightGet") val codedHeightGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectWidthGet") val displayAspectWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectHeightGet") val displayAspectHeightGet: kotlin.UInt?
-	val colorGet: BorrowedOptionHangCatalogColor
-	val projectionGet: BorrowedOptionHangCatalogProjection
-	val stereoGet: BorrowedOptionHangCatalogStereo
+	val colorGet: Ref<moq.RustOptionHangCatalogColor>
+	val projectionGet: Ref<moq.RustOptionHangCatalogProjection>
+	val stereoGet: Ref<moq.RustOptionHangCatalogStereo>
 	val interlacedGet: kotlin.Boolean
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val enabledGet: kotlin.Boolean
@@ -5941,12 +5780,12 @@ class BorrowedOptionHangCatalogStereo internal constructor(ptr: Long, len: Long,
 	fun jitterSet(value: rust2.std.Duration?)
 	fun delaySet(value: rust2.std.Duration?)
 }
-class BorrowedHangCatalogVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogVideoConfig>(ptr, len, node, epoch, lenders), HangCatalogVideoConfigRef {
+class BorrowedHangCatalogVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogVideoConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogVideoConfigRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHangCatalogVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogVideoConfig>(ptr, len, node, epoch, lenders), HangCatalogVideoConfigRefMut {
+class BorrowedHangCatalogVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<HangCatalogVideoConfig>(_Native, ptr, len, node, epoch, lenders), HangCatalogVideoConfigRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -5962,8 +5801,8 @@ class HangCatalogVideoConfig internal constructor(raw: Long, lent: Boolean = fal
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConsumerRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConsumerRefMut : MuxCatalogConsumerRef {}
-class BorrowedMuxCatalogConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConsumer>(ptr, len, node, epoch, lenders), MuxCatalogConsumerRef {}
-class BorrowedMuxCatalogConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConsumer>(ptr, len, node, epoch, lenders), MuxCatalogConsumerRefMut {}
+class BorrowedMuxCatalogConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConsumer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConsumerRef {}
+class BorrowedMuxCatalogConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConsumer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConsumerRefMut {}
 class MuxCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogConsumerRefMut {
 	override fun close()
 	companion object {
@@ -5972,8 +5811,8 @@ class MuxCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConsumerExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConsumerExtraRefMut : MuxCatalogConsumerExtraRef {}
-class BorrowedMuxCatalogConsumerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConsumerExtra>(ptr, len, node, epoch, lenders), MuxCatalogConsumerExtraRef {}
-class BorrowedMuxCatalogConsumerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConsumerExtra>(ptr, len, node, epoch, lenders), MuxCatalogConsumerExtraRefMut {}
+class BorrowedMuxCatalogConsumerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConsumerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConsumerExtraRef {}
+class BorrowedMuxCatalogConsumerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConsumerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConsumerExtraRefMut {}
 class MuxCatalogConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogConsumerExtraRefMut {
 	override fun close()
 	companion object {
@@ -5982,8 +5821,8 @@ class MuxCatalogConsumerExtra internal constructor(raw: Long, lent: Boolean = fa
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConsumerExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConsumerExtRefMut : MuxCatalogConsumerExtRef {}
-class BorrowedMuxCatalogConsumerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConsumerExt>(ptr, len, node, epoch, lenders), MuxCatalogConsumerExtRef {}
-class BorrowedMuxCatalogConsumerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConsumerExt>(ptr, len, node, epoch, lenders), MuxCatalogConsumerExtRefMut {}
+class BorrowedMuxCatalogConsumerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConsumerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConsumerExtRef {}
+class BorrowedMuxCatalogConsumerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConsumerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConsumerExtRefMut {}
 class MuxCatalogConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogConsumerExtRefMut {
 	override fun close()
 	companion object {
@@ -6004,12 +5843,12 @@ class MuxCatalogConsumerExt internal constructor(raw: Long, lent: Boolean = fals
 	fun delaySet(value: rust2.std.Duration?)
 	fun framerateSet(value: kotlin.Double?)
 }
-class BorrowedMuxCatalogEstimate internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogEstimate>(ptr, len, node, epoch, lenders), MuxCatalogEstimateRef {
+class BorrowedMuxCatalogEstimate internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogEstimate>(_Native, ptr, len, node, epoch, lenders), MuxCatalogEstimateRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCatalogEstimateMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogEstimate>(ptr, len, node, epoch, lenders), MuxCatalogEstimateRefMut {
+class BorrowedMuxCatalogEstimateMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogEstimate>(_Native, ptr, len, node, epoch, lenders), MuxCatalogEstimateRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -6031,8 +5870,8 @@ class MuxCatalogEstimate internal constructor(raw: Long, lent: Boolean = false) 
 	fun clone(): MuxCatalogConfig
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConfigRefMut : MuxCatalogConfigRef {}
-class BorrowedMuxCatalogConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConfig>(ptr, len, node, epoch, lenders), MuxCatalogConfigRef {}
-class BorrowedMuxCatalogConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConfig>(ptr, len, node, epoch, lenders), MuxCatalogConfigRefMut {}
+class BorrowedMuxCatalogConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConfig>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConfigRef {}
+class BorrowedMuxCatalogConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConfig>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConfigRefMut {}
 class MuxCatalogConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogConfigRefMut {
 	override fun close()
 	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
@@ -6049,8 +5888,8 @@ class MuxCatalogConfig internal constructor(raw: Long, lent: Boolean = false) : 
 	fun clone(): MuxCatalogConfigExtra
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConfigExtraRefMut : MuxCatalogConfigExtraRef {}
-class BorrowedMuxCatalogConfigExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConfigExtra>(ptr, len, node, epoch, lenders), MuxCatalogConfigExtraRef {}
-class BorrowedMuxCatalogConfigExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConfigExtra>(ptr, len, node, epoch, lenders), MuxCatalogConfigExtraRefMut {}
+class BorrowedMuxCatalogConfigExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConfigExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConfigExtraRef {}
+class BorrowedMuxCatalogConfigExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConfigExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConfigExtraRefMut {}
 class MuxCatalogConfigExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogConfigExtraRefMut {
 	override fun close()
 	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
@@ -6064,8 +5903,8 @@ class MuxCatalogConfigExtra internal constructor(raw: Long, lent: Boolean = fals
 	fun clone(): MuxCatalogConfigExt
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogConfigExtRefMut : MuxCatalogConfigExtRef {}
-class BorrowedMuxCatalogConfigExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConfigExt>(ptr, len, node, epoch, lenders), MuxCatalogConfigExtRef {}
-class BorrowedMuxCatalogConfigExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConfigExt>(ptr, len, node, epoch, lenders), MuxCatalogConfigExtRefMut {}
+class BorrowedMuxCatalogConfigExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogConfigExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConfigExtRef {}
+class BorrowedMuxCatalogConfigExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogConfigExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogConfigExtRefMut {}
 class MuxCatalogConfigExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogConfigExtRefMut {
 	override fun close()
 	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
@@ -6108,7 +5947,7 @@ class MuxCatalogGuardExtra internal constructor(raw: Long, lent: Boolean = false
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setSection(name: rust2.std.Str, value: moq.Json)
-	fun removeSection(name: rust2.std.Str): moq.Json?
+	fun removeSection(name: rust2.std.Arg<rust2.std.Str>): moq.Json?
 	val videoGet: moq.HangCatalogVideo
 	fun videoSet(value: moq.HangCatalogVideo)
 	val audioGet: moq.HangCatalogAudio
@@ -6225,11 +6064,11 @@ class MuxCatalogGuardExt internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
-	fun isClaimedJsonConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedBinaryConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedVideoConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedAudioConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedTextConfig(name: rust2.std.Str): kotlin.Boolean
+	fun isClaimedJsonConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedBinaryConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedVideoConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedAudioConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedTextConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun stats(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotConfig(track: moq.TrackProducer, config: moq.MuxJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotJsonConfig(track: moq.TrackProducer, config: moq.HangCatalogJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
@@ -6241,8 +6080,8 @@ class MuxCatalogGuardExt internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalog) -> kotlin.Unit, timestamp: moq.Timestamp)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 }
-class BorrowedMuxCatalogProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogProducer>(ptr, len, node, epoch, lenders), MuxCatalogProducerRef {}
-class BorrowedMuxCatalogProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogProducer>(ptr, len, node, epoch, lenders), MuxCatalogProducerRefMut {}
+class BorrowedMuxCatalogProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogProducer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogProducerRef {}
+class BorrowedMuxCatalogProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogProducer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogProducerRefMut {}
 class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogProducerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(timestamp: moq.Timestamp): moq.MuxCatalogGuard
@@ -6308,11 +6147,11 @@ class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
-	fun isClaimedJsonConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedBinaryConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedVideoConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedAudioConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedTextConfig(name: rust2.std.Str): kotlin.Boolean
+	fun isClaimedJsonConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedBinaryConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedVideoConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedAudioConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedTextConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun stats(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotConfig(track: moq.TrackProducer, config: moq.MuxJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotJsonConfig(track: moq.TrackProducer, config: moq.HangCatalogJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
@@ -6324,8 +6163,8 @@ class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalog_Extra) -> kotlin.Unit, timestamp: moq.Timestamp)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 }
-class BorrowedMuxCatalogProducerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogProducerExtra>(ptr, len, node, epoch, lenders), MuxCatalogProducerExtraRef {}
-class BorrowedMuxCatalogProducerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogProducerExtra>(ptr, len, node, epoch, lenders), MuxCatalogProducerExtraRefMut {}
+class BorrowedMuxCatalogProducerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogProducerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogProducerExtraRef {}
+class BorrowedMuxCatalogProducerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogProducerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogProducerExtraRefMut {}
 class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogProducerExtraRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(timestamp: moq.Timestamp): moq.MuxCatalogGuardExtra
@@ -6391,11 +6230,11 @@ class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
-	fun isClaimedJsonConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedBinaryConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedVideoConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedAudioConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedTextConfig(name: rust2.std.Str): kotlin.Boolean
+	fun isClaimedJsonConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedBinaryConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedVideoConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedAudioConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedTextConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun stats(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotConfig(track: moq.TrackProducer, config: moq.MuxJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotJsonConfig(track: moq.TrackProducer, config: moq.HangCatalogJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
@@ -6407,8 +6246,8 @@ class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.Throws(MuxErrorException::class) fun mutate(f: (moq.HangCatalogExt) -> kotlin.Unit, timestamp: moq.Timestamp)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 }
-class BorrowedMuxCatalogProducerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogProducerExt>(ptr, len, node, epoch, lenders), MuxCatalogProducerExtRef {}
-class BorrowedMuxCatalogProducerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogProducerExt>(ptr, len, node, epoch, lenders), MuxCatalogProducerExtRefMut {}
+class BorrowedMuxCatalogProducerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogProducerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogProducerExtRef {}
+class BorrowedMuxCatalogProducerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogProducerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogProducerExtRefMut {}
 class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogProducerExtRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(timestamp: moq.Timestamp): moq.MuxCatalogGuardExt
@@ -6420,36 +6259,33 @@ class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = fals
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogTimebaseRef {
 	fun clone(): MuxCatalogTimebase
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
-	@kotlin.jvm.JvmName("place") @kotlin.jvm.Throws(MuxErrorException::class) fun `place-java`(_0: moq.Timestamp, _1: moq.ClockWall?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogTimebaseRefMut : MuxCatalogTimebaseRef {}
-class BorrowedMuxCatalogTimebase internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogTimebase>(ptr, len, node, epoch, lenders), MuxCatalogTimebaseRef {}
-class BorrowedMuxCatalogTimebaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogTimebase>(ptr, len, node, epoch, lenders), MuxCatalogTimebaseRefMut {}
+class BorrowedMuxCatalogTimebase internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogTimebase>(_Native, ptr, len, node, epoch, lenders), MuxCatalogTimebaseRef {}
+class BorrowedMuxCatalogTimebaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogTimebase>(_Native, ptr, len, node, epoch, lenders), MuxCatalogTimebaseRefMut {}
 class MuxCatalogTimebase internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogTimebaseRefMut {
 	override fun close()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogTimebaseExtraRef {
 	fun clone(): MuxCatalogTimebaseExtra
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
-	@kotlin.jvm.JvmName("place") @kotlin.jvm.Throws(MuxErrorException::class) fun `place-java`(_0: moq.Timestamp, _1: moq.ClockWall?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogTimebaseExtraRefMut : MuxCatalogTimebaseExtraRef {}
-class BorrowedMuxCatalogTimebaseExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogTimebaseExtra>(ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtraRef {}
-class BorrowedMuxCatalogTimebaseExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogTimebaseExtra>(ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtraRefMut {}
+class BorrowedMuxCatalogTimebaseExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogTimebaseExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtraRef {}
+class BorrowedMuxCatalogTimebaseExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogTimebaseExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtraRefMut {}
 class MuxCatalogTimebaseExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogTimebaseExtraRefMut {
 	override fun close()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogTimebaseExtRef {
 	fun clone(): MuxCatalogTimebaseExt
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
-	@kotlin.jvm.JvmName("place") @kotlin.jvm.Throws(MuxErrorException::class) fun `place-java`(_0: moq.Timestamp, _1: moq.ClockWall?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogTimebaseExtRefMut : MuxCatalogTimebaseExtRef {}
-class BorrowedMuxCatalogTimebaseExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogTimebaseExt>(ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtRef {}
-class BorrowedMuxCatalogTimebaseExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogTimebaseExt>(ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtRefMut {}
+class BorrowedMuxCatalogTimebaseExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogTimebaseExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtRef {}
+class BorrowedMuxCatalogTimebaseExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogTimebaseExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogTimebaseExtRefMut {}
 class MuxCatalogTimebaseExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogTimebaseExtRefMut {
 	override fun close()
 }
@@ -6507,8 +6343,8 @@ class MuxCatalogTimebaseExt internal constructor(raw: Long, lent: Boolean = fals
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogReservedRefMut : MuxCatalogReservedRef {}
-class BorrowedMuxCatalogReserved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogReserved>(ptr, len, node, epoch, lenders), MuxCatalogReservedRef {}
-class BorrowedMuxCatalogReservedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogReserved>(ptr, len, node, epoch, lenders), MuxCatalogReservedRefMut {}
+class BorrowedMuxCatalogReserved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogReserved>(_Native, ptr, len, node, epoch, lenders), MuxCatalogReservedRef {}
+class BorrowedMuxCatalogReservedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogReserved>(_Native, ptr, len, node, epoch, lenders), MuxCatalogReservedRefMut {}
 class MuxCatalogReserved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogReservedRefMut {
 	override fun close()
 	fun withInterval(interval: rust2.std.Duration?): moq.MuxCatalogReserved
@@ -6567,8 +6403,8 @@ class MuxCatalogReserved internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogReservedExtraRefMut : MuxCatalogReservedExtraRef {}
-class BorrowedMuxCatalogReservedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogReservedExtra>(ptr, len, node, epoch, lenders), MuxCatalogReservedExtraRef {}
-class BorrowedMuxCatalogReservedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogReservedExtra>(ptr, len, node, epoch, lenders), MuxCatalogReservedExtraRefMut {}
+class BorrowedMuxCatalogReservedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogReservedExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogReservedExtraRef {}
+class BorrowedMuxCatalogReservedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogReservedExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogReservedExtraRefMut {}
 class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogReservedExtraRefMut {
 	override fun close()
 	fun withInterval(interval: rust2.std.Duration?): moq.MuxCatalogReservedExtra
@@ -6627,23 +6463,21 @@ class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogReservedExtRefMut : MuxCatalogReservedExtRef {}
-class BorrowedMuxCatalogReservedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogReservedExt>(ptr, len, node, epoch, lenders), MuxCatalogReservedExtRef {}
-class BorrowedMuxCatalogReservedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogReservedExt>(ptr, len, node, epoch, lenders), MuxCatalogReservedExtRefMut {}
+class BorrowedMuxCatalogReservedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogReservedExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogReservedExtRef {}
+class BorrowedMuxCatalogReservedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogReservedExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogReservedExtRefMut {}
 class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogReservedExtRefMut {
 	override fun close()
 	fun withInterval(interval: rust2.std.Duration?): moq.MuxCatalogReservedExt
 }
-class BorrowedOptionHangCatalogVideoCodec internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogVideoCodec?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogVideoCodec?
-}
+sealed interface RustOptionHangCatalogVideoCodec
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogVideoHintRef {
 	fun clone(): MuxCatalogVideoHint
-	val codecGet: BorrowedOptionHangCatalogVideoCodec
+	val codecGet: Ref<moq.RustOptionHangCatalogVideoCodec>
 	@get:kotlin.jvm.JvmName("getCodedWidthGet") val codedWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getCodedHeightGet") val codedHeightGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectWidthGet") val displayAspectWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectHeightGet") val displayAspectHeightGet: kotlin.UInt?
-	val colorGet: BorrowedOptionHangCatalogColor
+	val colorGet: Ref<moq.RustOptionHangCatalogColor>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val framerateGet: kotlin.Double?
 	@get:kotlin.jvm.JvmName("getReorderGet") val reorderGet: kotlin.UByte?
@@ -6671,12 +6505,12 @@ class BorrowedOptionHangCatalogVideoCodec internal constructor(ptr: Long, len: L
 	fun containerSet(value: moq.HangCatalogContainer)
 	fun preferenceSet(value: kotlin.Int)
 }
-class BorrowedMuxCatalogVideoHint internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogVideoHint>(ptr, len, node, epoch, lenders), MuxCatalogVideoHintRef {
+class BorrowedMuxCatalogVideoHint internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogVideoHint>(_Native, ptr, len, node, epoch, lenders), MuxCatalogVideoHintRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCatalogVideoHintMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogVideoHint>(ptr, len, node, epoch, lenders), MuxCatalogVideoHintRefMut {
+class BorrowedMuxCatalogVideoHintMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogVideoHint>(_Native, ptr, len, node, epoch, lenders), MuxCatalogVideoHintRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -6695,10 +6529,10 @@ class MuxCatalogVideoHint internal constructor(raw: Long, lent: Boolean = false)
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerReadRefMut : MuxContainerReadRef {}
-class BorrowedMuxContainerRead internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerRead>(ptr, len, node, epoch, lenders), MuxContainerReadRef {
+class BorrowedMuxContainerRead internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerRead>(_Native, ptr, len, node, epoch, lenders), MuxContainerReadRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerReadMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerRead>(ptr, len, node, epoch, lenders), MuxContainerReadRefMut {
+class BorrowedMuxContainerReadMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerRead>(_Native, ptr, len, node, epoch, lenders), MuxContainerReadRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxContainerRead internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerReadRefMut {
@@ -6714,8 +6548,8 @@ class MuxContainerRead internal constructor(raw: Long, lent: Boolean = false) : 
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun setDelay(delay: moq.MuxContainerDelay)
 }
-class BorrowedMuxContainerConsumerHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerHangWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerHangWireRef {}
-class BorrowedMuxContainerConsumerHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerHangWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerHangWireRefMut {}
+class BorrowedMuxContainerConsumerHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerHangWireRef {}
+class BorrowedMuxContainerConsumerHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerHangWireRefMut {}
 class MuxContainerConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerConsumerHangWireRefMut {
 	override fun close()
 	companion object {
@@ -6731,8 +6565,8 @@ class MuxContainerConsumerHangWire internal constructor(raw: Long, lent: Boolean
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun setDelay(delay: moq.MuxContainerDelay)
 }
-class BorrowedMuxContainerConsumerCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerCtsWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerCtsWireRef {}
-class BorrowedMuxContainerConsumerCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerCtsWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerCtsWireRefMut {}
+class BorrowedMuxContainerConsumerCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerCtsWireRef {}
+class BorrowedMuxContainerConsumerCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerCtsWireRefMut {}
 class MuxContainerConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerConsumerCtsWireRefMut {
 	override fun close()
 	companion object {
@@ -6748,8 +6582,8 @@ class MuxContainerConsumerCtsWire internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun setDelay(delay: moq.MuxContainerDelay)
 }
-class BorrowedMuxContainerConsumerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerConsumerFmp4WireRef {}
-class BorrowedMuxContainerConsumerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerConsumerFmp4WireRefMut {}
+class BorrowedMuxContainerConsumerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerFmp4WireRef {}
+class BorrowedMuxContainerConsumerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerFmp4WireRefMut {}
 class MuxContainerConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerConsumerFmp4WireRefMut {
 	override fun close()
 	companion object {
@@ -6765,8 +6599,8 @@ class MuxContainerConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun setDelay(delay: moq.MuxContainerDelay)
 }
-class BorrowedMuxContainerConsumerLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerLegacyWireRef {}
-class BorrowedMuxContainerConsumerLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerLegacyWireRefMut {}
+class BorrowedMuxContainerConsumerLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerLegacyWireRef {}
+class BorrowedMuxContainerConsumerLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerLegacyWireRefMut {}
 class MuxContainerConsumerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerConsumerLegacyWireRefMut {
 	override fun close()
 	companion object {
@@ -6782,8 +6616,8 @@ class MuxContainerConsumerLegacyWire internal constructor(raw: Long, lent: Boole
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun setDelay(delay: moq.MuxContainerDelay)
 }
-class BorrowedMuxContainerConsumerLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerLocWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerLocWireRef {}
-class BorrowedMuxContainerConsumerLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerLocWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerLocWireRefMut {}
+class BorrowedMuxContainerConsumerLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerLocWireRef {}
+class BorrowedMuxContainerConsumerLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerLocWireRefMut {}
 class MuxContainerConsumerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerConsumerLocWireRefMut {
 	override fun close()
 	companion object {
@@ -6799,8 +6633,8 @@ class MuxContainerConsumerLocWire internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerRead?
 	fun setDelay(delay: moq.MuxContainerDelay)
 }
-class BorrowedMuxContainerConsumerRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerRawWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerRawWireRef {}
-class BorrowedMuxContainerConsumerRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerRawWire>(ptr, len, node, epoch, lenders), MuxContainerConsumerRawWireRefMut {}
+class BorrowedMuxContainerConsumerRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerConsumerRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerRawWireRef {}
+class BorrowedMuxContainerConsumerRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerConsumerRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerConsumerRawWireRefMut {}
 class MuxContainerConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerConsumerRawWireRefMut {
 	override fun close()
 	companion object {
@@ -6813,8 +6647,8 @@ class MuxContainerConsumerRawWire internal constructor(raw: Long, lent: Boolean 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerGroupConsumerHangWireRefMut : MuxContainerGroupConsumerHangWireRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerGroupConsumerHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerHangWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerHangWireRef {}
-class BorrowedMuxContainerGroupConsumerHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerHangWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerHangWireRefMut {}
+class BorrowedMuxContainerGroupConsumerHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerHangWireRef {}
+class BorrowedMuxContainerGroupConsumerHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerHangWireRefMut {}
 class MuxContainerGroupConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerGroupConsumerHangWireRefMut {
 	override fun close()
 	companion object {
@@ -6827,8 +6661,8 @@ class MuxContainerGroupConsumerHangWire internal constructor(raw: Long, lent: Bo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerGroupConsumerCtsWireRefMut : MuxContainerGroupConsumerCtsWireRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerGroupConsumerCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerCtsWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerCtsWireRef {}
-class BorrowedMuxContainerGroupConsumerCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerCtsWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerCtsWireRefMut {}
+class BorrowedMuxContainerGroupConsumerCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerCtsWireRef {}
+class BorrowedMuxContainerGroupConsumerCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerCtsWireRefMut {}
 class MuxContainerGroupConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerGroupConsumerCtsWireRefMut {
 	override fun close()
 	companion object {
@@ -6841,8 +6675,8 @@ class MuxContainerGroupConsumerCtsWire internal constructor(raw: Long, lent: Boo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerGroupConsumerFmp4WireRefMut : MuxContainerGroupConsumerFmp4WireRef {
 	@kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) suspend fun read(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerGroupConsumerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerFmp4WireRef {}
-class BorrowedMuxContainerGroupConsumerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerFmp4WireRefMut {}
+class BorrowedMuxContainerGroupConsumerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerFmp4WireRef {}
+class BorrowedMuxContainerGroupConsumerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerFmp4WireRefMut {}
 class MuxContainerGroupConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerGroupConsumerFmp4WireRefMut {
 	override fun close()
 	companion object {
@@ -6855,8 +6689,8 @@ class MuxContainerGroupConsumerFmp4Wire internal constructor(raw: Long, lent: Bo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerGroupConsumerLegacyWireRefMut : MuxContainerGroupConsumerLegacyWireRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerGroupConsumerLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLegacyWireRef {}
-class BorrowedMuxContainerGroupConsumerLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLegacyWireRefMut {}
+class BorrowedMuxContainerGroupConsumerLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLegacyWireRef {}
+class BorrowedMuxContainerGroupConsumerLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLegacyWireRefMut {}
 class MuxContainerGroupConsumerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerGroupConsumerLegacyWireRefMut {
 	override fun close()
 	companion object {
@@ -6869,8 +6703,8 @@ class MuxContainerGroupConsumerLegacyWire internal constructor(raw: Long, lent: 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerGroupConsumerLocWireRefMut : MuxContainerGroupConsumerLocWireRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerGroupConsumerLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerLocWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLocWireRef {}
-class BorrowedMuxContainerGroupConsumerLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerLocWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLocWireRefMut {}
+class BorrowedMuxContainerGroupConsumerLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLocWireRef {}
+class BorrowedMuxContainerGroupConsumerLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerLocWireRefMut {}
 class MuxContainerGroupConsumerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerGroupConsumerLocWireRefMut {
 	override fun close()
 	companion object {
@@ -6883,8 +6717,8 @@ class MuxContainerGroupConsumerLocWire internal constructor(raw: Long, lent: Boo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerGroupConsumerRawWireRefMut : MuxContainerGroupConsumerRawWireRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerGroupConsumerRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerRawWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerRawWireRef {}
-class BorrowedMuxContainerGroupConsumerRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerRawWire>(ptr, len, node, epoch, lenders), MuxContainerGroupConsumerRawWireRefMut {}
+class BorrowedMuxContainerGroupConsumerRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerGroupConsumerRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerRawWireRef {}
+class BorrowedMuxContainerGroupConsumerRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerGroupConsumerRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerGroupConsumerRawWireRefMut {}
 class MuxContainerGroupConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerGroupConsumerRawWireRefMut {
 	override fun close()
 	companion object {
@@ -6913,8 +6747,8 @@ class MuxContainerJoin internal constructor(raw: Long, lent: Boolean = false) : 
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedHangWireAudioConfigRefMut : MuxContainerFinishedHangWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedHangWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedHangWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireAudioConfigRefMut {}
+class BorrowedMuxContainerFinishedHangWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireAudioConfigRef {}
+class BorrowedMuxContainerFinishedHangWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireAudioConfigRefMut {}
 class MuxContainerFinishedHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedHangWireAudioConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -6927,8 +6761,8 @@ class MuxContainerFinishedHangWireAudioConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedHangWireBinaryConfigRefMut : MuxContainerFinishedHangWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedHangWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedHangWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireBinaryConfigRefMut {}
+class BorrowedMuxContainerFinishedHangWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireBinaryConfigRef {}
+class BorrowedMuxContainerFinishedHangWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireBinaryConfigRefMut {}
 class MuxContainerFinishedHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedHangWireBinaryConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -6941,8 +6775,8 @@ class MuxContainerFinishedHangWireBinaryConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedHangWireJsonConfigRefMut : MuxContainerFinishedHangWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedHangWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedHangWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireJsonConfigRefMut {}
+class BorrowedMuxContainerFinishedHangWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireJsonConfigRef {}
+class BorrowedMuxContainerFinishedHangWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireJsonConfigRefMut {}
 class MuxContainerFinishedHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedHangWireJsonConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -6955,8 +6789,8 @@ class MuxContainerFinishedHangWireJsonConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedHangWireTextConfigRefMut : MuxContainerFinishedHangWireTextConfigRef {}
-class BorrowedMuxContainerFinishedHangWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireTextConfigRef {}
-class BorrowedMuxContainerFinishedHangWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireTextConfigRefMut {}
+class BorrowedMuxContainerFinishedHangWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireTextConfigRef {}
+class BorrowedMuxContainerFinishedHangWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireTextConfigRefMut {}
 class MuxContainerFinishedHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedHangWireTextConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -6969,8 +6803,8 @@ class MuxContainerFinishedHangWireTextConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedHangWireVideoConfigRefMut : MuxContainerFinishedHangWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedHangWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedHangWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireVideoConfigRefMut {}
+class BorrowedMuxContainerFinishedHangWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireVideoConfigRef {}
+class BorrowedMuxContainerFinishedHangWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireVideoConfigRefMut {}
 class MuxContainerFinishedHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedHangWireVideoConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -6983,8 +6817,8 @@ class MuxContainerFinishedHangWireVideoConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedHangWireRefMut : MuxContainerFinishedHangWireRef {}
-class BorrowedMuxContainerFinishedHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireRef {}
-class BorrowedMuxContainerFinishedHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireRefMut {}
+class BorrowedMuxContainerFinishedHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireRef {}
+class BorrowedMuxContainerFinishedHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedHangWireRefMut {}
 class MuxContainerFinishedHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedHangWireRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -6997,8 +6831,8 @@ class MuxContainerFinishedHangWire internal constructor(raw: Long, lent: Boolean
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedCtsWireAudioConfigRefMut : MuxContainerFinishedCtsWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireAudioConfigRefMut {}
+class BorrowedMuxContainerFinishedCtsWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireAudioConfigRef {}
+class BorrowedMuxContainerFinishedCtsWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireAudioConfigRefMut {}
 class MuxContainerFinishedCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedCtsWireAudioConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7011,8 +6845,8 @@ class MuxContainerFinishedCtsWireAudioConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedCtsWireBinaryConfigRefMut : MuxContainerFinishedCtsWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireBinaryConfigRefMut {}
+class BorrowedMuxContainerFinishedCtsWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireBinaryConfigRef {}
+class BorrowedMuxContainerFinishedCtsWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireBinaryConfigRefMut {}
 class MuxContainerFinishedCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedCtsWireBinaryConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7025,8 +6859,8 @@ class MuxContainerFinishedCtsWireBinaryConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedCtsWireJsonConfigRefMut : MuxContainerFinishedCtsWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireJsonConfigRefMut {}
+class BorrowedMuxContainerFinishedCtsWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireJsonConfigRef {}
+class BorrowedMuxContainerFinishedCtsWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireJsonConfigRefMut {}
 class MuxContainerFinishedCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedCtsWireJsonConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7039,8 +6873,8 @@ class MuxContainerFinishedCtsWireJsonConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedCtsWireTextConfigRefMut : MuxContainerFinishedCtsWireTextConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireTextConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireTextConfigRefMut {}
+class BorrowedMuxContainerFinishedCtsWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireTextConfigRef {}
+class BorrowedMuxContainerFinishedCtsWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireTextConfigRefMut {}
 class MuxContainerFinishedCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedCtsWireTextConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7053,8 +6887,8 @@ class MuxContainerFinishedCtsWireTextConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedCtsWireVideoConfigRefMut : MuxContainerFinishedCtsWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedCtsWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireVideoConfigRefMut {}
+class BorrowedMuxContainerFinishedCtsWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireVideoConfigRef {}
+class BorrowedMuxContainerFinishedCtsWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireVideoConfigRefMut {}
 class MuxContainerFinishedCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedCtsWireVideoConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7067,8 +6901,8 @@ class MuxContainerFinishedCtsWireVideoConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedCtsWireRefMut : MuxContainerFinishedCtsWireRef {}
-class BorrowedMuxContainerFinishedCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireRef {}
-class BorrowedMuxContainerFinishedCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireRefMut {}
+class BorrowedMuxContainerFinishedCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireRef {}
+class BorrowedMuxContainerFinishedCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedCtsWireRefMut {}
 class MuxContainerFinishedCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedCtsWireRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7081,8 +6915,8 @@ class MuxContainerFinishedCtsWire internal constructor(raw: Long, lent: Boolean 
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedFmp4WireAudioConfigRefMut : MuxContainerFinishedFmp4WireAudioConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireAudioConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireAudioConfigRefMut {}
+class BorrowedMuxContainerFinishedFmp4WireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireAudioConfigRef {}
+class BorrowedMuxContainerFinishedFmp4WireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireAudioConfigRefMut {}
 class MuxContainerFinishedFmp4WireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedFmp4WireAudioConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7095,8 +6929,8 @@ class MuxContainerFinishedFmp4WireAudioConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedFmp4WireBinaryConfigRefMut : MuxContainerFinishedFmp4WireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireBinaryConfigRefMut {}
+class BorrowedMuxContainerFinishedFmp4WireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireBinaryConfigRef {}
+class BorrowedMuxContainerFinishedFmp4WireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireBinaryConfigRefMut {}
 class MuxContainerFinishedFmp4WireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedFmp4WireBinaryConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7109,8 +6943,8 @@ class MuxContainerFinishedFmp4WireBinaryConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedFmp4WireJsonConfigRefMut : MuxContainerFinishedFmp4WireJsonConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireJsonConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireJsonConfigRefMut {}
+class BorrowedMuxContainerFinishedFmp4WireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireJsonConfigRef {}
+class BorrowedMuxContainerFinishedFmp4WireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireJsonConfigRefMut {}
 class MuxContainerFinishedFmp4WireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedFmp4WireJsonConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7123,8 +6957,8 @@ class MuxContainerFinishedFmp4WireJsonConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedFmp4WireTextConfigRefMut : MuxContainerFinishedFmp4WireTextConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireTextConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireTextConfigRefMut {}
+class BorrowedMuxContainerFinishedFmp4WireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireTextConfigRef {}
+class BorrowedMuxContainerFinishedFmp4WireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireTextConfigRefMut {}
 class MuxContainerFinishedFmp4WireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedFmp4WireTextConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7137,8 +6971,8 @@ class MuxContainerFinishedFmp4WireTextConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedFmp4WireVideoConfigRefMut : MuxContainerFinishedFmp4WireVideoConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireVideoConfigRef {}
-class BorrowedMuxContainerFinishedFmp4WireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireVideoConfigRefMut {}
+class BorrowedMuxContainerFinishedFmp4WireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4WireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireVideoConfigRef {}
+class BorrowedMuxContainerFinishedFmp4WireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4WireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireVideoConfigRefMut {}
 class MuxContainerFinishedFmp4WireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedFmp4WireVideoConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7151,8 +6985,8 @@ class MuxContainerFinishedFmp4WireVideoConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedFmp4WireRefMut : MuxContainerFinishedFmp4WireRef {}
-class BorrowedMuxContainerFinishedFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireRef {}
-class BorrowedMuxContainerFinishedFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireRefMut {}
+class BorrowedMuxContainerFinishedFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireRef {}
+class BorrowedMuxContainerFinishedFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedFmp4WireRefMut {}
 class MuxContainerFinishedFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedFmp4WireRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7165,8 +6999,8 @@ class MuxContainerFinishedFmp4Wire internal constructor(raw: Long, lent: Boolean
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLegacyWireAudioConfigRefMut : MuxContainerFinishedLegacyWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireAudioConfigRefMut {}
+class BorrowedMuxContainerFinishedLegacyWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireAudioConfigRef {}
+class BorrowedMuxContainerFinishedLegacyWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireAudioConfigRefMut {}
 class MuxContainerFinishedLegacyWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLegacyWireAudioConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7179,8 +7013,8 @@ class MuxContainerFinishedLegacyWireAudioConfig internal constructor(raw: Long, 
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLegacyWireBinaryConfigRefMut : MuxContainerFinishedLegacyWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireBinaryConfigRefMut {}
+class BorrowedMuxContainerFinishedLegacyWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireBinaryConfigRef {}
+class BorrowedMuxContainerFinishedLegacyWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireBinaryConfigRefMut {}
 class MuxContainerFinishedLegacyWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLegacyWireBinaryConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7193,8 +7027,8 @@ class MuxContainerFinishedLegacyWireBinaryConfig internal constructor(raw: Long,
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLegacyWireJsonConfigRefMut : MuxContainerFinishedLegacyWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireJsonConfigRefMut {}
+class BorrowedMuxContainerFinishedLegacyWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireJsonConfigRef {}
+class BorrowedMuxContainerFinishedLegacyWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireJsonConfigRefMut {}
 class MuxContainerFinishedLegacyWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLegacyWireJsonConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7207,8 +7041,8 @@ class MuxContainerFinishedLegacyWireJsonConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLegacyWireTextConfigRefMut : MuxContainerFinishedLegacyWireTextConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireTextConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireTextConfigRefMut {}
+class BorrowedMuxContainerFinishedLegacyWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireTextConfigRef {}
+class BorrowedMuxContainerFinishedLegacyWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireTextConfigRefMut {}
 class MuxContainerFinishedLegacyWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLegacyWireTextConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7221,8 +7055,8 @@ class MuxContainerFinishedLegacyWireTextConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLegacyWireVideoConfigRefMut : MuxContainerFinishedLegacyWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedLegacyWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireVideoConfigRefMut {}
+class BorrowedMuxContainerFinishedLegacyWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireVideoConfigRef {}
+class BorrowedMuxContainerFinishedLegacyWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireVideoConfigRefMut {}
 class MuxContainerFinishedLegacyWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLegacyWireVideoConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7235,8 +7069,8 @@ class MuxContainerFinishedLegacyWireVideoConfig internal constructor(raw: Long, 
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLegacyWireRefMut : MuxContainerFinishedLegacyWireRef {}
-class BorrowedMuxContainerFinishedLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireRef {}
-class BorrowedMuxContainerFinishedLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireRefMut {}
+class BorrowedMuxContainerFinishedLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireRef {}
+class BorrowedMuxContainerFinishedLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLegacyWireRefMut {}
 class MuxContainerFinishedLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLegacyWireRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7249,8 +7083,8 @@ class MuxContainerFinishedLegacyWire internal constructor(raw: Long, lent: Boole
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLocWireAudioConfigRefMut : MuxContainerFinishedLocWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedLocWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedLocWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireAudioConfigRefMut {}
+class BorrowedMuxContainerFinishedLocWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireAudioConfigRef {}
+class BorrowedMuxContainerFinishedLocWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireAudioConfigRefMut {}
 class MuxContainerFinishedLocWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLocWireAudioConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7263,8 +7097,8 @@ class MuxContainerFinishedLocWireAudioConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLocWireBinaryConfigRefMut : MuxContainerFinishedLocWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedLocWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedLocWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireBinaryConfigRefMut {}
+class BorrowedMuxContainerFinishedLocWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireBinaryConfigRef {}
+class BorrowedMuxContainerFinishedLocWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireBinaryConfigRefMut {}
 class MuxContainerFinishedLocWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLocWireBinaryConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7277,8 +7111,8 @@ class MuxContainerFinishedLocWireBinaryConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLocWireJsonConfigRefMut : MuxContainerFinishedLocWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedLocWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedLocWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireJsonConfigRefMut {}
+class BorrowedMuxContainerFinishedLocWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireJsonConfigRef {}
+class BorrowedMuxContainerFinishedLocWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireJsonConfigRefMut {}
 class MuxContainerFinishedLocWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLocWireJsonConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7291,8 +7125,8 @@ class MuxContainerFinishedLocWireJsonConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLocWireTextConfigRefMut : MuxContainerFinishedLocWireTextConfigRef {}
-class BorrowedMuxContainerFinishedLocWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireTextConfigRef {}
-class BorrowedMuxContainerFinishedLocWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireTextConfigRefMut {}
+class BorrowedMuxContainerFinishedLocWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireTextConfigRef {}
+class BorrowedMuxContainerFinishedLocWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireTextConfigRefMut {}
 class MuxContainerFinishedLocWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLocWireTextConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7305,8 +7139,8 @@ class MuxContainerFinishedLocWireTextConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLocWireVideoConfigRefMut : MuxContainerFinishedLocWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedLocWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedLocWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireVideoConfigRefMut {}
+class BorrowedMuxContainerFinishedLocWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireVideoConfigRef {}
+class BorrowedMuxContainerFinishedLocWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireVideoConfigRefMut {}
 class MuxContainerFinishedLocWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLocWireVideoConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7319,8 +7153,8 @@ class MuxContainerFinishedLocWireVideoConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedLocWireRefMut : MuxContainerFinishedLocWireRef {}
-class BorrowedMuxContainerFinishedLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireRef {}
-class BorrowedMuxContainerFinishedLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireRefMut {}
+class BorrowedMuxContainerFinishedLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireRef {}
+class BorrowedMuxContainerFinishedLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedLocWireRefMut {}
 class MuxContainerFinishedLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedLocWireRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7333,8 +7167,8 @@ class MuxContainerFinishedLocWire internal constructor(raw: Long, lent: Boolean 
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedRawWireAudioConfigRefMut : MuxContainerFinishedRawWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedRawWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireAudioConfigRef {}
-class BorrowedMuxContainerFinishedRawWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireAudioConfigRefMut {}
+class BorrowedMuxContainerFinishedRawWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireAudioConfigRef {}
+class BorrowedMuxContainerFinishedRawWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireAudioConfigRefMut {}
 class MuxContainerFinishedRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedRawWireAudioConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7347,8 +7181,8 @@ class MuxContainerFinishedRawWireAudioConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedRawWireBinaryConfigRefMut : MuxContainerFinishedRawWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedRawWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireBinaryConfigRef {}
-class BorrowedMuxContainerFinishedRawWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireBinaryConfigRefMut {}
+class BorrowedMuxContainerFinishedRawWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireBinaryConfigRef {}
+class BorrowedMuxContainerFinishedRawWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireBinaryConfigRefMut {}
 class MuxContainerFinishedRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedRawWireBinaryConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7361,8 +7195,8 @@ class MuxContainerFinishedRawWireBinaryConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedRawWireJsonConfigRefMut : MuxContainerFinishedRawWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedRawWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireJsonConfigRef {}
-class BorrowedMuxContainerFinishedRawWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireJsonConfigRefMut {}
+class BorrowedMuxContainerFinishedRawWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireJsonConfigRef {}
+class BorrowedMuxContainerFinishedRawWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireJsonConfigRefMut {}
 class MuxContainerFinishedRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedRawWireJsonConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7375,8 +7209,8 @@ class MuxContainerFinishedRawWireJsonConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedRawWireTextConfigRefMut : MuxContainerFinishedRawWireTextConfigRef {}
-class BorrowedMuxContainerFinishedRawWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireTextConfigRef {}
-class BorrowedMuxContainerFinishedRawWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireTextConfigRefMut {}
+class BorrowedMuxContainerFinishedRawWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireTextConfigRef {}
+class BorrowedMuxContainerFinishedRawWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireTextConfigRefMut {}
 class MuxContainerFinishedRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedRawWireTextConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7389,8 +7223,8 @@ class MuxContainerFinishedRawWireTextConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedRawWireVideoConfigRefMut : MuxContainerFinishedRawWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedRawWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireVideoConfigRef {}
-class BorrowedMuxContainerFinishedRawWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireVideoConfigRefMut {}
+class BorrowedMuxContainerFinishedRawWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireVideoConfigRef {}
+class BorrowedMuxContainerFinishedRawWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireVideoConfigRefMut {}
 class MuxContainerFinishedRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedRawWireVideoConfigRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7403,8 +7237,8 @@ class MuxContainerFinishedRawWireVideoConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFinishedRawWireRefMut : MuxContainerFinishedRawWireRef {}
-class BorrowedMuxContainerFinishedRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireRef {}
-class BorrowedMuxContainerFinishedRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWire>(ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireRefMut {}
+class BorrowedMuxContainerFinishedRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFinishedRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireRef {}
+class BorrowedMuxContainerFinishedRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFinishedRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFinishedRawWireRefMut {}
 class MuxContainerFinishedRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFinishedRawWireRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -7565,7 +7399,6 @@ class MuxContainerGuardVideoConfig internal constructor(raw: Long, lent: Boolean
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7592,8 +7425,8 @@ class MuxContainerGuardVideoConfig internal constructor(raw: Long, lent: Boolean
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerHangWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireAudioConfigRef {}
-class BorrowedMuxContainerProducerHangWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireAudioConfigRefMut {}
+class BorrowedMuxContainerProducerHangWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireAudioConfigRef {}
+class BorrowedMuxContainerProducerHangWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireAudioConfigRefMut {}
 class MuxContainerProducerHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerHangWireAudioConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
@@ -7611,7 +7444,6 @@ class MuxContainerProducerHangWireAudioConfig internal constructor(raw: Long, le
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7638,8 +7470,8 @@ class MuxContainerProducerHangWireAudioConfig internal constructor(raw: Long, le
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerHangWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireBinaryConfigRef {}
-class BorrowedMuxContainerProducerHangWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireBinaryConfigRefMut {}
+class BorrowedMuxContainerProducerHangWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireBinaryConfigRef {}
+class BorrowedMuxContainerProducerHangWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireBinaryConfigRefMut {}
 class MuxContainerProducerHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerHangWireBinaryConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
@@ -7657,7 +7489,6 @@ class MuxContainerProducerHangWireBinaryConfig internal constructor(raw: Long, l
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7684,8 +7515,8 @@ class MuxContainerProducerHangWireBinaryConfig internal constructor(raw: Long, l
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerHangWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireJsonConfigRef {}
-class BorrowedMuxContainerProducerHangWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireJsonConfigRefMut {}
+class BorrowedMuxContainerProducerHangWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireJsonConfigRef {}
+class BorrowedMuxContainerProducerHangWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireJsonConfigRefMut {}
 class MuxContainerProducerHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerHangWireJsonConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
@@ -7703,7 +7534,6 @@ class MuxContainerProducerHangWireJsonConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7730,8 +7560,8 @@ class MuxContainerProducerHangWireJsonConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerHangWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireTextConfigRef {}
-class BorrowedMuxContainerProducerHangWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireTextConfigRefMut {}
+class BorrowedMuxContainerProducerHangWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireTextConfigRef {}
+class BorrowedMuxContainerProducerHangWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireTextConfigRefMut {}
 class MuxContainerProducerHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerHangWireTextConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
@@ -7749,7 +7579,6 @@ class MuxContainerProducerHangWireTextConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7776,8 +7605,8 @@ class MuxContainerProducerHangWireTextConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerHangWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireVideoConfigRef {}
-class BorrowedMuxContainerProducerHangWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireVideoConfigRefMut {}
+class BorrowedMuxContainerProducerHangWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireVideoConfigRef {}
+class BorrowedMuxContainerProducerHangWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireVideoConfigRefMut {}
 class MuxContainerProducerHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerHangWireVideoConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
@@ -7795,7 +7624,6 @@ class MuxContainerProducerHangWireVideoConfig internal constructor(raw: Long, le
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7822,8 +7650,8 @@ class MuxContainerProducerHangWireVideoConfig internal constructor(raw: Long, le
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWire>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireRef {}
-class BorrowedMuxContainerProducerHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWire>(ptr, len, node, epoch, lenders), MuxContainerProducerHangWireRefMut {}
+class BorrowedMuxContainerProducerHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireRef {}
+class BorrowedMuxContainerProducerHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerHangWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerHangWireRefMut {}
 class MuxContainerProducerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerHangWireRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
@@ -7844,7 +7672,6 @@ class MuxContainerProducerHangWire internal constructor(raw: Long, lent: Boolean
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7871,8 +7698,8 @@ class MuxContainerProducerHangWire internal constructor(raw: Long, lent: Boolean
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerCtsWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireAudioConfigRef {}
-class BorrowedMuxContainerProducerCtsWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireAudioConfigRefMut {}
+class BorrowedMuxContainerProducerCtsWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireAudioConfigRef {}
+class BorrowedMuxContainerProducerCtsWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireAudioConfigRefMut {}
 class MuxContainerProducerCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerCtsWireAudioConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
@@ -7890,7 +7717,6 @@ class MuxContainerProducerCtsWireAudioConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7917,8 +7743,8 @@ class MuxContainerProducerCtsWireAudioConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerCtsWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireBinaryConfigRef {}
-class BorrowedMuxContainerProducerCtsWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireBinaryConfigRefMut {}
+class BorrowedMuxContainerProducerCtsWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireBinaryConfigRef {}
+class BorrowedMuxContainerProducerCtsWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireBinaryConfigRefMut {}
 class MuxContainerProducerCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerCtsWireBinaryConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
@@ -7936,7 +7762,6 @@ class MuxContainerProducerCtsWireBinaryConfig internal constructor(raw: Long, le
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -7963,8 +7788,8 @@ class MuxContainerProducerCtsWireBinaryConfig internal constructor(raw: Long, le
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerCtsWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireJsonConfigRef {}
-class BorrowedMuxContainerProducerCtsWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireJsonConfigRefMut {}
+class BorrowedMuxContainerProducerCtsWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireJsonConfigRef {}
+class BorrowedMuxContainerProducerCtsWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireJsonConfigRefMut {}
 class MuxContainerProducerCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerCtsWireJsonConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
@@ -7982,7 +7807,6 @@ class MuxContainerProducerCtsWireJsonConfig internal constructor(raw: Long, lent
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8009,8 +7833,8 @@ class MuxContainerProducerCtsWireJsonConfig internal constructor(raw: Long, lent
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerCtsWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireTextConfigRef {}
-class BorrowedMuxContainerProducerCtsWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireTextConfigRefMut {}
+class BorrowedMuxContainerProducerCtsWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireTextConfigRef {}
+class BorrowedMuxContainerProducerCtsWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireTextConfigRefMut {}
 class MuxContainerProducerCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerCtsWireTextConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
@@ -8028,7 +7852,6 @@ class MuxContainerProducerCtsWireTextConfig internal constructor(raw: Long, lent
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8055,8 +7878,8 @@ class MuxContainerProducerCtsWireTextConfig internal constructor(raw: Long, lent
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerCtsWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireVideoConfigRef {}
-class BorrowedMuxContainerProducerCtsWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireVideoConfigRefMut {}
+class BorrowedMuxContainerProducerCtsWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireVideoConfigRef {}
+class BorrowedMuxContainerProducerCtsWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireVideoConfigRefMut {}
 class MuxContainerProducerCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerCtsWireVideoConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
@@ -8074,7 +7897,6 @@ class MuxContainerProducerCtsWireVideoConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8101,8 +7923,8 @@ class MuxContainerProducerCtsWireVideoConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWire>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireRef {}
-class BorrowedMuxContainerProducerCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWire>(ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireRefMut {}
+class BorrowedMuxContainerProducerCtsWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireRef {}
+class BorrowedMuxContainerProducerCtsWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerCtsWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerCtsWireRefMut {}
 class MuxContainerProducerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerCtsWireRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
@@ -8123,7 +7945,6 @@ class MuxContainerProducerCtsWire internal constructor(raw: Long, lent: Boolean 
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8150,8 +7971,8 @@ class MuxContainerProducerCtsWire internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerFmp4WireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireAudioConfigRef {}
-class BorrowedMuxContainerProducerFmp4WireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireAudioConfigRefMut {}
+class BorrowedMuxContainerProducerFmp4WireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireAudioConfigRef {}
+class BorrowedMuxContainerProducerFmp4WireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireAudioConfigRefMut {}
 class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerFmp4WireAudioConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
@@ -8169,7 +7990,6 @@ class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, le
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8196,8 +8016,8 @@ class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, le
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerFmp4WireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireBinaryConfigRef {}
-class BorrowedMuxContainerProducerFmp4WireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireBinaryConfigRefMut {}
+class BorrowedMuxContainerProducerFmp4WireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireBinaryConfigRef {}
+class BorrowedMuxContainerProducerFmp4WireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireBinaryConfigRefMut {}
 class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerFmp4WireBinaryConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
@@ -8215,7 +8035,6 @@ class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, l
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8242,8 +8061,8 @@ class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, l
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerFmp4WireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireJsonConfigRef {}
-class BorrowedMuxContainerProducerFmp4WireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireJsonConfigRefMut {}
+class BorrowedMuxContainerProducerFmp4WireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireJsonConfigRef {}
+class BorrowedMuxContainerProducerFmp4WireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireJsonConfigRefMut {}
 class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerFmp4WireJsonConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
@@ -8261,7 +8080,6 @@ class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8288,8 +8106,8 @@ class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerFmp4WireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireTextConfigRef {}
-class BorrowedMuxContainerProducerFmp4WireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireTextConfigRefMut {}
+class BorrowedMuxContainerProducerFmp4WireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireTextConfigRef {}
+class BorrowedMuxContainerProducerFmp4WireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireTextConfigRefMut {}
 class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerFmp4WireTextConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
@@ -8307,7 +8125,6 @@ class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8334,8 +8151,8 @@ class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerFmp4WireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireVideoConfigRef {}
-class BorrowedMuxContainerProducerFmp4WireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireVideoConfigRefMut {}
+class BorrowedMuxContainerProducerFmp4WireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4WireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireVideoConfigRef {}
+class BorrowedMuxContainerProducerFmp4WireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4WireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireVideoConfigRefMut {}
 class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerFmp4WireVideoConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
@@ -8353,7 +8170,6 @@ class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, le
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8380,8 +8196,8 @@ class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, le
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireRef {}
-class BorrowedMuxContainerProducerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireRefMut {}
+class BorrowedMuxContainerProducerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireRef {}
+class BorrowedMuxContainerProducerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerFmp4WireRefMut {}
 class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerFmp4WireRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
@@ -8402,7 +8218,6 @@ class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8429,8 +8244,8 @@ class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLegacyWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireAudioConfigRef {}
-class BorrowedMuxContainerProducerLegacyWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireAudioConfigRefMut {}
+class BorrowedMuxContainerProducerLegacyWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireAudioConfigRef {}
+class BorrowedMuxContainerProducerLegacyWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireAudioConfigRefMut {}
 class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLegacyWireAudioConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
@@ -8448,7 +8263,6 @@ class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, 
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8475,8 +8289,8 @@ class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLegacyWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireBinaryConfigRef {}
-class BorrowedMuxContainerProducerLegacyWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireBinaryConfigRefMut {}
+class BorrowedMuxContainerProducerLegacyWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireBinaryConfigRef {}
+class BorrowedMuxContainerProducerLegacyWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireBinaryConfigRefMut {}
 class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLegacyWireBinaryConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
@@ -8494,7 +8308,6 @@ class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long,
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8521,8 +8334,8 @@ class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long,
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLegacyWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireJsonConfigRef {}
-class BorrowedMuxContainerProducerLegacyWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireJsonConfigRefMut {}
+class BorrowedMuxContainerProducerLegacyWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireJsonConfigRef {}
+class BorrowedMuxContainerProducerLegacyWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireJsonConfigRefMut {}
 class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLegacyWireJsonConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
@@ -8540,7 +8353,6 @@ class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, l
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8567,8 +8379,8 @@ class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, l
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLegacyWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireTextConfigRef {}
-class BorrowedMuxContainerProducerLegacyWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireTextConfigRefMut {}
+class BorrowedMuxContainerProducerLegacyWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireTextConfigRef {}
+class BorrowedMuxContainerProducerLegacyWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireTextConfigRefMut {}
 class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLegacyWireTextConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
@@ -8586,7 +8398,6 @@ class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, l
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8613,8 +8424,8 @@ class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, l
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLegacyWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireVideoConfigRef {}
-class BorrowedMuxContainerProducerLegacyWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireVideoConfigRefMut {}
+class BorrowedMuxContainerProducerLegacyWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireVideoConfigRef {}
+class BorrowedMuxContainerProducerLegacyWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireVideoConfigRefMut {}
 class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLegacyWireVideoConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
@@ -8632,7 +8443,6 @@ class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, 
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8659,8 +8469,8 @@ class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireRef {}
-class BorrowedMuxContainerProducerLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWire>(ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireRefMut {}
+class BorrowedMuxContainerProducerLegacyWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireRef {}
+class BorrowedMuxContainerProducerLegacyWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLegacyWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLegacyWireRefMut {}
 class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLegacyWireRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
@@ -8681,7 +8491,6 @@ class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boole
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8708,8 +8517,8 @@ class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boole
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLocWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireAudioConfigRef {}
-class BorrowedMuxContainerProducerLocWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireAudioConfigRefMut {}
+class BorrowedMuxContainerProducerLocWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireAudioConfigRef {}
+class BorrowedMuxContainerProducerLocWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireAudioConfigRefMut {}
 class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLocWireAudioConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
@@ -8727,7 +8536,6 @@ class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8754,8 +8562,8 @@ class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLocWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireBinaryConfigRef {}
-class BorrowedMuxContainerProducerLocWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireBinaryConfigRefMut {}
+class BorrowedMuxContainerProducerLocWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireBinaryConfigRef {}
+class BorrowedMuxContainerProducerLocWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireBinaryConfigRefMut {}
 class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLocWireBinaryConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
@@ -8773,7 +8581,6 @@ class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, le
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8800,8 +8607,8 @@ class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, le
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLocWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireJsonConfigRef {}
-class BorrowedMuxContainerProducerLocWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireJsonConfigRefMut {}
+class BorrowedMuxContainerProducerLocWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireJsonConfigRef {}
+class BorrowedMuxContainerProducerLocWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireJsonConfigRefMut {}
 class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLocWireJsonConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
@@ -8819,7 +8626,6 @@ class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8846,8 +8652,8 @@ class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLocWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireTextConfigRef {}
-class BorrowedMuxContainerProducerLocWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireTextConfigRefMut {}
+class BorrowedMuxContainerProducerLocWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireTextConfigRef {}
+class BorrowedMuxContainerProducerLocWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireTextConfigRefMut {}
 class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLocWireTextConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
@@ -8865,7 +8671,6 @@ class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8892,8 +8697,8 @@ class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLocWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireVideoConfigRef {}
-class BorrowedMuxContainerProducerLocWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireVideoConfigRefMut {}
+class BorrowedMuxContainerProducerLocWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireVideoConfigRef {}
+class BorrowedMuxContainerProducerLocWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireVideoConfigRefMut {}
 class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLocWireVideoConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
@@ -8911,7 +8716,6 @@ class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8938,8 +8742,8 @@ class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWire>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireRef {}
-class BorrowedMuxContainerProducerLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWire>(ptr, len, node, epoch, lenders), MuxContainerProducerLocWireRefMut {}
+class BorrowedMuxContainerProducerLocWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireRef {}
+class BorrowedMuxContainerProducerLocWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerLocWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerLocWireRefMut {}
 class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerLocWireRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
@@ -8960,7 +8764,6 @@ class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean 
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -8987,8 +8790,8 @@ class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerRawWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireAudioConfigRef {}
-class BorrowedMuxContainerProducerRawWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireAudioConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireAudioConfigRefMut {}
+class BorrowedMuxContainerProducerRawWireAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireAudioConfigRef {}
+class BorrowedMuxContainerProducerRawWireAudioConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireAudioConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireAudioConfigRefMut {}
 class MuxContainerProducerRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerRawWireAudioConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardAudioConfig
@@ -9006,7 +8809,6 @@ class MuxContainerProducerRawWireAudioConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -9033,8 +8835,8 @@ class MuxContainerProducerRawWireAudioConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerRawWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireBinaryConfigRef {}
-class BorrowedMuxContainerProducerRawWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireBinaryConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireBinaryConfigRefMut {}
+class BorrowedMuxContainerProducerRawWireBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireBinaryConfigRef {}
+class BorrowedMuxContainerProducerRawWireBinaryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireBinaryConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireBinaryConfigRefMut {}
 class MuxContainerProducerRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerRawWireBinaryConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardBinaryConfig
@@ -9052,7 +8854,6 @@ class MuxContainerProducerRawWireBinaryConfig internal constructor(raw: Long, le
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -9079,8 +8880,8 @@ class MuxContainerProducerRawWireBinaryConfig internal constructor(raw: Long, le
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerRawWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireJsonConfigRef {}
-class BorrowedMuxContainerProducerRawWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireJsonConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireJsonConfigRefMut {}
+class BorrowedMuxContainerProducerRawWireJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireJsonConfigRef {}
+class BorrowedMuxContainerProducerRawWireJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireJsonConfigRefMut {}
 class MuxContainerProducerRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerRawWireJsonConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardJsonConfig
@@ -9098,7 +8899,6 @@ class MuxContainerProducerRawWireJsonConfig internal constructor(raw: Long, lent
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -9125,8 +8925,8 @@ class MuxContainerProducerRawWireJsonConfig internal constructor(raw: Long, lent
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerRawWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireTextConfigRef {}
-class BorrowedMuxContainerProducerRawWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireTextConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireTextConfigRefMut {}
+class BorrowedMuxContainerProducerRawWireTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireTextConfigRef {}
+class BorrowedMuxContainerProducerRawWireTextConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireTextConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireTextConfigRefMut {}
 class MuxContainerProducerRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerRawWireTextConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardTextConfig
@@ -9144,7 +8944,6 @@ class MuxContainerProducerRawWireTextConfig internal constructor(raw: Long, lent
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -9171,8 +8970,8 @@ class MuxContainerProducerRawWireTextConfig internal constructor(raw: Long, lent
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerRawWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireVideoConfigRef {}
-class BorrowedMuxContainerProducerRawWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireVideoConfig>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireVideoConfigRefMut {}
+class BorrowedMuxContainerProducerRawWireVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireVideoConfigRef {}
+class BorrowedMuxContainerProducerRawWireVideoConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWireVideoConfig>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireVideoConfigRefMut {}
 class MuxContainerProducerRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerRawWireVideoConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardVideoConfig
@@ -9190,7 +8989,6 @@ class MuxContainerProducerRawWireVideoConfig internal constructor(raw: Long, len
 	fun needsKeyframe(): kotlin.Boolean
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 	fun track(): moq.BorrowedTrackProducer
 	fun liveEdge(): moq.Timestamp?
 	fun consume(): moq.TrackSubscriber
@@ -9217,8 +9015,8 @@ class MuxContainerProducerRawWireVideoConfig internal constructor(raw: Long, len
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerProducerRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWire>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireRef {}
-class BorrowedMuxContainerProducerRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWire>(ptr, len, node, epoch, lenders), MuxContainerProducerRawWireRefMut {}
+class BorrowedMuxContainerProducerRawWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerProducerRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireRef {}
+class BorrowedMuxContainerProducerRawWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerProducerRawWire>(_Native, ptr, len, node, epoch, lenders), MuxContainerProducerRawWireRefMut {}
 class MuxContainerProducerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerProducerRawWireRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun modify(): moq.MuxContainerGuardUnit
@@ -9235,19 +9033,19 @@ class MuxContainerProducerRawWire internal constructor(raw: Long, lent: Boolean 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxFollowIdentitiesRefMut : MuxFollowIdentitiesRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.BroadcastConsumer?
 }
-class BorrowedMuxFollowIdentities internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxFollowIdentities>(ptr, len, node, epoch, lenders), MuxFollowIdentitiesRef {}
-class BorrowedMuxFollowIdentitiesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxFollowIdentities>(ptr, len, node, epoch, lenders), MuxFollowIdentitiesRefMut {}
+class BorrowedMuxFollowIdentities internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxFollowIdentities>(_Native, ptr, len, node, epoch, lenders), MuxFollowIdentitiesRef {}
+class BorrowedMuxFollowIdentitiesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxFollowIdentities>(_Native, ptr, len, node, epoch, lenders), MuxFollowIdentitiesRefMut {}
 class MuxFollowIdentities internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxFollowIdentitiesRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.BroadcastConsumer>
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerRefMut : MuxImportDemuxerRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 }
-class BorrowedMuxImportDemuxer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxer>(ptr, len, node, epoch, lenders), MuxImportDemuxerRef {}
-class BorrowedMuxImportDemuxerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportDemuxer>(ptr, len, node, epoch, lenders), MuxImportDemuxerRefMut {}
+class BorrowedMuxImportDemuxer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxer>(_Native, ptr, len, node, epoch, lenders), MuxImportDemuxerRef {}
+class BorrowedMuxImportDemuxerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportDemuxer>(_Native, ptr, len, node, epoch, lenders), MuxImportDemuxerRefMut {}
 class MuxImportDemuxer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportDemuxerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinished
@@ -9258,11 +9056,11 @@ class MuxImportDemuxer internal constructor(raw: Long, lent: Boolean = false) : 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtraRefMut : MuxImportDemuxerExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 }
-class BorrowedMuxImportDemuxerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxerExtra>(ptr, len, node, epoch, lenders), MuxImportDemuxerExtraRef {}
-class BorrowedMuxImportDemuxerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportDemuxerExtra>(ptr, len, node, epoch, lenders), MuxImportDemuxerExtraRefMut {}
+class BorrowedMuxImportDemuxerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxerExtra>(_Native, ptr, len, node, epoch, lenders), MuxImportDemuxerExtraRef {}
+class BorrowedMuxImportDemuxerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportDemuxerExtra>(_Native, ptr, len, node, epoch, lenders), MuxImportDemuxerExtraRefMut {}
 class MuxImportDemuxerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportDemuxerExtraRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinishedExtra
@@ -9273,11 +9071,11 @@ class MuxImportDemuxerExtra internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtRefMut : MuxImportDemuxerExtRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 }
-class BorrowedMuxImportDemuxerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxerExt>(ptr, len, node, epoch, lenders), MuxImportDemuxerExtRef {}
-class BorrowedMuxImportDemuxerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportDemuxerExt>(ptr, len, node, epoch, lenders), MuxImportDemuxerExtRefMut {}
+class BorrowedMuxImportDemuxerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxerExt>(_Native, ptr, len, node, epoch, lenders), MuxImportDemuxerExtRef {}
+class BorrowedMuxImportDemuxerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportDemuxerExt>(_Native, ptr, len, node, epoch, lenders), MuxImportDemuxerExtRefMut {}
 class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportDemuxerExtRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinishedExt
@@ -9290,7 +9088,7 @@ class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false)
 	fun clone(): MuxImportAudioInit
 	val formatGet: moq.MuxImportAudioFormat
 	val dataGet: BorrowedBytes
-	val labelGet: BorrowedOptionStr
+	val labelGet: Ref<moq.RustOptionString>
 	val containerGet: moq.BorrowedHangCatalogContainer
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	fun debug(): kotlin.String
@@ -9302,12 +9100,12 @@ class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false)
 	fun containerSet(value: moq.HangCatalogContainer)
 	@kotlin.jvm.JvmName("bitrateSet") fun bitrateSet(value: kotlin.ULong?)
 }
-class BorrowedMuxImportAudioInit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportAudioInit>(ptr, len, node, epoch, lenders), MuxImportAudioInitRef {
+class BorrowedMuxImportAudioInit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportAudioInit>(_Native, ptr, len, node, epoch, lenders), MuxImportAudioInitRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxImportAudioInitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportAudioInit>(ptr, len, node, epoch, lenders), MuxImportAudioInitRefMut {
+class BorrowedMuxImportAudioInitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportAudioInit>(_Native, ptr, len, node, epoch, lenders), MuxImportAudioInitRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -9321,14 +9119,12 @@ class MuxImportAudioInit internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportAudioFormat, data: rust2.std.Bytes): moq.MuxImportAudioInit
 	}
 }
-class BorrowedOptionMuxCatalogTimebase internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxCatalogTimebase?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxCatalogTimebase?
-}
+sealed interface RustOptionMuxCatalogTimebase
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitRef {
 	fun clone(): MuxImportContainerInit
 	val formatGet: moq.MuxImportContainerFormat
 	val dataGet: BorrowedBytes
-	val timebaseGet: BorrowedOptionMuxCatalogTimebase
+	val timebaseGet: Ref<moq.RustOptionMuxCatalogTimebase>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitRefMut : MuxImportContainerInitRef {
@@ -9336,10 +9132,10 @@ class BorrowedOptionMuxCatalogTimebase internal constructor(ptr: Long, len: Long
 	fun dataSet(value: rust2.std.Bytes)
 	fun timebaseSet(value: moq.MuxCatalogTimebase?)
 }
-class BorrowedMuxImportContainerInit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerInit>(ptr, len, node, epoch, lenders), MuxImportContainerInitRef {
+class BorrowedMuxImportContainerInit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerInit>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerInitRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxImportContainerInitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerInit>(ptr, len, node, epoch, lenders), MuxImportContainerInitRefMut {
+class BorrowedMuxImportContainerInitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerInit>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerInitRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxImportContainerInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportContainerInitRefMut {
@@ -9350,14 +9146,12 @@ class MuxImportContainerInit internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: rust2.std.Bytes): moq.MuxImportContainerInit
 	}
 }
-class BorrowedOptionMuxCatalogTimebaseExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxCatalogTimebaseExtra?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxCatalogTimebaseExtra?
-}
+sealed interface RustOptionMuxCatalogTimebaseExtra
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtraRef {
 	fun clone(): MuxImportContainerInitExtra
 	val formatGet: moq.MuxImportContainerFormat
 	val dataGet: BorrowedBytes
-	val timebaseGet: BorrowedOptionMuxCatalogTimebaseExtra
+	val timebaseGet: Ref<moq.RustOptionMuxCatalogTimebaseExtra>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtraRefMut : MuxImportContainerInitExtraRef {
@@ -9365,10 +9159,10 @@ class BorrowedOptionMuxCatalogTimebaseExtra internal constructor(ptr: Long, len:
 	fun dataSet(value: rust2.std.Bytes)
 	fun timebaseSet(value: moq.MuxCatalogTimebaseExtra?)
 }
-class BorrowedMuxImportContainerInitExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerInitExtra>(ptr, len, node, epoch, lenders), MuxImportContainerInitExtraRef {
+class BorrowedMuxImportContainerInitExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerInitExtra>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerInitExtraRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxImportContainerInitExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerInitExtra>(ptr, len, node, epoch, lenders), MuxImportContainerInitExtraRefMut {
+class BorrowedMuxImportContainerInitExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerInitExtra>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerInitExtraRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxImportContainerInitExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportContainerInitExtraRefMut {
@@ -9379,14 +9173,12 @@ class MuxImportContainerInitExtra internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: rust2.std.Bytes): moq.MuxImportContainerInitExtra
 	}
 }
-class BorrowedOptionMuxCatalogTimebaseExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxCatalogTimebaseExt?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxCatalogTimebaseExt?
-}
+sealed interface RustOptionMuxCatalogTimebaseExt
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtRef {
 	fun clone(): MuxImportContainerInitExt
 	val formatGet: moq.MuxImportContainerFormat
 	val dataGet: BorrowedBytes
-	val timebaseGet: BorrowedOptionMuxCatalogTimebaseExt
+	val timebaseGet: Ref<moq.RustOptionMuxCatalogTimebaseExt>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtRefMut : MuxImportContainerInitExtRef {
@@ -9394,10 +9186,10 @@ class BorrowedOptionMuxCatalogTimebaseExt internal constructor(ptr: Long, len: L
 	fun dataSet(value: rust2.std.Bytes)
 	fun timebaseSet(value: moq.MuxCatalogTimebaseExt?)
 }
-class BorrowedMuxImportContainerInitExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerInitExt>(ptr, len, node, epoch, lenders), MuxImportContainerInitExtRef {
+class BorrowedMuxImportContainerInitExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerInitExt>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerInitExtRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxImportContainerInitExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerInitExt>(ptr, len, node, epoch, lenders), MuxImportContainerInitExtRefMut {
+class BorrowedMuxImportContainerInitExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerInitExt>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerInitExtRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportContainerInitExtRefMut {
@@ -9412,7 +9204,7 @@ class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = 
 	fun clone(): MuxImportVideoInit
 	val formatGet: moq.MuxImportVideoFormat
 	val dataGet: BorrowedBytes
-	val labelGet: BorrowedOptionStr
+	val labelGet: Ref<moq.RustOptionString>
 	val hintGet: moq.BorrowedMuxCatalogVideoHint
 	val priorityGet: kotlin.Byte
 	fun debug(): kotlin.String
@@ -9424,12 +9216,12 @@ class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = 
 	fun hintSet(value: moq.MuxCatalogVideoHint)
 	fun prioritySet(value: kotlin.Byte)
 }
-class BorrowedMuxImportVideoInit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportVideoInit>(ptr, len, node, epoch, lenders), MuxImportVideoInitRef {
+class BorrowedMuxImportVideoInit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportVideoInit>(_Native, ptr, len, node, epoch, lenders), MuxImportVideoInitRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxImportVideoInitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportVideoInit>(ptr, len, node, epoch, lenders), MuxImportVideoInitRefMut {
+class BorrowedMuxImportVideoInitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportVideoInit>(_Native, ptr, len, node, epoch, lenders), MuxImportVideoInitRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -9448,13 +9240,13 @@ class MuxImportVideoInit internal constructor(raw: Long, lent: Boolean = false) 
 	fun name(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportTrackRefMut : MuxImportTrackRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 }
-class BorrowedMuxImportTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportTrack>(ptr, len, node, epoch, lenders), MuxImportTrackRef {}
-class BorrowedMuxImportTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportTrack>(ptr, len, node, epoch, lenders), MuxImportTrackRefMut {}
+class BorrowedMuxImportTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportTrack>(_Native, ptr, len, node, epoch, lenders), MuxImportTrackRef {}
+class BorrowedMuxImportTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportTrack>(_Native, ptr, len, node, epoch, lenders), MuxImportTrackRefMut {}
 class MuxImportTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportTrackRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportTrackFinished
@@ -9473,13 +9265,13 @@ class MuxImportTrack internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun name(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportTrackStreamRefMut : MuxImportTrackStreamRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(data: rust2.std.Bytes)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(data: rust2.std.Arg<rust2.std.Bytes>)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 }
-class BorrowedMuxImportTrackStream internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportTrackStream>(ptr, len, node, epoch, lenders), MuxImportTrackStreamRef {}
-class BorrowedMuxImportTrackStreamMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportTrackStream>(ptr, len, node, epoch, lenders), MuxImportTrackStreamRefMut {}
+class BorrowedMuxImportTrackStream internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportTrackStream>(_Native, ptr, len, node, epoch, lenders), MuxImportTrackStreamRef {}
+class BorrowedMuxImportTrackStreamMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportTrackStream>(_Native, ptr, len, node, epoch, lenders), MuxImportTrackStreamRefMut {}
 class MuxImportTrackStream internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportTrackStreamRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportTrackFinished
@@ -9499,8 +9291,8 @@ class MuxImportTrackStream internal constructor(raw: Long, lent: Boolean = false
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonSnapshotJsonRefMut : MuxJsonSnapshotJsonRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun update(value: moq.JsonRef, timestamp: moq.Timestamp)
 }
-class BorrowedMuxJsonSnapshotJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonSnapshotJson>(ptr, len, node, epoch, lenders), MuxJsonSnapshotJsonRef {}
-class BorrowedMuxJsonSnapshotJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonSnapshotJson>(ptr, len, node, epoch, lenders), MuxJsonSnapshotJsonRefMut {}
+class BorrowedMuxJsonSnapshotJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonSnapshotJson>(_Native, ptr, len, node, epoch, lenders), MuxJsonSnapshotJsonRef {}
+class BorrowedMuxJsonSnapshotJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonSnapshotJson>(_Native, ptr, len, node, epoch, lenders), MuxJsonSnapshotJsonRefMut {}
 class MuxJsonSnapshotJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxJsonSnapshotJsonRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
@@ -9514,22 +9306,22 @@ class MuxJsonSnapshotJson internal constructor(raw: Long, lent: Boolean = false)
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonStreamJsonRefMut : MuxJsonStreamJsonRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun append(value: moq.JsonRef, timestamp: moq.Timestamp)
 }
-class BorrowedMuxJsonStreamJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonStreamJson>(ptr, len, node, epoch, lenders), MuxJsonStreamJsonRef {}
-class BorrowedMuxJsonStreamJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonStreamJson>(ptr, len, node, epoch, lenders), MuxJsonStreamJsonRefMut {}
+class BorrowedMuxJsonStreamJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonStreamJson>(_Native, ptr, len, node, epoch, lenders), MuxJsonStreamJsonRef {}
+class BorrowedMuxJsonStreamJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonStreamJson>(_Native, ptr, len, node, epoch, lenders), MuxJsonStreamJsonRefMut {}
 class MuxJsonStreamJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxJsonStreamJsonRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConsumerJsonRef {
-	fun mode(): BorrowedHangCatalogMode
+	fun mode(): Ref<moq.HangCatalogMode>
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConsumerJsonRefMut : MuxJsonConsumerJsonRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedJson?
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun latest(): moq.MoqJsonTimedJson?
 }
-class BorrowedMuxJsonConsumerJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonConsumerJson>(ptr, len, node, epoch, lenders), MuxJsonConsumerJsonRef {}
-class BorrowedMuxJsonConsumerJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonConsumerJson>(ptr, len, node, epoch, lenders), MuxJsonConsumerJsonRefMut {}
+class BorrowedMuxJsonConsumerJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonConsumerJson>(_Native, ptr, len, node, epoch, lenders), MuxJsonConsumerJsonRef {}
+class BorrowedMuxJsonConsumerJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonConsumerJson>(_Native, ptr, len, node, epoch, lenders), MuxJsonConsumerJsonRefMut {}
 class MuxJsonConsumerJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxJsonConsumerJsonRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedJson>
@@ -9539,16 +9331,16 @@ class MuxJsonConsumerJson internal constructor(raw: Long, lent: Boolean = false)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConfigRef {
 	fun clone(): MuxJsonConfig
-	val schemaGet: BorrowedOptionStr
+	val schemaGet: Ref<moq.RustOptionString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConfigRefMut : MuxJsonConfigRef {
 	fun schemaSet(value: rust2.std.Str?)
 }
-class BorrowedMuxJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonConfig>(ptr, len, node, epoch, lenders), MuxJsonConfigRef {
+class BorrowedMuxJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxJsonConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonConfig>(ptr, len, node, epoch, lenders), MuxJsonConfigRefMut {
+class BorrowedMuxJsonConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonConfig>(_Native, ptr, len, node, epoch, lenders), MuxJsonConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxJsonConfigRefMut {
@@ -9567,10 +9359,10 @@ class MuxJsonConfig internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonOptionsRefMut : MuxJsonOptionsRef {
 	fun deltasSet(value: kotlin.Boolean)
 }
-class BorrowedMuxJsonOptions internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonOptions>(ptr, len, node, epoch, lenders), MuxJsonOptionsRef {
+class BorrowedMuxJsonOptions internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxJsonOptions>(_Native, ptr, len, node, epoch, lenders), MuxJsonOptionsRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxJsonOptionsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonOptions>(ptr, len, node, epoch, lenders), MuxJsonOptionsRefMut {
+class BorrowedMuxJsonOptionsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxJsonOptions>(_Native, ptr, len, node, epoch, lenders), MuxJsonOptionsRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxJsonOptions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxJsonOptionsRefMut {
@@ -9590,8 +9382,8 @@ class MuxJsonOptions internal constructor(raw: Long, lent: Boolean = false) : Au
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun next(): moq.MuxRateTarget
 	fun failed()
 }
-class BorrowedMuxRateGrant internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxRateGrant>(ptr, len, node, epoch, lenders), MuxRateGrantRef {}
-class BorrowedMuxRateGrantMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxRateGrant>(ptr, len, node, epoch, lenders), MuxRateGrantRefMut {}
+class BorrowedMuxRateGrant internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxRateGrant>(_Native, ptr, len, node, epoch, lenders), MuxRateGrantRef {}
+class BorrowedMuxRateGrantMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxRateGrant>(_Native, ptr, len, node, epoch, lenders), MuxRateGrantRefMut {}
 class MuxRateGrant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxRateGrantRefMut {
 	override fun close()
 	companion object {
@@ -9601,25 +9393,21 @@ class MuxRateGrant internal constructor(raw: Long, lent: Boolean = false) : Auto
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxRatePolicyRef {
 	fun clone(): MuxRatePolicy
 	@get:kotlin.jvm.JvmName("getMaxGet-kotlin") val maxGet: moq.BandwidthRate
-	@kotlin.jvm.JvmName("getMaxGet") fun `getMaxGet-java`(): moq.BandwidthRate?
 	@get:kotlin.jvm.JvmName("getMinGet-kotlin") val minGet: moq.BandwidthRate
-	@kotlin.jvm.JvmName("getMinGet") fun `getMinGet-java`(): moq.BandwidthRate?
 	@get:kotlin.jvm.JvmName("getLowerGet") val lowerGet: moq.BandwidthRate?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxRatePolicyRefMut : MuxRatePolicyRef {
 	@kotlin.jvm.JvmName("maxSet-kotlin") fun maxSet(value: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("maxSet") fun `maxSet-java`(_0: moq.BandwidthRate?)
 	@kotlin.jvm.JvmName("minSet-kotlin") fun minSet(value: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("minSet") fun `minSet-java`(_0: moq.BandwidthRate?)
 	@kotlin.jvm.JvmName("lowerSet") fun lowerSet(value: moq.BandwidthRate?)
 }
-class BorrowedMuxRatePolicy internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxRatePolicy>(ptr, len, node, epoch, lenders), MuxRatePolicyRef {
+class BorrowedMuxRatePolicy internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxRatePolicy>(_Native, ptr, len, node, epoch, lenders), MuxRatePolicyRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxRatePolicyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxRatePolicy>(ptr, len, node, epoch, lenders), MuxRatePolicyRefMut {
+class BorrowedMuxRatePolicyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxRatePolicy>(_Native, ptr, len, node, epoch, lenders), MuxRatePolicyRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -9641,12 +9429,11 @@ class MuxRatePolicy internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxRateControlRefMut : MuxRateControlRef {
 	fun setProbed(probed: kotlin.Boolean)
 	@kotlin.jvm.JvmName("update-kotlin") fun update(estimate: moq.BandwidthRate?, now: moq.ClockInstant): moq.MuxRateTarget?
-	@kotlin.jvm.JvmName("update") fun `update-java`(_0: moq.BandwidthRate?, _1: moq.ClockInstant?): moq.MuxRateTarget?
 }
-class BorrowedMuxRateControl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxRateControl>(ptr, len, node, epoch, lenders), MuxRateControlRef {
+class BorrowedMuxRateControl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxRateControl>(_Native, ptr, len, node, epoch, lenders), MuxRateControlRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxRateControlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxRateControl>(ptr, len, node, epoch, lenders), MuxRateControlRefMut {
+class BorrowedMuxRateControlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxRateControl>(_Native, ptr, len, node, epoch, lenders), MuxRateControlRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxRateControl internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxRateControlRefMut {
@@ -9666,10 +9453,10 @@ class MuxRateControl internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSelectBroadcastRefMut : MuxSelectBroadcastRef {}
-class BorrowedMuxSelectBroadcast internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSelectBroadcast>(ptr, len, node, epoch, lenders), MuxSelectBroadcastRef {
+class BorrowedMuxSelectBroadcast internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSelectBroadcast>(_Native, ptr, len, node, epoch, lenders), MuxSelectBroadcastRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxSelectBroadcastMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSelectBroadcast>(ptr, len, node, epoch, lenders), MuxSelectBroadcastRefMut {
+class BorrowedMuxSelectBroadcastMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSelectBroadcast>(_Native, ptr, len, node, epoch, lenders), MuxSelectBroadcastRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxSelectBroadcast internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSelectBroadcastRefMut {
@@ -9686,10 +9473,10 @@ class MuxSelectBroadcast internal constructor(raw: Long, lent: Boolean = false) 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSelectVideoRefMut : MuxSelectVideoRef {}
-class BorrowedMuxSelectVideo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSelectVideo>(ptr, len, node, epoch, lenders), MuxSelectVideoRef {
+class BorrowedMuxSelectVideo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSelectVideo>(_Native, ptr, len, node, epoch, lenders), MuxSelectVideoRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxSelectVideoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSelectVideo>(ptr, len, node, epoch, lenders), MuxSelectVideoRefMut {
+class BorrowedMuxSelectVideoMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSelectVideo>(_Native, ptr, len, node, epoch, lenders), MuxSelectVideoRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxSelectVideo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSelectVideoRefMut {
@@ -9706,10 +9493,10 @@ class MuxSelectVideo internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSelectAudioRefMut : MuxSelectAudioRef {}
-class BorrowedMuxSelectAudio internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSelectAudio>(ptr, len, node, epoch, lenders), MuxSelectAudioRef {
+class BorrowedMuxSelectAudio internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSelectAudio>(_Native, ptr, len, node, epoch, lenders), MuxSelectAudioRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxSelectAudioMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSelectAudio>(ptr, len, node, epoch, lenders), MuxSelectAudioRefMut {
+class BorrowedMuxSelectAudioMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSelectAudio>(_Native, ptr, len, node, epoch, lenders), MuxSelectAudioRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxSelectAudio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSelectAudioRefMut {
@@ -9723,14 +9510,13 @@ class MuxSelectAudio internal constructor(raw: Long, lent: Boolean = false) : Au
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSyncTrackRef {
 	@kotlin.jvm.JvmName("received-kotlin") fun received(timestamp: moq.Timestamp, now: moq.ClockInstant): kotlin.Boolean
-	@kotlin.jvm.JvmName("received") fun `received-java`(_0: moq.Timestamp, _1: moq.ClockInstant?): kotlin.Boolean
 	fun reset()
 	fun setTarget(target: rust2.std.Duration): kotlin.Boolean
 	suspend fun delayChanged(seen: rust2.std.Duration): rust2.std.Duration
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSyncTrackRefMut : MuxSyncTrackRef {}
-class BorrowedMuxSyncTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSyncTrack>(ptr, len, node, epoch, lenders), MuxSyncTrackRef {}
-class BorrowedMuxSyncTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSyncTrack>(ptr, len, node, epoch, lenders), MuxSyncTrackRefMut {}
+class BorrowedMuxSyncTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSyncTrack>(_Native, ptr, len, node, epoch, lenders), MuxSyncTrackRef {}
+class BorrowedMuxSyncTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSyncTrack>(_Native, ptr, len, node, epoch, lenders), MuxSyncTrackRefMut {}
 class MuxSyncTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSyncTrackRefMut {
 	override fun close()
 }
@@ -9750,8 +9536,8 @@ class MuxSyncSchedule internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.JvmName("due") fun due(timestamp: moq.Timestamp): moq.ClockInstant?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSyncProducerRefMut : MuxSyncProducerRef {}
-class BorrowedMuxSyncProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSyncProducer>(ptr, len, node, epoch, lenders), MuxSyncProducerRef {}
-class BorrowedMuxSyncProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSyncProducer>(ptr, len, node, epoch, lenders), MuxSyncProducerRefMut {}
+class BorrowedMuxSyncProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSyncProducer>(_Native, ptr, len, node, epoch, lenders), MuxSyncProducerRef {}
+class BorrowedMuxSyncProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSyncProducer>(_Native, ptr, len, node, epoch, lenders), MuxSyncProducerRefMut {}
 class MuxSyncProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSyncProducerRefMut {
 	override fun close()
 	fun reset(delay: rust2.std.Duration): moq.MuxSyncProducer
@@ -9764,15 +9550,13 @@ class MuxSyncProducer internal constructor(raw: Long, lent: Boolean = false) : A
 	fun delay(): rust2.std.Duration
 	@kotlin.jvm.JvmName("due") fun due(timestamp: moq.Timestamp): moq.ClockInstant?
 	@kotlin.jvm.JvmName("position-kotlin") fun position(at: moq.ClockInstant): rust2.std.Duration?
-	@kotlin.jvm.JvmName("position") fun `position-java`(_0: moq.ClockInstant?): rust2.std.Duration?
 	fun schedule(): moq.MuxSyncSchedule
 	suspend fun changed(seen: moq.MuxSyncSchedule): moq.MuxSyncSchedule
 	@kotlin.jvm.JvmName("present-kotlin") fun present(timestamps: kotlin.collections.List<moq.Timestamp>, now: moq.ClockInstant): rust2.std.USize?
-	@kotlin.jvm.JvmName("present") fun `present-java`(_0: kotlin.collections.List<moq.Timestamp>, _1: moq.ClockInstant?): rust2.std.USize?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSyncConsumerRefMut : MuxSyncConsumerRef {}
-class BorrowedMuxSyncConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSyncConsumer>(ptr, len, node, epoch, lenders), MuxSyncConsumerRef {}
-class BorrowedMuxSyncConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSyncConsumer>(ptr, len, node, epoch, lenders), MuxSyncConsumerRefMut {}
+class BorrowedMuxSyncConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxSyncConsumer>(_Native, ptr, len, node, epoch, lenders), MuxSyncConsumerRef {}
+class BorrowedMuxSyncConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSyncConsumer>(_Native, ptr, len, node, epoch, lenders), MuxSyncConsumerRefMut {}
 class MuxSyncConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSyncConsumerRefMut {
 	override fun close()
 }
@@ -9780,11 +9564,11 @@ class MuxSyncConsumer internal constructor(raw: Long, lent: Boolean = false) : A
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsErrorRefMut : TokioTlsErrorRef {}
-class BorrowedTokioTlsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsError>(ptr, len, node, epoch, lenders), TokioTlsErrorRef {
+class BorrowedTokioTlsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsError>(_Native, ptr, len, node, epoch, lenders), TokioTlsErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsError>(ptr, len, node, epoch, lenders), TokioTlsErrorRefMut {
+class BorrowedTokioTlsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsError>(_Native, ptr, len, node, epoch, lenders), TokioTlsErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -9799,10 +9583,10 @@ class TokioTlsError internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsIdentityRefMut : TokioTlsIdentityRef {}
-class BorrowedTokioTlsIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsIdentity>(ptr, len, node, epoch, lenders), TokioTlsIdentityRef {
+class BorrowedTokioTlsIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsIdentity>(_Native, ptr, len, node, epoch, lenders), TokioTlsIdentityRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsIdentity>(ptr, len, node, epoch, lenders), TokioTlsIdentityRefMut {
+class BorrowedTokioTlsIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsIdentity>(_Native, ptr, len, node, epoch, lenders), TokioTlsIdentityRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioTlsIdentity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioTlsIdentityRefMut {
@@ -9812,28 +9596,20 @@ class TokioTlsIdentity internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun generate(hostnames: kotlin.collections.List<rust2.std.Str>): moq.TokioTlsIdentity
 	}
 }
-class BorrowedListListPathBuf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.PathBuf>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.PathBuf>
-}
-class BorrowedListListStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.Str>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.Str>
-}
-class BorrowedOptionTokioTlsIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.TokioTlsIdentity?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.TokioTlsIdentity?
-}
-class BorrowedOptionPathBuf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.PathBuf?>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.PathBuf?
-}
+sealed interface RustVecPath
+sealed interface RustVecString
+sealed interface RustOptionTokioTlsIdentity
+sealed interface RustOptionPath
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsConnectRef {
 	fun clone(): TokioTlsConnect
-	val rootGet: BorrowedListListPathBuf
+	val rootGet: Ref<moq.RustVecPath>
 	val systemRootsGet: kotlin.Boolean?
-	val fingerprintGet: BorrowedListListStr
-	val identityGet: BorrowedOptionTokioTlsIdentity
-	val certGet: BorrowedOptionPathBuf
-	val keyGet: BorrowedOptionPathBuf
+	val fingerprintGet: Ref<moq.RustVecString>
+	val identityGet: Ref<moq.RustOptionTokioTlsIdentity>
+	val certGet: Ref<moq.RustOptionPath>
+	val keyGet: Ref<moq.RustOptionPath>
 	val insecureGet: kotlin.Boolean?
-	val hostNameGet: BorrowedOptionStr
+	val hostNameGet: Ref<moq.RustOptionString>
 	fun deprecated(): moq.MoqTokioCliDeprecated
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun build(): moq.RustlsClientConfig
 	fun debug(): kotlin.String
@@ -9848,10 +9624,10 @@ class BorrowedOptionPathBuf internal constructor(ptr: Long, len: Long, node: Lon
 	fun insecureSet(value: kotlin.Boolean?)
 	fun hostNameSet(value: rust2.std.Str?)
 }
-class BorrowedTokioTlsConnect internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsConnect>(ptr, len, node, epoch, lenders), TokioTlsConnectRef {
+class BorrowedTokioTlsConnect internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsConnect>(_Native, ptr, len, node, epoch, lenders), TokioTlsConnectRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsConnectMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsConnect>(ptr, len, node, epoch, lenders), TokioTlsConnectRefMut {
+class BorrowedTokioTlsConnectMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsConnect>(_Native, ptr, len, node, epoch, lenders), TokioTlsConnectRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioTlsConnect internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioTlsConnectRefMut {
@@ -9863,12 +9639,12 @@ class TokioTlsConnect internal constructor(raw: Long, lent: Boolean = false) : A
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsListenRef {
 	fun clone(): TokioTlsListen
-	val certGet: BorrowedListListPathBuf
-	val keyGet: BorrowedListListPathBuf
-	val generateGet: BorrowedListListStr
-	val identityGet: BorrowedOptionTokioTlsIdentity
+	val certGet: Ref<moq.RustVecPath>
+	val keyGet: Ref<moq.RustVecPath>
+	val generateGet: Ref<moq.RustVecString>
+	val identityGet: Ref<moq.RustOptionTokioTlsIdentity>
 	val requireGet: kotlin.Boolean
-	val rootGet: BorrowedListListPathBuf
+	val rootGet: Ref<moq.RustVecPath>
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun load(): moq.TokioTlsServe
 	fun deprecated(): moq.MoqTokioCliDeprecated
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun loadRoots(): moq.RustlsRootCertStore
@@ -9883,10 +9659,10 @@ class TokioTlsConnect internal constructor(raw: Long, lent: Boolean = false) : A
 	fun requireSet(value: kotlin.Boolean)
 	fun rootSet(value: kotlin.collections.List<rust2.std.PathBuf>)
 }
-class BorrowedTokioTlsListen internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsListen>(ptr, len, node, epoch, lenders), TokioTlsListenRef {
+class BorrowedTokioTlsListen internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsListen>(_Native, ptr, len, node, epoch, lenders), TokioTlsListenRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsListenMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsListen>(ptr, len, node, epoch, lenders), TokioTlsListenRefMut {
+class BorrowedTokioTlsListenMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsListen>(_Native, ptr, len, node, epoch, lenders), TokioTlsListenRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioTlsListen internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioTlsListenRefMut {
@@ -9904,22 +9680,19 @@ class TokioTlsListen internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsServeRefMut : TokioTlsServeRef {}
-class BorrowedTokioTlsServe internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsServe>(ptr, len, node, epoch, lenders), TokioTlsServeRef {
+class BorrowedTokioTlsServe internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsServe>(_Native, ptr, len, node, epoch, lenders), TokioTlsServeRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsServeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsServe>(ptr, len, node, epoch, lenders), TokioTlsServeRefMut {
+class BorrowedTokioTlsServeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsServe>(_Native, ptr, len, node, epoch, lenders), TokioTlsServeRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioTlsServe internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioTlsServeRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 }
-class BorrowedListListRustlsPkiTypesCertificateDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsPeerIdentityRef {
 	fun clone(): TokioTlsPeerIdentity
-	fun chain(): BorrowedListListRustlsPkiTypesCertificateDer
+	fun chain(): Ref<kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>>
 	fun fingerprint(): rust2.std.Str?
 	fun name(): rust2.std.Str?
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun lineage(): kotlin.collections.List<rust2.std.Str>
@@ -9928,10 +9701,10 @@ class BorrowedListListRustlsPkiTypesCertificateDer internal constructor(ptr: Lon
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsPeerIdentityRefMut : TokioTlsPeerIdentityRef {}
-class BorrowedTokioTlsPeerIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsPeerIdentity>(ptr, len, node, epoch, lenders), TokioTlsPeerIdentityRef {
+class BorrowedTokioTlsPeerIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsPeerIdentity>(_Native, ptr, len, node, epoch, lenders), TokioTlsPeerIdentityRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsPeerIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsPeerIdentity>(ptr, len, node, epoch, lenders), TokioTlsPeerIdentityRefMut {
+class BorrowedTokioTlsPeerIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsPeerIdentity>(_Native, ptr, len, node, epoch, lenders), TokioTlsPeerIdentityRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioTlsPeerIdentity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioTlsPeerIdentityRefMut {
@@ -9944,27 +9717,27 @@ class TokioTlsPeerIdentity internal constructor(raw: Long, lent: Boolean = false
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsCertificatesRefMut : TokioTlsCertificatesRef {}
-class BorrowedTokioTlsCertificates internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsCertificates>(ptr, len, node, epoch, lenders), TokioTlsCertificatesRef {
+class BorrowedTokioTlsCertificates internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsCertificates>(_Native, ptr, len, node, epoch, lenders), TokioTlsCertificatesRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsCertificatesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsCertificates>(ptr, len, node, epoch, lenders), TokioTlsCertificatesRefMut {
+class BorrowedTokioTlsCertificatesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsCertificates>(_Native, ptr, len, node, epoch, lenders), TokioTlsCertificatesRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioTlsCertificates internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioTlsCertificatesRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun fromPem(chain: rust2.std.Bytes): moq.TokioTlsCertificates
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun fromPem(chain: rust2.std.Arg<rust2.std.Bytes>): moq.TokioTlsCertificates
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsKeyLogRef {
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsKeyLogRefMut : TokioTlsKeyLogRef {}
-class BorrowedTokioTlsKeyLog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsKeyLog>(ptr, len, node, epoch, lenders), TokioTlsKeyLogRef {
+class BorrowedTokioTlsKeyLog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioTlsKeyLog>(_Native, ptr, len, node, epoch, lenders), TokioTlsKeyLogRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioTlsKeyLogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsKeyLog>(ptr, len, node, epoch, lenders), TokioTlsKeyLogRefMut {
+class BorrowedTokioTlsKeyLogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioTlsKeyLog>(_Native, ptr, len, node, epoch, lenders), TokioTlsKeyLogRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioTlsKeyLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioTlsKeyLogRefMut {
@@ -9984,10 +9757,10 @@ class TokioTlsKeyLog internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun connectSet(value: moq.TokioConnectConfig)
 	fun quicSet(value: moq.TokioQuicConfig)
 }
-class BorrowedTokioClientConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioClientConfig>(ptr, len, node, epoch, lenders), TokioClientConfigRef {
+class BorrowedTokioClientConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioClientConfig>(_Native, ptr, len, node, epoch, lenders), TokioClientConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioClientConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioClientConfig>(ptr, len, node, epoch, lenders), TokioClientConfigRefMut {
+class BorrowedTokioClientConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioClientConfig>(_Native, ptr, len, node, epoch, lenders), TokioClientConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioClientConfigRefMut {
@@ -9998,25 +9771,19 @@ class TokioClientConfig internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioClientConfig
 	}
 }
-class BorrowedOptionUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.Url?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.Url?
-}
-class BorrowedListListAuthToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.AuthToken>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.AuthToken>
-}
-class BorrowedListListVersion internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.Version>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.Version>
-}
+sealed interface RustOptionUrl
+sealed interface RustVecAuthToken
+sealed interface RustVecVersion
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioConnectConfigRef {
 	fun clone(): TokioConnectConfig
-	val urlGet: BorrowedOptionUrl
-	val tokensGet: BorrowedListListAuthToken
+	val urlGet: Ref<moq.RustOptionUrl>
+	val tokensGet: Ref<moq.RustVecAuthToken>
 	val bindGet: rust2.std.SocketAddr?
 	val raceGet: moq.TokioDuration?
 	val resolutionDelayGet: moq.TokioDuration?
 	val timeoutGet: moq.MoqTokioCliBound?
-	val versionGet: BorrowedListListVersion
-	val implementationGet: BorrowedOptionStr
+	val versionGet: Ref<moq.RustVecVersion>
+	val implementationGet: Ref<moq.RustOptionString>
 	val tlsGet: moq.BorrowedTokioTlsConnect
 	val backoffGet: moq.BorrowedTokioBackoff
 	val goawayGet: moq.BorrowedMoqTokioConnectionHandover
@@ -10040,10 +9807,10 @@ class BorrowedListListVersion internal constructor(ptr: Long, len: Long, node: L
 	fun goawaySet(value: moq.MoqTokioConnectionHandover)
 	fun websocketSet(value: moq.MoqTokioWebsocketConfig)
 }
-class BorrowedTokioConnectConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnectConfig>(ptr, len, node, epoch, lenders), TokioConnectConfigRef {
+class BorrowedTokioConnectConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnectConfig>(_Native, ptr, len, node, epoch, lenders), TokioConnectConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioConnectConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnectConfig>(ptr, len, node, epoch, lenders), TokioConnectConfigRefMut {
+class BorrowedTokioConnectConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnectConfig>(_Native, ptr, len, node, epoch, lenders), TokioConnectConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioConnectConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioConnectConfigRefMut {
@@ -10067,21 +9834,19 @@ class TokioConnectConfig internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun pollPresence(): moq.StatsPresence
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun presenceChanged(): moq.StatsPresence
 }
-class BorrowedTokioConnectionMonitor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnectionMonitor>(ptr, len, node, epoch, lenders), TokioConnectionMonitorRef {}
-class BorrowedTokioConnectionMonitorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnectionMonitor>(ptr, len, node, epoch, lenders), TokioConnectionMonitorRefMut {}
+class BorrowedTokioConnectionMonitor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioConnectionMonitor>(_Native, ptr, len, node, epoch, lenders), TokioConnectionMonitorRef {}
+class BorrowedTokioConnectionMonitorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioConnectionMonitor>(_Native, ptr, len, node, epoch, lenders), TokioConnectionMonitorRefMut {}
 class TokioConnectionMonitor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioConnectionMonitorRefMut {
 	override fun close()
 }
-class BorrowedOptionTokioListenBind internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.TokioListenBind?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.TokioListenBind?
-}
+sealed interface RustOptionTokioListenBind
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioListenConfigRef {
 	fun clone(): TokioListenConfig
-	val bindGet: BorrowedOptionTokioListenBind
+	val bindGet: Ref<moq.RustOptionTokioListenBind>
 	val tcpGet: moq.BorrowedMoqTokioTcpConfig
 	val unixGet: moq.BorrowedMoqTokioUnixConfig
-	val versionGet: BorrowedListListVersion
-	val implementationGet: BorrowedOptionStr
+	val versionGet: Ref<moq.RustVecVersion>
+	val implementationGet: Ref<moq.RustOptionString>
 	val timeoutGet: moq.MoqTokioCliBound?
 	val tlsGet: moq.BorrowedTokioTlsListen
 	@get:kotlin.jvm.JvmName("getPreferredV4Get") val preferredV4Get: rust2.std.SocketAddrV4?
@@ -10110,10 +9875,10 @@ class BorrowedOptionTokioListenBind internal constructor(ptr: Long, len: Long, n
 	fun lbSet(value: moq.MoqTokioListenLoadBalancer)
 	fun resetSet(value: moq.MoqTokioListenReset)
 }
-class BorrowedTokioListenConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioListenConfig>(ptr, len, node, epoch, lenders), TokioListenConfigRef {
+class BorrowedTokioListenConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioListenConfig>(_Native, ptr, len, node, epoch, lenders), TokioListenConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioListenConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioListenConfig>(ptr, len, node, epoch, lenders), TokioListenConfigRefMut {
+class BorrowedTokioListenConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioListenConfig>(_Native, ptr, len, node, epoch, lenders), TokioListenConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioListenConfigRefMut {
@@ -10136,8 +9901,8 @@ class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) :
 	@get:kotlin.jvm.JvmName("getReceiveWindowGet") val receiveWindowGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getStreamReceiveWindowGet") val streamReceiveWindowGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getSendWindowGet") val sendWindowGet: kotlin.ULong?
-	val qlogGet: BorrowedOptionPathBuf
-	val keylogGet: BorrowedOptionPathBuf
+	val qlogGet: Ref<moq.RustOptionPath>
+	val keylogGet: Ref<moq.RustOptionPath>
 	fun deprecated(): moq.MoqTokioCliDeprecated
 	@kotlin.jvm.Throws(TokioErrorException::class) fun validate()
 	fun resolve(): moq.MoqTokioQuicResolved
@@ -10156,10 +9921,10 @@ class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) :
 	fun qlogSet(value: rust2.std.PathBuf?)
 	fun keylogSet(value: rust2.std.PathBuf?)
 }
-class BorrowedTokioQuicConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioQuicConfig>(ptr, len, node, epoch, lenders), TokioQuicConfigRef {
+class BorrowedTokioQuicConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioQuicConfig>(_Native, ptr, len, node, epoch, lenders), TokioQuicConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTokioQuicConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioQuicConfig>(ptr, len, node, epoch, lenders), TokioQuicConfigRefMut {
+class BorrowedTokioQuicConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioQuicConfig>(_Native, ptr, len, node, epoch, lenders), TokioQuicConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class TokioQuicConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioQuicConfigRefMut {
@@ -10169,23 +9934,17 @@ class TokioQuicConfig internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioQuicConfig
 	}
 }
-class BorrowedOptionTokioTlsServe internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.TokioTlsServe?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.TokioTlsServe?
-}
-class BorrowedOptionOriginConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.OriginConsumer?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.OriginConsumer?
-}
-class BorrowedOptionOriginProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.OriginProducer?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.OriginProducer?
-}
+sealed interface RustOptionTokioTlsServe
+sealed interface RustOptionOriginConsumer
+sealed interface RustOptionOriginProducer
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioServerConfigRef {
-	val tlsGet: BorrowedOptionTokioTlsServe
+	val tlsGet: Ref<moq.RustOptionTokioTlsServe>
 	val admissionGet: moq.BorrowedKuicSockAdmissionAdmission
 	val listenGet: moq.BorrowedTokioListenConfig
 	val quicGet: moq.BorrowedTokioQuicConfig
 	val websocketGet: moq.BorrowedMoqTokioWebsocketListener?
-	val publisherGet: BorrowedOptionOriginConsumer
-	val subscriberGet: BorrowedOptionOriginProducer
+	val publisherGet: Ref<moq.RustOptionOriginConsumer>
+	val subscriberGet: Ref<moq.RustOptionOriginProducer>
 	val statsGet: moq.BorrowedStatsSession
 	val demuxGet: moq.BorrowedMoqTokioQuicDemuxDemux
 	val streamsGet: moq.BorrowedMoqTokioServerStreams
@@ -10202,8 +9961,8 @@ class BorrowedOptionOriginProducer internal constructor(ptr: Long, len: Long, no
 	fun demuxSet(value: moq.MoqTokioQuicDemuxDemux)
 	fun streamsSet(value: moq.MoqTokioServerStreams)
 }
-class BorrowedTokioServerConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServerConfig>(ptr, len, node, epoch, lenders), TokioServerConfigRef {}
-class BorrowedTokioServerConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServerConfig>(ptr, len, node, epoch, lenders), TokioServerConfigRefMut {}
+class BorrowedTokioServerConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServerConfig>(_Native, ptr, len, node, epoch, lenders), TokioServerConfigRef {}
+class BorrowedTokioServerConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServerConfig>(_Native, ptr, len, node, epoch, lenders), TokioServerConfigRefMut {}
 class TokioServerConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioServerConfigRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(TokioErrorException::class) fun init(): moq.TokioServer
@@ -10223,8 +9982,8 @@ class TokioServerConfig internal constructor(raw: Long, lent: Boolean = false) :
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun accept(): moq.TokioServerRequest
 	suspend fun closeStreams()
 }
-class BorrowedTokioServerListener internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServerListener>(ptr, len, node, epoch, lenders), TokioServerListenerRef {}
-class BorrowedTokioServerListenerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServerListener>(ptr, len, node, epoch, lenders), TokioServerListenerRefMut {}
+class BorrowedTokioServerListener internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServerListener>(_Native, ptr, len, node, epoch, lenders), TokioServerListenerRef {}
+class BorrowedTokioServerListenerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServerListener>(_Native, ptr, len, node, epoch, lenders), TokioServerListenerRefMut {}
 class TokioServerListener internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioServerListenerRefMut {
 	override fun close()
 	suspend fun close_()
@@ -10244,15 +10003,15 @@ class TokioServerListener internal constructor(raw: Long, lent: Boolean = false)
 	fun auth(): moq.AuthHandle
 	@kotlin.jvm.JvmName("peerNode") fun peerNode(): rust2.std.NonZeroU64?
 	fun peerImplementation(): BorrowedStr?
-	fun token(): BorrowedSetupToken?
+	fun token(): Ref<moq.SetupToken>?
 	fun peerIdentity(): moq.TokioTlsPeerIdentity?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioServerRequestRefMut : TokioServerRequestRef {
 	suspend fun expired()
 	fun requests(): moq.AuthRequests
 }
-class BorrowedTokioServerRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServerRequest>(ptr, len, node, epoch, lenders), TokioServerRequestRef {}
-class BorrowedTokioServerRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServerRequest>(ptr, len, node, epoch, lenders), TokioServerRequestRefMut {}
+class BorrowedTokioServerRequest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TokioServerRequest>(_Native, ptr, len, node, epoch, lenders), TokioServerRequestRef {}
+class BorrowedTokioServerRequestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TokioServerRequest>(_Native, ptr, len, node, epoch, lenders), TokioServerRequestRefMut {}
 class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioServerRequestRefMut {
 	override fun close()
 	fun reject(code: moq.SessionError)
@@ -10268,8 +10027,7 @@ class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportMemoryConfigRef {
 	fun clone(): TransportMemoryConfig
 	@get:kotlin.jvm.JvmName("getStreamBufferGet-kotlin") val streamBufferGet: rust2.std.USize
-	@kotlin.jvm.JvmName("getStreamBufferGet") fun `getStreamBufferGet-java`(): rust2.std.USize?
-	val protocolGet: BorrowedOptionStr
+	val protocolGet: Ref<moq.RustOptionString>
 	@get:kotlin.jvm.JvmName("getMaxConcurrentUniStreamsGet") val maxConcurrentUniStreamsGet: rust2.std.USize?
 	@get:kotlin.jvm.JvmName("getMaxConcurrentBiStreamsGet") val maxConcurrentBiStreamsGet: rust2.std.USize?
 	val latencyGet: rust2.std.Duration
@@ -10277,16 +10035,15 @@ class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportMemoryConfigRefMut : TransportMemoryConfigRef {
 	@kotlin.jvm.JvmName("streamBufferSet-kotlin") fun streamBufferSet(value: rust2.std.USize)
-	@kotlin.jvm.JvmName("streamBufferSet") fun `streamBufferSet-java`(_0: rust2.std.USize?)
 	fun protocolSet(value: rust2.std.Str?)
 	@kotlin.jvm.JvmName("maxConcurrentUniStreamsSet") fun maxConcurrentUniStreamsSet(value: rust2.std.USize?)
 	@kotlin.jvm.JvmName("maxConcurrentBiStreamsSet") fun maxConcurrentBiStreamsSet(value: rust2.std.USize?)
 	fun latencySet(value: rust2.std.Duration)
 }
-class BorrowedTransportMemoryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportMemoryConfig>(ptr, len, node, epoch, lenders), TransportMemoryConfigRef {
+class BorrowedTransportMemoryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportMemoryConfig>(_Native, ptr, len, node, epoch, lenders), TransportMemoryConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTransportMemoryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportMemoryConfig>(ptr, len, node, epoch, lenders), TransportMemoryConfigRefMut {
+class BorrowedTransportMemoryConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportMemoryConfig>(_Native, ptr, len, node, epoch, lenders), TransportMemoryConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class TransportMemoryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TransportMemoryConfigRefMut {
@@ -10301,19 +10058,19 @@ class TransportMemoryConfig internal constructor(raw: Long, lent: Boolean = fals
 	fun closer(): moq.TransportMemoryCloser
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportMemorySessionRefMut : TransportMemorySessionRef {}
-class BorrowedTransportMemorySession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportMemorySession>(ptr, len, node, epoch, lenders), TransportMemorySessionRef {}
-class BorrowedTransportMemorySessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportMemorySession>(ptr, len, node, epoch, lenders), TransportMemorySessionRefMut {}
+class BorrowedTransportMemorySession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportMemorySession>(_Native, ptr, len, node, epoch, lenders), TransportMemorySessionRef {}
+class BorrowedTransportMemorySessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportMemorySession>(_Native, ptr, len, node, epoch, lenders), TransportMemorySessionRefMut {}
 class TransportMemorySession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TransportMemorySessionRefMut {
 	override fun close()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportMemoryCloserRef {
 	fun clone(): TransportMemoryCloser
-	@kotlin.jvm.JvmName("close_") fun close_(code: kotlin.UInt, reason: rust2.std.Str)
+	@kotlin.jvm.JvmName("close_") fun close_(code: kotlin.UInt, reason: rust2.std.Arg<rust2.std.Str>)
 	fun isClosed(): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportMemoryCloserRefMut : TransportMemoryCloserRef {}
-class BorrowedTransportMemoryCloser internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportMemoryCloser>(ptr, len, node, epoch, lenders), TransportMemoryCloserRef {}
-class BorrowedTransportMemoryCloserMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportMemoryCloser>(ptr, len, node, epoch, lenders), TransportMemoryCloserRefMut {}
+class BorrowedTransportMemoryCloser internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TransportMemoryCloser>(_Native, ptr, len, node, epoch, lenders), TransportMemoryCloserRef {}
+class BorrowedTransportMemoryCloserMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TransportMemoryCloser>(_Native, ptr, len, node, epoch, lenders), TransportMemoryCloserRefMut {}
 class TransportMemoryCloser internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TransportMemoryCloserRefMut {
 	override fun close()
 }
@@ -10322,8 +10079,8 @@ class TransportMemoryCloser internal constructor(raw: Long, lent: Boolean = fals
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalog?
 }
-class BorrowedMuxCatalogHangConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangConsumer>(ptr, len, node, epoch, lenders), MuxCatalogHangConsumerRef {}
-class BorrowedMuxCatalogHangConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangConsumer>(ptr, len, node, epoch, lenders), MuxCatalogHangConsumerRefMut {}
+class BorrowedMuxCatalogHangConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangConsumer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangConsumerRef {}
+class BorrowedMuxCatalogHangConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangConsumer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangConsumerRefMut {}
 class MuxCatalogHangConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogHangConsumerRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalog>
@@ -10336,8 +10093,8 @@ class MuxCatalogHangConsumer internal constructor(raw: Long, lent: Boolean = fal
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExtra?
 }
-class BorrowedMuxCatalogHangConsumerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangConsumerExtra>(ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtraRef {}
-class BorrowedMuxCatalogHangConsumerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangConsumerExtra>(ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtraRefMut {}
+class BorrowedMuxCatalogHangConsumerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangConsumerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtraRef {}
+class BorrowedMuxCatalogHangConsumerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangConsumerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtraRefMut {}
 class MuxCatalogHangConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogHangConsumerExtraRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExtra>
@@ -10350,8 +10107,8 @@ class MuxCatalogHangConsumerExtra internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExt?
 }
-class BorrowedMuxCatalogHangConsumerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangConsumerExt>(ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtRef {}
-class BorrowedMuxCatalogHangConsumerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangConsumerExt>(ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtRefMut {}
+class BorrowedMuxCatalogHangConsumerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangConsumerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtRef {}
+class BorrowedMuxCatalogHangConsumerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangConsumerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangConsumerExtRefMut {}
 class MuxCatalogHangConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogHangConsumerExtRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExt>
@@ -10361,8 +10118,8 @@ class MuxCatalogHangConsumerExt internal constructor(raw: Long, lent: Boolean = 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogHangWireRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogHangWireRefMut : MuxCatalogHangWireRef {}
-class BorrowedMuxCatalogHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangWire>(ptr, len, node, epoch, lenders), MuxCatalogHangWireRef {}
-class BorrowedMuxCatalogHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangWire>(ptr, len, node, epoch, lenders), MuxCatalogHangWireRefMut {}
+class BorrowedMuxCatalogHangWire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogHangWire>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangWireRef {}
+class BorrowedMuxCatalogHangWireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogHangWire>(_Native, ptr, len, node, epoch, lenders), MuxCatalogHangWireRefMut {}
 class MuxCatalogHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogHangWireRefMut {
 	override fun close()
 	companion object {
@@ -10378,8 +10135,8 @@ class MuxCatalogHangWire internal constructor(raw: Long, lent: Boolean = false) 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogMsfConsumerRefMut : MuxCatalogMsfConsumerRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalog?
 }
-class BorrowedMuxCatalogMsfConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogMsfConsumer>(ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerRef {}
-class BorrowedMuxCatalogMsfConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogMsfConsumer>(ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerRefMut {}
+class BorrowedMuxCatalogMsfConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogMsfConsumer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerRef {}
+class BorrowedMuxCatalogMsfConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogMsfConsumer>(_Native, ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerRefMut {}
 class MuxCatalogMsfConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogMsfConsumerRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalog>
@@ -10391,8 +10148,8 @@ class MuxCatalogMsfConsumer internal constructor(raw: Long, lent: Boolean = fals
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogMsfConsumerExtraRefMut : MuxCatalogMsfConsumerExtraRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExtra?
 }
-class BorrowedMuxCatalogMsfConsumerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogMsfConsumerExtra>(ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtraRef {}
-class BorrowedMuxCatalogMsfConsumerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogMsfConsumerExtra>(ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtraRefMut {}
+class BorrowedMuxCatalogMsfConsumerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogMsfConsumerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtraRef {}
+class BorrowedMuxCatalogMsfConsumerExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogMsfConsumerExtra>(_Native, ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtraRefMut {}
 class MuxCatalogMsfConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogMsfConsumerExtraRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExtra>
@@ -10404,8 +10161,8 @@ class MuxCatalogMsfConsumerExtra internal constructor(raw: Long, lent: Boolean =
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogMsfConsumerExtRefMut : MuxCatalogMsfConsumerExtRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExt?
 }
-class BorrowedMuxCatalogMsfConsumerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogMsfConsumerExt>(ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtRef {}
-class BorrowedMuxCatalogMsfConsumerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogMsfConsumerExt>(ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtRefMut {}
+class BorrowedMuxCatalogMsfConsumerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCatalogMsfConsumerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtRef {}
+class BorrowedMuxCatalogMsfConsumerExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCatalogMsfConsumerExt>(_Native, ptr, len, node, epoch, lenders), MuxCatalogMsfConsumerExtRefMut {}
 class MuxCatalogMsfConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCatalogMsfConsumerExtRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExt>
@@ -10424,8 +10181,8 @@ class MuxCatalogMsfConsumerExt internal constructor(raw: Long, lent: Boolean = f
 	@kotlin.jvm.JvmName("sampleRateSet") fun sampleRateSet(value: kotlin.UInt)
 	@kotlin.jvm.JvmName("channelCountSet") fun channelCountSet(value: kotlin.UInt)
 }
-class BorrowedMuxCodecAacConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAacConfig>(ptr, len, node, epoch, lenders), MuxCodecAacConfigRef {}
-class BorrowedMuxCodecAacConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAacConfig>(ptr, len, node, epoch, lenders), MuxCodecAacConfigRefMut {}
+class BorrowedMuxCodecAacConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAacConfig>(_Native, ptr, len, node, epoch, lenders), MuxCodecAacConfigRef {}
+class BorrowedMuxCodecAacConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAacConfig>(_Native, ptr, len, node, epoch, lenders), MuxCodecAacConfigRefMut {}
 class MuxCodecAacConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecAacConfigRefMut {
 	override fun close()
 	companion object {
@@ -10438,11 +10195,11 @@ class MuxCodecAacConfig internal constructor(raw: Long, lent: Boolean = false) :
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAacErrorRefMut : MuxCodecAacErrorRef {}
-class BorrowedMuxCodecAacError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAacError>(ptr, len, node, epoch, lenders), MuxCodecAacErrorRef {
+class BorrowedMuxCodecAacError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAacError>(_Native, ptr, len, node, epoch, lenders), MuxCodecAacErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCodecAacErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAacError>(ptr, len, node, epoch, lenders), MuxCodecAacErrorRefMut {
+class BorrowedMuxCodecAacErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAacError>(_Native, ptr, len, node, epoch, lenders), MuxCodecAacErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -10458,10 +10215,10 @@ class MuxCodecAacError internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAacImportRefMut : MuxCodecAacImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
-class BorrowedMuxCodecAacImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAacImport>(ptr, len, node, epoch, lenders), MuxCodecAacImportRef {}
-class BorrowedMuxCodecAacImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAacImport>(ptr, len, node, epoch, lenders), MuxCodecAacImportRefMut {}
+class BorrowedMuxCodecAacImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAacImport>(_Native, ptr, len, node, epoch, lenders), MuxCodecAacImportRef {}
+class BorrowedMuxCodecAacImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAacImport>(_Native, ptr, len, node, epoch, lenders), MuxCodecAacImportRefMut {}
 class MuxCodecAacImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecAacImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
@@ -10477,11 +10234,11 @@ class MuxCodecAacImport internal constructor(raw: Long, lent: Boolean = false) :
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAnnexbErrorRefMut : MuxCodecAnnexbErrorRef {}
-class BorrowedMuxCodecAnnexbError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAnnexbError>(ptr, len, node, epoch, lenders), MuxCodecAnnexbErrorRef {
+class BorrowedMuxCodecAnnexbError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAnnexbError>(_Native, ptr, len, node, epoch, lenders), MuxCodecAnnexbErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCodecAnnexbErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAnnexbError>(ptr, len, node, epoch, lenders), MuxCodecAnnexbErrorRefMut {
+class BorrowedMuxCodecAnnexbErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAnnexbError>(_Native, ptr, len, node, epoch, lenders), MuxCodecAnnexbErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -10494,14 +10251,14 @@ class MuxCodecAnnexbError internal constructor(raw: Long, lent: Boolean = false)
 	fun demand(): moq.TrackDemand
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAv1ImportRefMut : MuxCodecAv1ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frames: kotlin.collections.List<moq.MuxContainerFrame>)
 }
-class BorrowedMuxCodecAv1Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAv1Import>(ptr, len, node, epoch, lenders), MuxCodecAv1ImportRef {}
-class BorrowedMuxCodecAv1ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAv1Import>(ptr, len, node, epoch, lenders), MuxCodecAv1ImportRefMut {}
+class BorrowedMuxCodecAv1Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAv1Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecAv1ImportRef {}
+class BorrowedMuxCodecAv1ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAv1Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecAv1ImportRefMut {}
 class MuxCodecAv1Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecAv1ImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
@@ -10514,12 +10271,12 @@ class MuxCodecAv1Import internal constructor(raw: Long, lent: Boolean = false) :
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAv1SplitRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAv1SplitRefMut : MuxCodecAv1SplitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	fun reset()
 }
-class BorrowedMuxCodecAv1Split internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAv1Split>(ptr, len, node, epoch, lenders), MuxCodecAv1SplitRef {}
-class BorrowedMuxCodecAv1SplitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAv1Split>(ptr, len, node, epoch, lenders), MuxCodecAv1SplitRefMut {}
+class BorrowedMuxCodecAv1Split internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAv1Split>(_Native, ptr, len, node, epoch, lenders), MuxCodecAv1SplitRef {}
+class BorrowedMuxCodecAv1SplitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAv1Split>(_Native, ptr, len, node, epoch, lenders), MuxCodecAv1SplitRefMut {}
 class MuxCodecAv1Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecAv1SplitRefMut {
 	override fun close()
 	companion object {
@@ -10533,10 +10290,10 @@ class MuxCodecAv1Split internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecFlacImportRefMut : MuxCodecFlacImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
-class BorrowedMuxCodecFlacImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecFlacImport>(ptr, len, node, epoch, lenders), MuxCodecFlacImportRef {}
-class BorrowedMuxCodecFlacImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecFlacImport>(ptr, len, node, epoch, lenders), MuxCodecFlacImportRefMut {}
+class BorrowedMuxCodecFlacImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecFlacImport>(_Native, ptr, len, node, epoch, lenders), MuxCodecFlacImportRef {}
+class BorrowedMuxCodecFlacImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecFlacImport>(_Native, ptr, len, node, epoch, lenders), MuxCodecFlacImportRefMut {}
 class MuxCodecFlacImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecFlacImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
@@ -10553,8 +10310,8 @@ class MuxCodecFlacImport internal constructor(raw: Long, lent: Boolean = false) 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264Avc1RefMut : MuxCodecH264Avc1Ref {
 	@kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun transform(payload: rust2.std.Bytes): rust2.std.Bytes?
 }
-class BorrowedMuxCodecH264Avc1 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Avc1>(ptr, len, node, epoch, lenders), MuxCodecH264Avc1Ref {}
-class BorrowedMuxCodecH264Avc1Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Avc1>(ptr, len, node, epoch, lenders), MuxCodecH264Avc1RefMut {}
+class BorrowedMuxCodecH264Avc1 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Avc1>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264Avc1Ref {}
+class BorrowedMuxCodecH264Avc1Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Avc1>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264Avc1RefMut {}
 class MuxCodecH264Avc1 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH264Avc1RefMut {
 	override fun close()
 	companion object {
@@ -10567,11 +10324,11 @@ class MuxCodecH264Avc1 internal constructor(raw: Long, lent: Boolean = false) : 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264ErrorRefMut : MuxCodecH264ErrorRef {}
-class BorrowedMuxCodecH264Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Error>(ptr, len, node, epoch, lenders), MuxCodecH264ErrorRef {
+class BorrowedMuxCodecH264Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Error>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264ErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCodecH264ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Error>(ptr, len, node, epoch, lenders), MuxCodecH264ErrorRefMut {
+class BorrowedMuxCodecH264ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Error>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264ErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -10580,18 +10337,15 @@ class MuxCodecH264Error internal constructor(raw: Long, lent: Boolean = false) :
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedListListBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.Bytes>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.Bytes>
-}
+sealed interface RustVecBytes
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264AvccRef {
 	fun clone(): MuxCodecH264Avcc
 	@get:kotlin.jvm.JvmName("getProfileGet") val profileGet: kotlin.UByte
 	@get:kotlin.jvm.JvmName("getConstraintsGet") val constraintsGet: kotlin.UByte
 	@get:kotlin.jvm.JvmName("getLevelGet") val levelGet: kotlin.UByte
 	@get:kotlin.jvm.JvmName("getLengthSizeGet-kotlin") val lengthSizeGet: rust2.std.USize
-	@kotlin.jvm.JvmName("getLengthSizeGet") fun `getLengthSizeGet-java`(): rust2.std.USize?
-	val spsGet: BorrowedListListBytes
-	val ppsGet: BorrowedListListBytes
+	val spsGet: Ref<moq.RustVecBytes>
+	val ppsGet: Ref<moq.RustVecBytes>
 	@get:kotlin.jvm.JvmName("getCodedWidthGet") val codedWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getCodedHeightGet") val codedHeightGet: kotlin.UInt?
 	fun debug(): kotlin.String
@@ -10601,23 +10355,22 @@ class BorrowedListListBytes internal constructor(ptr: Long, len: Long, node: Lon
 	@kotlin.jvm.JvmName("constraintsSet") fun constraintsSet(value: kotlin.UByte)
 	@kotlin.jvm.JvmName("levelSet") fun levelSet(value: kotlin.UByte)
 	@kotlin.jvm.JvmName("lengthSizeSet-kotlin") fun lengthSizeSet(value: rust2.std.USize)
-	@kotlin.jvm.JvmName("lengthSizeSet") fun `lengthSizeSet-java`(_0: rust2.std.USize?)
 	fun spsSet(value: kotlin.collections.List<rust2.std.Bytes>)
 	fun ppsSet(value: kotlin.collections.List<rust2.std.Bytes>)
 	@kotlin.jvm.JvmName("codedWidthSet") fun codedWidthSet(value: kotlin.UInt?)
 	@kotlin.jvm.JvmName("codedHeightSet") fun codedHeightSet(value: kotlin.UInt?)
 }
-class BorrowedMuxCodecH264Avcc internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Avcc>(ptr, len, node, epoch, lenders), MuxCodecH264AvccRef {
+class BorrowedMuxCodecH264Avcc internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Avcc>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264AvccRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCodecH264AvccMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Avcc>(ptr, len, node, epoch, lenders), MuxCodecH264AvccRefMut {
+class BorrowedMuxCodecH264AvccMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Avcc>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264AvccRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxCodecH264Avcc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH264AvccRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(avcc: rust2.std.Bytes): moq.MuxCodecH264Avcc
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(avcc: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecH264Avcc
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264ImportRef {
@@ -10626,18 +10379,17 @@ class MuxCodecH264Avcc internal constructor(raw: Long, lent: Boolean = false) : 
 	fun track(): moq.BorrowedTrackProducer
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264ImportRefMut : MuxCodecH264ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun observeReorder(reorder: rust2.std.Duration)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frames: kotlin.collections.List<moq.MuxContainerFrame>)
 }
-class BorrowedMuxCodecH264Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Import>(ptr, len, node, epoch, lenders), MuxCodecH264ImportRef {}
-class BorrowedMuxCodecH264ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Import>(ptr, len, node, epoch, lenders), MuxCodecH264ImportRefMut {}
+class BorrowedMuxCodecH264Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264ImportRef {}
+class BorrowedMuxCodecH264ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264ImportRefMut {}
 class MuxCodecH264Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH264ImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
@@ -10650,12 +10402,12 @@ class MuxCodecH264Import internal constructor(raw: Long, lent: Boolean = false) 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264SplitRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264SplitRefMut : MuxCodecH264SplitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	fun reset()
 }
-class BorrowedMuxCodecH264Split internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Split>(ptr, len, node, epoch, lenders), MuxCodecH264SplitRef {}
-class BorrowedMuxCodecH264SplitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Split>(ptr, len, node, epoch, lenders), MuxCodecH264SplitRefMut {}
+class BorrowedMuxCodecH264Split internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH264Split>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264SplitRef {}
+class BorrowedMuxCodecH264SplitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH264Split>(_Native, ptr, len, node, epoch, lenders), MuxCodecH264SplitRefMut {}
 class MuxCodecH264Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH264SplitRefMut {
 	override fun close()
 	companion object {
@@ -10669,8 +10421,8 @@ class MuxCodecH264Split internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265Hvc1RefMut : MuxCodecH265Hvc1Ref {
 	@kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun transform(payload: rust2.std.Bytes): rust2.std.Bytes?
 }
-class BorrowedMuxCodecH265Hvc1 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Hvc1>(ptr, len, node, epoch, lenders), MuxCodecH265Hvc1Ref {}
-class BorrowedMuxCodecH265Hvc1Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Hvc1>(ptr, len, node, epoch, lenders), MuxCodecH265Hvc1RefMut {}
+class BorrowedMuxCodecH265Hvc1 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Hvc1>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265Hvc1Ref {}
+class BorrowedMuxCodecH265Hvc1Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Hvc1>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265Hvc1RefMut {}
 class MuxCodecH265Hvc1 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH265Hvc1RefMut {
 	override fun close()
 	companion object {
@@ -10683,11 +10435,11 @@ class MuxCodecH265Hvc1 internal constructor(raw: Long, lent: Boolean = false) : 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265ErrorRefMut : MuxCodecH265ErrorRef {}
-class BorrowedMuxCodecH265Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Error>(ptr, len, node, epoch, lenders), MuxCodecH265ErrorRef {
+class BorrowedMuxCodecH265Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Error>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265ErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCodecH265ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Error>(ptr, len, node, epoch, lenders), MuxCodecH265ErrorRefMut {
+class BorrowedMuxCodecH265ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Error>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265ErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -10699,30 +10451,28 @@ class MuxCodecH265Error internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265HvccRef {
 	fun clone(): MuxCodecH265Hvcc
 	@get:kotlin.jvm.JvmName("getLengthSizeGet-kotlin") val lengthSizeGet: rust2.std.USize
-	@kotlin.jvm.JvmName("getLengthSizeGet") fun `getLengthSizeGet-java`(): rust2.std.USize?
-	val vpsGet: BorrowedListListBytes
-	val spsGet: BorrowedListListBytes
-	val ppsGet: BorrowedListListBytes
+	val vpsGet: Ref<moq.RustVecBytes>
+	val spsGet: Ref<moq.RustVecBytes>
+	val ppsGet: Ref<moq.RustVecBytes>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265HvccRefMut : MuxCodecH265HvccRef {
 	@kotlin.jvm.JvmName("lengthSizeSet-kotlin") fun lengthSizeSet(value: rust2.std.USize)
-	@kotlin.jvm.JvmName("lengthSizeSet") fun `lengthSizeSet-java`(_0: rust2.std.USize?)
 	fun vpsSet(value: kotlin.collections.List<rust2.std.Bytes>)
 	fun spsSet(value: kotlin.collections.List<rust2.std.Bytes>)
 	fun ppsSet(value: kotlin.collections.List<rust2.std.Bytes>)
 }
-class BorrowedMuxCodecH265Hvcc internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Hvcc>(ptr, len, node, epoch, lenders), MuxCodecH265HvccRef {
+class BorrowedMuxCodecH265Hvcc internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Hvcc>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265HvccRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxCodecH265HvccMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Hvcc>(ptr, len, node, epoch, lenders), MuxCodecH265HvccRefMut {
+class BorrowedMuxCodecH265HvccMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Hvcc>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265HvccRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH265HvccRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun parse(hvcc: rust2.std.Bytes): moq.MuxCodecH265Hvcc
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun parse(hvcc: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecH265Hvcc
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265ImportRef {
@@ -10731,18 +10481,17 @@ class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : 
 	fun track(): moq.BorrowedTrackProducer
 	@kotlin.jvm.JvmName("reportSkipped") fun reportSkipped(frames: kotlin.ULong)
 	@kotlin.jvm.JvmName("reportBitrate-kotlin") fun reportBitrate(bitrate: moq.BandwidthRate)
-	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265ImportRefMut : MuxCodecH265ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun observeReorder(reorder: rust2.std.Duration)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frames: kotlin.collections.List<moq.MuxContainerFrame>)
 }
-class BorrowedMuxCodecH265Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Import>(ptr, len, node, epoch, lenders), MuxCodecH265ImportRef {}
-class BorrowedMuxCodecH265ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Import>(ptr, len, node, epoch, lenders), MuxCodecH265ImportRefMut {}
+class BorrowedMuxCodecH265Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265ImportRef {}
+class BorrowedMuxCodecH265ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265ImportRefMut {}
 class MuxCodecH265Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH265ImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
@@ -10755,12 +10504,12 @@ class MuxCodecH265Import internal constructor(raw: Long, lent: Boolean = false) 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265SplitRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265SplitRefMut : MuxCodecH265SplitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	fun reset()
 }
-class BorrowedMuxCodecH265Split internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Split>(ptr, len, node, epoch, lenders), MuxCodecH265SplitRef {}
-class BorrowedMuxCodecH265SplitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Split>(ptr, len, node, epoch, lenders), MuxCodecH265SplitRefMut {}
+class BorrowedMuxCodecH265Split internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecH265Split>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265SplitRef {}
+class BorrowedMuxCodecH265SplitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecH265Split>(_Native, ptr, len, node, epoch, lenders), MuxCodecH265SplitRefMut {}
 class MuxCodecH265Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH265SplitRefMut {
 	override fun close()
 	companion object {
@@ -10774,10 +10523,10 @@ class MuxCodecH265Split internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecMp3ImportRefMut : MuxCodecMp3ImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
-class BorrowedMuxCodecMp3Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecMp3Import>(ptr, len, node, epoch, lenders), MuxCodecMp3ImportRef {}
-class BorrowedMuxCodecMp3ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecMp3Import>(ptr, len, node, epoch, lenders), MuxCodecMp3ImportRefMut {}
+class BorrowedMuxCodecMp3Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecMp3Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecMp3ImportRef {}
+class BorrowedMuxCodecMp3ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecMp3Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecMp3ImportRefMut {}
 class MuxCodecMp3Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecMp3ImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
@@ -10818,10 +10567,10 @@ class MuxCodecOpusConfig internal constructor(raw: Long, lent: Boolean = false) 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecOpusImportRefMut : MuxCodecOpusImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
-class BorrowedMuxCodecOpusImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecOpusImport>(ptr, len, node, epoch, lenders), MuxCodecOpusImportRef {}
-class BorrowedMuxCodecOpusImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecOpusImport>(ptr, len, node, epoch, lenders), MuxCodecOpusImportRefMut {}
+class BorrowedMuxCodecOpusImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecOpusImport>(_Native, ptr, len, node, epoch, lenders), MuxCodecOpusImportRef {}
+class BorrowedMuxCodecOpusImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecOpusImport>(_Native, ptr, len, node, epoch, lenders), MuxCodecOpusImportRefMut {}
 class MuxCodecOpusImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecOpusImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
@@ -10836,14 +10585,14 @@ class MuxCodecOpusImport internal constructor(raw: Long, lent: Boolean = false) 
 	fun demand(): moq.TrackDemand
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecVp8ImportRefMut : MuxCodecVp8ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 }
-class BorrowedMuxCodecVp8Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecVp8Import>(ptr, len, node, epoch, lenders), MuxCodecVp8ImportRef {}
-class BorrowedMuxCodecVp8ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecVp8Import>(ptr, len, node, epoch, lenders), MuxCodecVp8ImportRefMut {}
+class BorrowedMuxCodecVp8Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecVp8Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecVp8ImportRef {}
+class BorrowedMuxCodecVp8ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecVp8Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecVp8ImportRefMut {}
 class MuxCodecVp8Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecVp8ImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
@@ -10858,14 +10607,14 @@ class MuxCodecVp8Import internal constructor(raw: Long, lent: Boolean = false) :
 	fun demand(): moq.TrackDemand
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecVp9ImportRefMut : MuxCodecVp9ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 }
-class BorrowedMuxCodecVp9Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecVp9Import>(ptr, len, node, epoch, lenders), MuxCodecVp9ImportRef {}
-class BorrowedMuxCodecVp9ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecVp9Import>(ptr, len, node, epoch, lenders), MuxCodecVp9ImportRefMut {}
+class BorrowedMuxCodecVp9Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecVp9Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecVp9ImportRef {}
+class BorrowedMuxCodecVp9ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecVp9Import>(_Native, ptr, len, node, epoch, lenders), MuxCodecVp9ImportRefMut {}
 class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecVp9ImportRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireVideoConfig
@@ -10878,10 +10627,10 @@ class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) :
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportRefMut : MuxContainerFlvImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerFlvImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImport>(ptr, len, node, epoch, lenders), MuxContainerFlvImportRef {}
-class BorrowedMuxContainerFlvImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImport>(ptr, len, node, epoch, lenders), MuxContainerFlvImportRefMut {}
+class BorrowedMuxContainerFlvImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImport>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvImportRef {}
+class BorrowedMuxContainerFlvImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImport>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvImportRefMut {}
 class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFlvImportRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerFlvImport
@@ -10894,10 +10643,10 @@ class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtraRefMut : MuxContainerFlvImportExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerFlvImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtraRef {}
-class BorrowedMuxContainerFlvImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtraRefMut {}
+class BorrowedMuxContainerFlvImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvImportExtraRef {}
+class BorrowedMuxContainerFlvImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvImportExtraRefMut {}
 class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFlvImportExtraRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerFlvImportExtra
@@ -10910,10 +10659,10 @@ class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean =
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtRefMut : MuxContainerFlvImportExtRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerFlvImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImportExt>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtRef {}
-class BorrowedMuxContainerFlvImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImportExt>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtRefMut {}
+class BorrowedMuxContainerFlvImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvImportExtRef {}
+class BorrowedMuxContainerFlvImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvImportExtRefMut {}
 class MuxContainerFlvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFlvImportExtRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerFlvImportExt
@@ -10926,36 +10675,36 @@ class MuxContainerFlvImportExt internal constructor(raw: Long, lent: Boolean = f
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvFinishedRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvFinishedRefMut : MuxContainerFlvFinishedRef {}
-class BorrowedMuxContainerFlvFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvFinished>(ptr, len, node, epoch, lenders), MuxContainerFlvFinishedRef {}
-class BorrowedMuxContainerFlvFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvFinished>(ptr, len, node, epoch, lenders), MuxContainerFlvFinishedRefMut {}
+class BorrowedMuxContainerFlvFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvFinishedRef {}
+class BorrowedMuxContainerFlvFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvFinishedRefMut {}
 class MuxContainerFlvFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFlvFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvFinishedExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvFinishedExtraRefMut : MuxContainerFlvFinishedExtraRef {}
-class BorrowedMuxContainerFlvFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtraRef {}
-class BorrowedMuxContainerFlvFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtraRefMut {}
+class BorrowedMuxContainerFlvFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtraRef {}
+class BorrowedMuxContainerFlvFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtraRefMut {}
 class MuxContainerFlvFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFlvFinishedExtraRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvFinishedExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvFinishedExtRefMut : MuxContainerFlvFinishedExtRef {}
-class BorrowedMuxContainerFlvFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvFinishedExt>(ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtRef {}
-class BorrowedMuxContainerFlvFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvFinishedExt>(ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtRefMut {}
+class BorrowedMuxContainerFlvFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtRef {}
+class BorrowedMuxContainerFlvFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFlvFinishedExtRefMut {}
 class MuxContainerFlvFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFlvFinishedExtRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4WireRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4WireRefMut : MuxContainerFmp4WireRef {}
-class BorrowedMuxContainerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerFmp4WireRef {}
-class BorrowedMuxContainerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Wire>(ptr, len, node, epoch, lenders), MuxContainerFmp4WireRefMut {}
+class BorrowedMuxContainerFmp4Wire internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4WireRef {}
+class BorrowedMuxContainerFmp4WireMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Wire>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4WireRefMut {}
 class MuxContainerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4WireRefMut {
 	override fun close()
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) fun fromInit(initData: rust2.std.Bytes): moq.MuxContainerFmp4Wire
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) fun fromInit(initData: rust2.std.Arg<rust2.std.Bytes>): moq.MuxContainerFmp4Wire
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ErrorRef {
@@ -10963,11 +10712,11 @@ class MuxContainerFmp4Wire internal constructor(raw: Long, lent: Boolean = false
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ErrorRefMut : MuxContainerFmp4ErrorRef {}
-class BorrowedMuxContainerFmp4Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Error>(ptr, len, node, epoch, lenders), MuxContainerFmp4ErrorRef {
+class BorrowedMuxContainerFmp4Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Error>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerFmp4ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Error>(ptr, len, node, epoch, lenders), MuxContainerFmp4ErrorRefMut {
+class BorrowedMuxContainerFmp4ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Error>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -10979,12 +10728,12 @@ class MuxContainerFmp4Error internal constructor(raw: Long, lent: Boolean = fals
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportRefMut : MuxContainerFmp4ImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerFmp4Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Import>(ptr, len, node, epoch, lenders), MuxContainerFmp4ImportRef {}
-class BorrowedMuxContainerFmp4ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Import>(ptr, len, node, epoch, lenders), MuxContainerFmp4ImportRefMut {}
+class BorrowedMuxContainerFmp4Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Import>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ImportRef {}
+class BorrowedMuxContainerFmp4ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Import>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ImportRefMut {}
 class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4ImportRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerFmp4Import
@@ -10999,12 +10748,12 @@ class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = fal
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtraRefMut : MuxContainerFmp4ImportExtraRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerFmp4ImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4ImportExtra>(ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtraRef {}
-class BorrowedMuxContainerFmp4ImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4ImportExtra>(ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtraRefMut {}
+class BorrowedMuxContainerFmp4ImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4ImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtraRef {}
+class BorrowedMuxContainerFmp4ImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4ImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtraRefMut {}
 class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4ImportExtraRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerFmp4ImportExtra
@@ -11019,12 +10768,12 @@ class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtRefMut : MuxContainerFmp4ImportExtRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
-class BorrowedMuxContainerFmp4ImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4ImportExt>(ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtRef {}
-class BorrowedMuxContainerFmp4ImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4ImportExt>(ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtRefMut {}
+class BorrowedMuxContainerFmp4ImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4ImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtRef {}
+class BorrowedMuxContainerFmp4ImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4ImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4ImportExtRefMut {}
 class MuxContainerFmp4ImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4ImportExtRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerFmp4ImportExt
@@ -11038,40 +10787,39 @@ class MuxContainerFmp4ImportExt internal constructor(raw: Long, lent: Boolean = 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4FinishedRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4FinishedRefMut : MuxContainerFmp4FinishedRef {}
-class BorrowedMuxContainerFmp4Finished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Finished>(ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedRef {}
-class BorrowedMuxContainerFmp4FinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Finished>(ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedRefMut {}
+class BorrowedMuxContainerFmp4Finished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Finished>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedRef {}
+class BorrowedMuxContainerFmp4FinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Finished>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedRefMut {}
 class MuxContainerFmp4Finished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4FinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4FinishedExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4FinishedExtraRefMut : MuxContainerFmp4FinishedExtraRef {}
-class BorrowedMuxContainerFmp4FinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4FinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtraRef {}
-class BorrowedMuxContainerFmp4FinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4FinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtraRefMut {}
+class BorrowedMuxContainerFmp4FinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4FinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtraRef {}
+class BorrowedMuxContainerFmp4FinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4FinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtraRefMut {}
 class MuxContainerFmp4FinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4FinishedExtraRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4FinishedExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4FinishedExtRefMut : MuxContainerFmp4FinishedExtRef {}
-class BorrowedMuxContainerFmp4FinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4FinishedExt>(ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtRef {}
-class BorrowedMuxContainerFmp4FinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4FinishedExt>(ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtRefMut {}
+class BorrowedMuxContainerFmp4FinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4FinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtRef {}
+class BorrowedMuxContainerFmp4FinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4FinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4FinishedExtRefMut {}
 class MuxContainerFmp4FinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4FinishedExtRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4MuxerRef {
 	@kotlin.jvm.JvmName("timescale-kotlin") fun timescale(): moq.Timescale
-	@kotlin.jvm.JvmName("timescale") fun `timescale-java`(): moq.Timescale?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun init(): rust2.std.Bytes?
-	@kotlin.jvm.JvmName("fragment") @kotlin.jvm.Throws(MuxErrorException::class) fun fragment(sequence: kotlin.UInt, frames: kotlin.collections.List<moq.MuxContainerFrame>, end: moq.Timestamp?): rust2.std.Bytes
+	@kotlin.jvm.JvmName("fragment") @kotlin.jvm.Throws(MuxErrorException::class) fun fragment(sequence: kotlin.UInt, frames: rust2.std.Arg<kotlin.collections.List<moq.MuxContainerFrame>>, end: moq.Timestamp?): rust2.std.Bytes
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4MuxerRefMut : MuxContainerFmp4MuxerRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(group: moq.GroupConsumerRefMut): kotlin.collections.List<moq.MuxContainerFrame>
-	@kotlin.jvm.Throws(MuxErrorException::class) fun pictureSize(keyframe: moq.MuxContainerFrame): kotlin.Pair<kotlin.UInt, kotlin.UInt>?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun pictureSize(keyframe: rust2.std.Arg<moq.MuxContainerFrame>): kotlin.Pair<kotlin.UInt, kotlin.UInt>?
 }
-class BorrowedMuxContainerFmp4Muxer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Muxer>(ptr, len, node, epoch, lenders), MuxContainerFmp4MuxerRef {}
-class BorrowedMuxContainerFmp4MuxerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Muxer>(ptr, len, node, epoch, lenders), MuxContainerFmp4MuxerRefMut {}
+class BorrowedMuxContainerFmp4Muxer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Muxer>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4MuxerRef {}
+class BorrowedMuxContainerFmp4MuxerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Muxer>(_Native, ptr, len, node, epoch, lenders), MuxContainerFmp4MuxerRefMut {}
 class MuxContainerFmp4Muxer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4MuxerRefMut {
 	override fun close()
 	@kotlin.jvm.JvmName("withTimescale-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun withTimescale(timescale: moq.Timescale): moq.MuxContainerFmp4Muxer
@@ -11082,10 +10830,10 @@ class MuxContainerFmp4Muxer internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportRefMut : MuxContainerMkvImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerMkvImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImport>(ptr, len, node, epoch, lenders), MuxContainerMkvImportRef {}
-class BorrowedMuxContainerMkvImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImport>(ptr, len, node, epoch, lenders), MuxContainerMkvImportRefMut {}
+class BorrowedMuxContainerMkvImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImport>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvImportRef {}
+class BorrowedMuxContainerMkvImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImport>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvImportRefMut {}
 class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerMkvImportRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerMkvImport
@@ -11098,10 +10846,10 @@ class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtraRefMut : MuxContainerMkvImportExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerMkvImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtraRef {}
-class BorrowedMuxContainerMkvImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtraRefMut {}
+class BorrowedMuxContainerMkvImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvImportExtraRef {}
+class BorrowedMuxContainerMkvImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvImportExtraRefMut {}
 class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerMkvImportExtraRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerMkvImportExtra
@@ -11114,10 +10862,10 @@ class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean =
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtRefMut : MuxContainerMkvImportExtRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerMkvImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImportExt>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtRef {}
-class BorrowedMuxContainerMkvImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImportExt>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtRefMut {}
+class BorrowedMuxContainerMkvImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvImportExtRef {}
+class BorrowedMuxContainerMkvImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvImportExtRefMut {}
 class MuxContainerMkvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerMkvImportExtRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerMkvImportExt
@@ -11130,24 +10878,24 @@ class MuxContainerMkvImportExt internal constructor(raw: Long, lent: Boolean = f
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvFinishedRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvFinishedRefMut : MuxContainerMkvFinishedRef {}
-class BorrowedMuxContainerMkvFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvFinished>(ptr, len, node, epoch, lenders), MuxContainerMkvFinishedRef {}
-class BorrowedMuxContainerMkvFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvFinished>(ptr, len, node, epoch, lenders), MuxContainerMkvFinishedRefMut {}
+class BorrowedMuxContainerMkvFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvFinishedRef {}
+class BorrowedMuxContainerMkvFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvFinishedRefMut {}
 class MuxContainerMkvFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerMkvFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvFinishedExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvFinishedExtraRefMut : MuxContainerMkvFinishedExtraRef {}
-class BorrowedMuxContainerMkvFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtraRef {}
-class BorrowedMuxContainerMkvFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtraRefMut {}
+class BorrowedMuxContainerMkvFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtraRef {}
+class BorrowedMuxContainerMkvFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtraRefMut {}
 class MuxContainerMkvFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerMkvFinishedExtraRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvFinishedExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvFinishedExtRefMut : MuxContainerMkvFinishedExtRef {}
-class BorrowedMuxContainerMkvFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvFinishedExt>(ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtRef {}
-class BorrowedMuxContainerMkvFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvFinishedExt>(ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtRefMut {}
+class BorrowedMuxContainerMkvFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtRef {}
+class BorrowedMuxContainerMkvFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerMkvFinishedExtRefMut {}
 class MuxContainerMkvFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerMkvFinishedExtRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11157,10 +10905,10 @@ class MuxContainerMkvFinishedExt internal constructor(raw: Long, lent: Boolean =
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMp4FinishRefMut : MuxContainerMp4FinishRef {}
-class BorrowedMuxContainerMp4Finish internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMp4Finish>(ptr, len, node, epoch, lenders), MuxContainerMp4FinishRef {
+class BorrowedMuxContainerMp4Finish internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMp4Finish>(_Native, ptr, len, node, epoch, lenders), MuxContainerMp4FinishRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerMp4FinishMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMp4Finish>(ptr, len, node, epoch, lenders), MuxContainerMp4FinishRefMut {
+class BorrowedMuxContainerMp4FinishMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMp4Finish>(_Native, ptr, len, node, epoch, lenders), MuxContainerMp4FinishRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxContainerMp4Finish internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerMp4FinishRefMut {
@@ -11175,12 +10923,12 @@ class MuxContainerMp4Finish internal constructor(raw: Long, lent: Boolean = fals
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsExtRefMut : MuxContainerTsExtRef {
 	fun mpegtsSet(value: moq.MuxContainerTsMpegts)
 }
-class BorrowedMuxContainerTsExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsExt>(ptr, len, node, epoch, lenders), MuxContainerTsExtRef {
+class BorrowedMuxContainerTsExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsExtRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsExt>(ptr, len, node, epoch, lenders), MuxContainerTsExtRefMut {
+class BorrowedMuxContainerTsExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsExtRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11194,29 +10942,19 @@ class MuxContainerTsExt internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsExt
 	}
 }
-class BorrowedListPairStrMuxContainerTsTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.MuxContainerTsTrack>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.MuxContainerTsTrack>>
-}
-class BorrowedListListMuxContainerTsDescriptor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.MuxContainerTsDescriptor>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.MuxContainerTsDescriptor>
-}
-class BorrowedOptionMuxContainerTsProgram internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsProgram?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsProgram?
-}
-class BorrowedListUByteMuxContainerTsSiEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<kotlin.UShort, kotlin.collections.List<kotlin.Pair<kotlin.UByte, moq.MuxContainerTsSiEntry>>>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, kotlin.collections.List<kotlin.Pair<kotlin.UByte, moq.MuxContainerTsSiEntry>>>>
-}
-class BorrowedOptionMuxContainerTsPassthroughTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsPassthroughTrack?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsPassthroughTrack?
-}
+sealed interface RustMapTupleStringMuxContainerTsTrack
+sealed interface RustVecMuxContainerTsDescriptor
+sealed interface RustOptionMuxContainerTsProgram
+sealed interface RustMapTupleU16MapTupleU8MuxContainerTsSiEntry
+sealed interface RustOptionMuxContainerTsPassthroughTrack
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsMpegtsRef {
 	fun clone(): MuxContainerTsMpegts
-	val tracksGet: BorrowedListPairStrMuxContainerTsTrack
-	val programDescriptorsGet: BorrowedListListMuxContainerTsDescriptor
-	val programGet: BorrowedOptionMuxContainerTsProgram
-	val siGet: BorrowedListUByteMuxContainerTsSiEntry
+	val tracksGet: Ref<moq.RustMapTupleStringMuxContainerTsTrack>
+	val programDescriptorsGet: Ref<moq.RustVecMuxContainerTsDescriptor>
+	val programGet: Ref<moq.RustOptionMuxContainerTsProgram>
+	val siGet: Ref<moq.RustMapTupleU16MapTupleU8MuxContainerTsSiEntry>
 	@get:kotlin.jvm.JvmName("getMuxRateGet") val muxRateGet: kotlin.ULong?
-	val passthroughGet: BorrowedOptionMuxContainerTsPassthroughTrack
+	val passthroughGet: Ref<moq.RustOptionMuxContainerTsPassthroughTrack>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
@@ -11228,12 +10966,12 @@ class BorrowedOptionMuxContainerTsPassthroughTrack internal constructor(ptr: Lon
 	@kotlin.jvm.JvmName("muxRateSet") fun muxRateSet(value: kotlin.ULong?)
 	fun passthroughSet(value: moq.MuxContainerTsPassthroughTrack?)
 }
-class BorrowedMuxContainerTsMpegts internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsMpegts>(ptr, len, node, epoch, lenders), MuxContainerTsMpegtsRef {
+class BorrowedMuxContainerTsMpegts internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsMpegts>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsMpegtsRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsMpegtsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsMpegts>(ptr, len, node, epoch, lenders), MuxContainerTsMpegtsRefMut {
+class BorrowedMuxContainerTsMpegtsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsMpegts>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsMpegtsRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11250,7 +10988,7 @@ class MuxContainerTsMpegts internal constructor(raw: Long, lent: Boolean = false
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughTrackRef {
 	fun clone(): MuxContainerTsPassthroughTrack
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	@get:kotlin.jvm.JvmName("getPcrPidGet") val pcrPidGet: kotlin.UShort?
 	val randomAccessGet: kotlin.Boolean
 	fun debug(): kotlin.String
@@ -11260,12 +10998,12 @@ class MuxContainerTsMpegts internal constructor(raw: Long, lent: Boolean = false
 	@kotlin.jvm.JvmName("pcrPidSet") fun pcrPidSet(value: kotlin.UShort?)
 	fun randomAccessSet(value: kotlin.Boolean)
 }
-class BorrowedMuxContainerTsPassthroughTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughTrack>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughTrackRef {
+class BorrowedMuxContainerTsPassthroughTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughTrack>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughTrackRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsPassthroughTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughTrack>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughTrackRefMut {
+class BorrowedMuxContainerTsPassthroughTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughTrack>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughTrackRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11287,12 +11025,12 @@ class MuxContainerTsPassthroughTrack internal constructor(raw: Long, lent: Boole
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPesPacketRefMut : MuxContainerTsPesPacketRef {
 	@kotlin.jvm.JvmName("streamTypeSet") fun streamTypeSet(value: kotlin.UByte)
 }
-class BorrowedMuxContainerTsPesPacket internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPesPacket>(ptr, len, node, epoch, lenders), MuxContainerTsPesPacketRef {
+class BorrowedMuxContainerTsPesPacket internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPesPacket>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPesPacketRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsPesPacketMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPesPacket>(ptr, len, node, epoch, lenders), MuxContainerTsPesPacketRefMut {
+class BorrowedMuxContainerTsPesPacketMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPesPacket>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPesPacketRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11319,12 +11057,12 @@ class MuxContainerTsPesPacket internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.JvmName("programNumberSet") fun programNumberSet(value: kotlin.UShort)
 	@kotlin.jvm.JvmName("pmtPidSet") fun pmtPidSet(value: kotlin.UShort)
 }
-class BorrowedMuxContainerTsProgram internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsProgram>(ptr, len, node, epoch, lenders), MuxContainerTsProgramRef {
+class BorrowedMuxContainerTsProgram internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsProgram>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsProgramRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsProgramMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsProgram>(ptr, len, node, epoch, lenders), MuxContainerTsProgramRefMut {
+class BorrowedMuxContainerTsProgramMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsProgram>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsProgramRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11340,7 +11078,7 @@ class MuxContainerTsProgram internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsSiEntryRef {
 	fun clone(): MuxContainerTsSiEntry
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	val intervalGet: rust2.std.Duration?
 	fun debug(): kotlin.String
 }
@@ -11348,12 +11086,12 @@ class MuxContainerTsProgram internal constructor(raw: Long, lent: Boolean = fals
 	fun trackSet(value: rust2.std.Str)
 	fun intervalSet(value: rust2.std.Duration?)
 }
-class BorrowedMuxContainerTsSiEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsSiEntry>(ptr, len, node, epoch, lenders), MuxContainerTsSiEntryRef {
+class BorrowedMuxContainerTsSiEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsSiEntry>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsSiEntryRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsSiEntryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsSiEntry>(ptr, len, node, epoch, lenders), MuxContainerTsSiEntryRefMut {
+class BorrowedMuxContainerTsSiEntryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsSiEntry>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsSiEntryRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11367,18 +11105,14 @@ class MuxContainerTsSiEntry internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsSiEntry
 	}
 }
-class BorrowedOptionMuxContainerTsVerbatim internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsVerbatim?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsVerbatim?
-}
-class BorrowedOptionMuxContainerTsPesPacket internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsPesPacket?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsPesPacket?
-}
+sealed interface RustOptionMuxContainerTsVerbatim
+sealed interface RustOptionMuxContainerTsPesPacket
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsTrackRef {
 	fun clone(): MuxContainerTsTrack
 	@get:kotlin.jvm.JvmName("getPidGet") val pidGet: kotlin.UShort
-	val descriptorsGet: BorrowedListListMuxContainerTsDescriptor
-	val verbatimGet: BorrowedOptionMuxContainerTsVerbatim
-	val pesPacketGet: BorrowedOptionMuxContainerTsPesPacket
+	val descriptorsGet: Ref<moq.RustVecMuxContainerTsDescriptor>
+	val verbatimGet: Ref<moq.RustOptionMuxContainerTsVerbatim>
+	val pesPacketGet: Ref<moq.RustOptionMuxContainerTsPesPacket>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsTrackRefMut : MuxContainerTsTrackRef {
@@ -11387,12 +11121,12 @@ class BorrowedOptionMuxContainerTsPesPacket internal constructor(ptr: Long, len:
 	fun verbatimSet(value: moq.MuxContainerTsVerbatim?)
 	fun pesPacketSet(value: moq.MuxContainerTsPesPacket?)
 }
-class BorrowedMuxContainerTsTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsTrack>(ptr, len, node, epoch, lenders), MuxContainerTsTrackRef {
+class BorrowedMuxContainerTsTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsTrack>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsTrackRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsTrack>(ptr, len, node, epoch, lenders), MuxContainerTsTrackRefMut {
+class BorrowedMuxContainerTsTrackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsTrack>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsTrackRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11417,12 +11151,12 @@ class MuxContainerTsTrack internal constructor(raw: Long, lent: Boolean = false)
 	@kotlin.jvm.JvmName("streamTypeSet") fun streamTypeSet(value: kotlin.UByte)
 	fun framingSet(value: moq.MuxContainerTsFraming)
 }
-class BorrowedMuxContainerTsVerbatim internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsVerbatim>(ptr, len, node, epoch, lenders), MuxContainerTsVerbatimRef {
+class BorrowedMuxContainerTsVerbatim internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsVerbatim>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsVerbatimRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsVerbatimMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsVerbatim>(ptr, len, node, epoch, lenders), MuxContainerTsVerbatimRefMut {
+class BorrowedMuxContainerTsVerbatimMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsVerbatim>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsVerbatimRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11442,11 +11176,11 @@ class MuxContainerTsVerbatim internal constructor(raw: Long, lent: Boolean = fal
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsErrorRefMut : MuxContainerTsErrorRef {}
-class BorrowedMuxContainerTsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsError>(ptr, len, node, epoch, lenders), MuxContainerTsErrorRef {
+class BorrowedMuxContainerTsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsError>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsError>(ptr, len, node, epoch, lenders), MuxContainerTsErrorRefMut {
+class BorrowedMuxContainerTsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsError>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -11462,8 +11196,8 @@ class MuxContainerTsError internal constructor(raw: Long, lent: Boolean = false)
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsExportConsumerRefMut : MuxContainerTsExportConsumerRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerTsExportConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsExportConsumer>(ptr, len, node, epoch, lenders), MuxContainerTsExportConsumerRef {}
-class BorrowedMuxContainerTsExportConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsExportConsumer>(ptr, len, node, epoch, lenders), MuxContainerTsExportConsumerRefMut {}
+class BorrowedMuxContainerTsExportConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsExportConsumer>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsExportConsumerRef {}
+class BorrowedMuxContainerTsExportConsumerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsExportConsumer>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsExportConsumerRefMut {}
 class MuxContainerTsExportConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsExportConsumerRefMut {
 	override fun close()
 	@kotlin.jvm.JvmName("withMuxRate") fun withMuxRate(muxRate: kotlin.ULong): moq.MuxContainerTsExportConsumer
@@ -11479,8 +11213,8 @@ class MuxContainerTsExportConsumer internal constructor(raw: Long, lent: Boolean
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsFollowerRefMut : MuxContainerTsFollowerRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerTsFollower internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFollower>(ptr, len, node, epoch, lenders), MuxContainerTsFollowerRef {}
-class BorrowedMuxContainerTsFollowerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFollower>(ptr, len, node, epoch, lenders), MuxContainerTsFollowerRefMut {}
+class BorrowedMuxContainerTsFollower internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFollower>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFollowerRef {}
+class BorrowedMuxContainerTsFollowerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFollower>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFollowerRefMut {}
 class MuxContainerTsFollower internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsFollowerRefMut {
 	override fun close()
 	fun withFollow(follow: rust2.std.Duration): moq.MuxContainerTsFollower
@@ -11496,8 +11230,8 @@ class MuxContainerTsFollower internal constructor(raw: Long, lent: Boolean = fal
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsFollowerReleaseRefMut : MuxContainerTsFollowerReleaseRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerTsFollowerRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFollowerRelease>(ptr, len, node, epoch, lenders), MuxContainerTsFollowerReleaseRef {}
-class BorrowedMuxContainerTsFollowerReleaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFollowerRelease>(ptr, len, node, epoch, lenders), MuxContainerTsFollowerReleaseRefMut {}
+class BorrowedMuxContainerTsFollowerRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFollowerRelease>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFollowerReleaseRef {}
+class BorrowedMuxContainerTsFollowerReleaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFollowerRelease>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFollowerReleaseRefMut {}
 class MuxContainerTsFollowerRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsFollowerReleaseRefMut {
 	override fun close()
 	fun withFollow(follow: rust2.std.Duration): moq.MuxContainerTsFollowerRelease
@@ -11511,10 +11245,10 @@ class MuxContainerTsFollowerRelease internal constructor(raw: Long, lent: Boolea
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughRefMut : MuxContainerTsPassthroughRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerTsPassthrough internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthrough>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughRef {}
-class BorrowedMuxContainerTsPassthroughMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthrough>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughRefMut {}
+class BorrowedMuxContainerTsPassthrough internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthrough>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughRef {}
+class BorrowedMuxContainerTsPassthroughMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthrough>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughRefMut {}
 class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsPassthroughRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerTsPassthrough
@@ -11529,10 +11263,10 @@ class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = 
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughUnitRefMut : MuxContainerTsPassthroughUnitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerTsPassthroughUnit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughUnit>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughUnitRef {}
-class BorrowedMuxContainerTsPassthroughUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughUnit>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughUnitRefMut {}
+class BorrowedMuxContainerTsPassthroughUnit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughUnit>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughUnitRef {}
+class BorrowedMuxContainerTsPassthroughUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughUnit>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughUnitRefMut {}
 class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsPassthroughUnitRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerTsPassthroughUnit
@@ -11547,10 +11281,10 @@ class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolea
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughExtraRefMut : MuxContainerTsPassthroughExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerTsPassthroughExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughExtra>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughExtraRef {}
-class BorrowedMuxContainerTsPassthroughExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughExtra>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughExtraRefMut {}
+class BorrowedMuxContainerTsPassthroughExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughExtraRef {}
+class BorrowedMuxContainerTsPassthroughExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughExtraRefMut {}
 class MuxContainerTsPassthroughExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsPassthroughExtraRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerTsPassthroughExtra
@@ -11565,10 +11299,10 @@ class MuxContainerTsPassthroughExtra internal constructor(raw: Long, lent: Boole
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsProgramsRefMut : MuxContainerTsProgramsRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerTsPrograms internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPrograms>(ptr, len, node, epoch, lenders), MuxContainerTsProgramsRef {}
-class BorrowedMuxContainerTsProgramsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPrograms>(ptr, len, node, epoch, lenders), MuxContainerTsProgramsRefMut {}
+class BorrowedMuxContainerTsPrograms internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPrograms>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsProgramsRef {}
+class BorrowedMuxContainerTsProgramsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPrograms>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsProgramsRefMut {}
 class MuxContainerTsPrograms internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsProgramsRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun finish(): moq.MuxContainerTsProgramsFinished
@@ -11586,8 +11320,8 @@ class MuxContainerTsPrograms internal constructor(raw: Long, lent: Boolean = fal
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsReleaseRefMut : MuxContainerTsReleaseRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
 }
-class BorrowedMuxContainerTsRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRelease>(ptr, len, node, epoch, lenders), MuxContainerTsReleaseRef {}
-class BorrowedMuxContainerTsReleaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRelease>(ptr, len, node, epoch, lenders), MuxContainerTsReleaseRefMut {}
+class BorrowedMuxContainerTsRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRelease>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsReleaseRef {}
+class BorrowedMuxContainerTsReleaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRelease>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsReleaseRefMut {}
 class MuxContainerTsRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsReleaseRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MuxContainerFrame>
@@ -11602,10 +11336,10 @@ class MuxContainerTsRelease internal constructor(raw: Long, lent: Boolean = fals
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsRepublishRefMut : MuxContainerTsRepublishRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes): moq.MuxContainerTsRepublished?
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>): moq.MuxContainerTsRepublished?
 }
-class BorrowedMuxContainerTsRepublish internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRepublish>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishRef {}
-class BorrowedMuxContainerTsRepublishMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRepublish>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishRefMut {}
+class BorrowedMuxContainerTsRepublish internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRepublish>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsRepublishRef {}
+class BorrowedMuxContainerTsRepublishMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRepublish>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsRepublishRefMut {}
 class MuxContainerTsRepublish internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsRepublishRefMut {
 	override fun close()
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsRepublish
@@ -11625,10 +11359,10 @@ class MuxContainerTsRepublish internal constructor(raw: Long, lent: Boolean = fa
 	fun stepSet(value: moq.MuxContainerTsStep)
 	fun statsSet(value: moq.MuxContainerTsStatsSnapshot)
 }
-class BorrowedMuxContainerTsRepublished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRepublished>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishedRef {
+class BorrowedMuxContainerTsRepublished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRepublished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsRepublishedRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsRepublishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRepublished>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishedRefMut {
+class BorrowedMuxContainerTsRepublishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRepublished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsRepublishedRefMut {
 	override fun debug(): kotlin.String
 }
 class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsRepublishedRefMut {
@@ -11639,10 +11373,10 @@ class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = 
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsImportRefMut : MuxContainerTsImportRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerTsImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImport>(ptr, len, node, epoch, lenders), MuxContainerTsImportRef {}
-class BorrowedMuxContainerTsImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImport>(ptr, len, node, epoch, lenders), MuxContainerTsImportRefMut {}
+class BorrowedMuxContainerTsImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImport>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsImportRef {}
+class BorrowedMuxContainerTsImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImport>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsImportRefMut {}
 class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsImportRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerTsImport
@@ -11658,10 +11392,10 @@ class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsImportExtraRefMut : MuxContainerTsImportExtraRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerTsImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImportExtra>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtraRef {}
-class BorrowedMuxContainerTsImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImportExtra>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtraRefMut {}
+class BorrowedMuxContainerTsImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsImportExtraRef {}
+class BorrowedMuxContainerTsImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImportExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsImportExtraRefMut {}
 class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsImportExtraRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerTsImportExtra
@@ -11677,10 +11411,10 @@ class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = 
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsImportExtRefMut : MuxContainerTsImportExtRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
-class BorrowedMuxContainerTsImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImportExt>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtRef {}
-class BorrowedMuxContainerTsImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImportExt>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtRefMut {}
+class BorrowedMuxContainerTsImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsImportExtRef {}
+class BorrowedMuxContainerTsImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImportExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsImportExtRefMut {}
 class MuxContainerTsImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsImportExtRefMut {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerTsImportExt
@@ -11696,8 +11430,8 @@ class MuxContainerTsImportExt internal constructor(raw: Long, lent: Boolean = fa
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsFinishedRefMut : MuxContainerTsFinishedRef {}
-class BorrowedMuxContainerTsFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFinished>(ptr, len, node, epoch, lenders), MuxContainerTsFinishedRef {}
-class BorrowedMuxContainerTsFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFinished>(ptr, len, node, epoch, lenders), MuxContainerTsFinishedRefMut {}
+class BorrowedMuxContainerTsFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFinishedRef {}
+class BorrowedMuxContainerTsFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFinishedRefMut {}
 class MuxContainerTsFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11706,8 +11440,8 @@ class MuxContainerTsFinished internal constructor(raw: Long, lent: Boolean = fal
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsFinishedExtraRefMut : MuxContainerTsFinishedExtraRef {}
-class BorrowedMuxContainerTsFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtraRef {}
-class BorrowedMuxContainerTsFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtraRefMut {}
+class BorrowedMuxContainerTsFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtraRef {}
+class BorrowedMuxContainerTsFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtraRefMut {}
 class MuxContainerTsFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsFinishedExtraRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11716,32 +11450,32 @@ class MuxContainerTsFinishedExtra internal constructor(raw: Long, lent: Boolean 
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsFinishedExtRefMut : MuxContainerTsFinishedExtRef {}
-class BorrowedMuxContainerTsFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFinishedExt>(ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtRef {}
-class BorrowedMuxContainerTsFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFinishedExt>(ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtRefMut {}
+class BorrowedMuxContainerTsFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtRef {}
+class BorrowedMuxContainerTsFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsFinishedExtRefMut {}
 class MuxContainerTsFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsFinishedExtRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerFinishedRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerFinishedRefMut : MuxImportContainerFinishedRef {}
-class BorrowedMuxImportContainerFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerFinished>(ptr, len, node, epoch, lenders), MuxImportContainerFinishedRef {}
-class BorrowedMuxImportContainerFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerFinished>(ptr, len, node, epoch, lenders), MuxImportContainerFinishedRefMut {}
+class BorrowedMuxImportContainerFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerFinished>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerFinishedRef {}
+class BorrowedMuxImportContainerFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerFinished>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerFinishedRefMut {}
 class MuxImportContainerFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportContainerFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerFinishedExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerFinishedExtraRefMut : MuxImportContainerFinishedExtraRef {}
-class BorrowedMuxImportContainerFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerFinishedExtra>(ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtraRef {}
-class BorrowedMuxImportContainerFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerFinishedExtra>(ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtraRefMut {}
+class BorrowedMuxImportContainerFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtraRef {}
+class BorrowedMuxImportContainerFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtraRefMut {}
 class MuxImportContainerFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportContainerFinishedExtraRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerFinishedExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerFinishedExtRefMut : MuxImportContainerFinishedExtRef {}
-class BorrowedMuxImportContainerFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerFinishedExt>(ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtRef {}
-class BorrowedMuxImportContainerFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerFinishedExt>(ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtRefMut {}
+class BorrowedMuxImportContainerFinishedExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportContainerFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtRef {}
+class BorrowedMuxImportContainerFinishedExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportContainerFinishedExt>(_Native, ptr, len, node, epoch, lenders), MuxImportContainerFinishedExtRefMut {}
 class MuxImportContainerFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportContainerFinishedExtRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11750,8 +11484,8 @@ class MuxImportContainerFinishedExt internal constructor(raw: Long, lent: Boolea
 	fun name(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportTrackFinishedRefMut : MuxImportTrackFinishedRef {}
-class BorrowedMuxImportTrackFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportTrackFinished>(ptr, len, node, epoch, lenders), MuxImportTrackFinishedRef {}
-class BorrowedMuxImportTrackFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportTrackFinished>(ptr, len, node, epoch, lenders), MuxImportTrackFinishedRefMut {}
+class BorrowedMuxImportTrackFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportTrackFinished>(_Native, ptr, len, node, epoch, lenders), MuxImportTrackFinishedRef {}
+class BorrowedMuxImportTrackFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxImportTrackFinished>(_Native, ptr, len, node, epoch, lenders), MuxImportTrackFinishedRefMut {}
 class MuxImportTrackFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxImportTrackFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11768,17 +11502,17 @@ class MuxCodecAacAdtsHeader internal constructor(raw: Long, lent: Boolean = fals
 	@kotlin.jvm.JvmName("channelConfigSet") fun channelConfigSet(value: kotlin.UByte)
 	@get:kotlin.jvm.JvmName("getBlocksGet") val blocksGet: kotlin.UByte
 	@kotlin.jvm.JvmName("blocksSet") fun blocksSet(value: kotlin.UByte)
-	@kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun payload(packet: rust2.std.Bytes): rust2.std.Bytes
+	@kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun payload(packet: Ref<Bytes>): BorrowedBytes
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun parse(data: rust2.std.Bytes): moq.MuxCodecAacAdtsHeader
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun parse(data: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecAacAdtsHeader
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughFinishedRef {
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughFinishedRefMut : MuxContainerTsPassthroughFinishedRef {}
-class BorrowedMuxContainerTsPassthroughFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughFinished>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedRef {}
-class BorrowedMuxContainerTsPassthroughFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughFinished>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedRefMut {}
+class BorrowedMuxContainerTsPassthroughFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedRef {}
+class BorrowedMuxContainerTsPassthroughFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedRefMut {}
 class MuxContainerTsPassthroughFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsPassthroughFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11787,8 +11521,8 @@ class MuxContainerTsPassthroughFinished internal constructor(raw: Long, lent: Bo
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughFinishedUnitRefMut : MuxContainerTsPassthroughFinishedUnitRef {}
-class BorrowedMuxContainerTsPassthroughFinishedUnit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughFinishedUnit>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedUnitRef {}
-class BorrowedMuxContainerTsPassthroughFinishedUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughFinishedUnit>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedUnitRefMut {}
+class BorrowedMuxContainerTsPassthroughFinishedUnit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughFinishedUnit>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedUnitRef {}
+class BorrowedMuxContainerTsPassthroughFinishedUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughFinishedUnit>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedUnitRefMut {}
 class MuxContainerTsPassthroughFinishedUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsPassthroughFinishedUnitRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11797,8 +11531,8 @@ class MuxContainerTsPassthroughFinishedUnit internal constructor(raw: Long, lent
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughFinishedExtraRefMut : MuxContainerTsPassthroughFinishedExtraRef {}
-class BorrowedMuxContainerTsPassthroughFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedExtraRef {}
-class BorrowedMuxContainerTsPassthroughFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughFinishedExtra>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedExtraRefMut {}
+class BorrowedMuxContainerTsPassthroughFinishedExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedExtraRef {}
+class BorrowedMuxContainerTsPassthroughFinishedExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughFinishedExtra>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsPassthroughFinishedExtraRefMut {}
 class MuxContainerTsPassthroughFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsPassthroughFinishedExtraRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11808,8 +11542,8 @@ class MuxContainerTsPassthroughFinishedExtra internal constructor(raw: Long, len
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsProgramsFinishedRefMut : MuxContainerTsProgramsFinishedRef {}
-class BorrowedMuxContainerTsProgramsFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsProgramsFinished>(ptr, len, node, epoch, lenders), MuxContainerTsProgramsFinishedRef {}
-class BorrowedMuxContainerTsProgramsFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsProgramsFinished>(ptr, len, node, epoch, lenders), MuxContainerTsProgramsFinishedRefMut {}
+class BorrowedMuxContainerTsProgramsFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsProgramsFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsProgramsFinishedRef {}
+class BorrowedMuxContainerTsProgramsFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsProgramsFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsProgramsFinishedRefMut {}
 class MuxContainerTsProgramsFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsProgramsFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
@@ -11819,34 +11553,30 @@ class MuxContainerTsProgramsFinished internal constructor(raw: Long, lent: Boole
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsRepublishFinishedRefMut : MuxContainerTsRepublishFinishedRef {}
-class BorrowedMuxContainerTsRepublishFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRepublishFinished>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishFinishedRef {}
-class BorrowedMuxContainerTsRepublishFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRepublishFinished>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishFinishedRefMut {}
+class BorrowedMuxContainerTsRepublishFinished internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRepublishFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsRepublishFinishedRef {}
+class BorrowedMuxContainerTsRepublishFinishedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRepublishFinished>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsRepublishFinishedRefMut {}
 class MuxContainerTsRepublishFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsRepublishFinishedRefMut {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class BorrowedOptionMuxContainerTsStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsStatsSnapshot?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsStatsSnapshot?
-}
-class BorrowedOptionMuxContainerTsStatsRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsStatsRelease?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsStatsRelease?
-}
+sealed interface RustOptionMuxContainerTsStatsSnapshot
+sealed interface RustOptionMuxContainerTsStatsRelease
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsReportRef {
 	fun clone(): MuxContainerTsStatsReport
-	val mpegtsGet: BorrowedOptionMuxContainerTsStatsSnapshot
-	val releaseGet: BorrowedOptionMuxContainerTsStatsRelease
+	val mpegtsGet: Ref<moq.RustOptionMuxContainerTsStatsSnapshot>
+	val releaseGet: Ref<moq.RustOptionMuxContainerTsStatsRelease>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsReportRefMut : MuxContainerTsStatsReportRef {
 	fun mpegtsSet(value: moq.MuxContainerTsStatsSnapshot?)
 	fun releaseSet(value: moq.MuxContainerTsStatsRelease?)
 }
-class BorrowedMuxContainerTsStatsReport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsReport>(ptr, len, node, epoch, lenders), MuxContainerTsStatsReportRef {
+class BorrowedMuxContainerTsStatsReport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsReport>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsReportRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsStatsReportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsReport>(ptr, len, node, epoch, lenders), MuxContainerTsStatsReportRefMut {
+class BorrowedMuxContainerTsStatsReportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsReport>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsReportRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11860,12 +11590,10 @@ class MuxContainerTsStatsReport internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsStatsReport
 	}
 }
-class BorrowedListUShortMuxContainerTsStatsStream internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<kotlin.UShort, moq.MuxContainerTsStatsStream>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, moq.MuxContainerTsStatsStream>>
-}
+sealed interface RustMapTupleU16MuxContainerTsStatsStream
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsSnapshotRef {
 	fun clone(): MuxContainerTsStatsSnapshot
-	val streamsGet: BorrowedListUShortMuxContainerTsStatsStream
+	val streamsGet: Ref<moq.RustMapTupleU16MuxContainerTsStatsStream>
 	@get:kotlin.jvm.JvmName("getCrcErrorGet") val crcErrorGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getTsSyncLossGet") val tsSyncLossGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getSyncByteErrorGet") val syncByteErrorGet: kotlin.ULong
@@ -11892,12 +11620,12 @@ class BorrowedListUShortMuxContainerTsStatsStream internal constructor(ptr: Long
 	@kotlin.jvm.JvmName("pcrDiscontinuityIndicatorErrorSet") fun pcrDiscontinuityIndicatorErrorSet(value: kotlin.ULong)
 	@kotlin.jvm.JvmName("ptsErrorSet") fun ptsErrorSet(value: kotlin.ULong)
 }
-class BorrowedMuxContainerTsStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsSnapshot>(ptr, len, node, epoch, lenders), MuxContainerTsStatsSnapshotRef {
+class BorrowedMuxContainerTsStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsSnapshot>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsSnapshotRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsStatsSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsSnapshot>(ptr, len, node, epoch, lenders), MuxContainerTsStatsSnapshotRefMut {
+class BorrowedMuxContainerTsStatsSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsSnapshot>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsSnapshotRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11913,7 +11641,7 @@ class MuxContainerTsStatsSnapshot internal constructor(raw: Long, lent: Boolean 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsStreamRef {
 	fun clone(): MuxContainerTsStatsStream
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	val classGet: moq.MuxContainerTsStatsClass
 	@get:kotlin.jvm.JvmName("getUnitsGet") val unitsGet: kotlin.ULong
 	val quietGet: rust2.std.Duration?
@@ -11943,12 +11671,12 @@ class MuxContainerTsStatsSnapshot internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.JvmName("transportErrorSet") fun transportErrorSet(value: kotlin.ULong)
 	@kotlin.jvm.JvmName("ptsErrorSet") fun ptsErrorSet(value: kotlin.ULong)
 }
-class BorrowedMuxContainerTsStatsStream internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsStream>(ptr, len, node, epoch, lenders), MuxContainerTsStatsStreamRef {
+class BorrowedMuxContainerTsStatsStream internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsStream>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsStreamRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsStatsStreamMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsStream>(ptr, len, node, epoch, lenders), MuxContainerTsStatsStreamRefMut {
+class BorrowedMuxContainerTsStatsStreamMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsStream>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsStreamRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -11964,7 +11692,7 @@ class MuxContainerTsStatsStream internal constructor(raw: Long, lent: Boolean = 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsExportRef {
 	fun clone(): MuxContainerTsStatsExport
-	val streamsGet: BorrowedListUShortMuxContainerTsStatsStream
+	val streamsGet: Ref<moq.RustMapTupleU16MuxContainerTsStatsStream>
 	val releaseGet: moq.BorrowedMuxContainerTsStatsRelease
 	fun debug(): kotlin.String
 }
@@ -11972,12 +11700,12 @@ class MuxContainerTsStatsStream internal constructor(raw: Long, lent: Boolean = 
 	fun streamsSet(value: kotlin.collections.List<kotlin.Pair<kotlin.UShort, moq.MuxContainerTsStatsStream>>)
 	fun releaseSet(value: moq.MuxContainerTsStatsRelease)
 }
-class BorrowedMuxContainerTsStatsExport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsExport>(ptr, len, node, epoch, lenders), MuxContainerTsStatsExportRef {
+class BorrowedMuxContainerTsStatsExport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsExport>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsExportRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsStatsExportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsExport>(ptr, len, node, epoch, lenders), MuxContainerTsStatsExportRefMut {
+class BorrowedMuxContainerTsStatsExportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsExport>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsExportRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12011,12 +11739,12 @@ class MuxContainerTsStatsExport internal constructor(raw: Long, lent: Boolean = 
 	fun driftSet(value: kotlin.Double?)
 	@kotlin.jvm.JvmName("outOfToleranceSet") fun outOfToleranceSet(value: kotlin.ULong)
 }
-class BorrowedMuxContainerTsStatsRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsRelease>(ptr, len, node, epoch, lenders), MuxContainerTsStatsReleaseRef {
+class BorrowedMuxContainerTsStatsRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsRelease>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsReleaseRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMuxContainerTsStatsReleaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsRelease>(ptr, len, node, epoch, lenders), MuxContainerTsStatsReleaseRefMut {
+class BorrowedMuxContainerTsStatsReleaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsRelease>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsReleaseRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12036,8 +11764,8 @@ class MuxContainerTsStatsRelease internal constructor(raw: Long, lent: Boolean =
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsLogRefMut : MuxContainerTsStatsLogRef {
 	fun sample(latest: moq.MuxContainerTsStatsSnapshot)
 }
-class BorrowedMuxContainerTsStatsLog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsLog>(ptr, len, node, epoch, lenders), MuxContainerTsStatsLogRef {}
-class BorrowedMuxContainerTsStatsLogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsLog>(ptr, len, node, epoch, lenders), MuxContainerTsStatsLogRefMut {}
+class BorrowedMuxContainerTsStatsLog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsStatsLog>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsLogRef {}
+class BorrowedMuxContainerTsStatsLogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsStatsLog>(_Native, ptr, len, node, epoch, lenders), MuxContainerTsStatsLogRefMut {}
 class MuxContainerTsStatsLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsStatsLogRefMut {
 	override fun close()
 	companion object {
@@ -12045,21 +11773,18 @@ class MuxContainerTsStatsLog internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic val INTERVAL: rust2.std.Duration
 	}
 }
-class BorrowedListListMoqTokioConnectAddr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.MoqTokioConnectAddr>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.MoqTokioConnectAddr>
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioAddrsRef {
 	fun clone(): MoqTokioAddrs
-	fun asSlice(): BorrowedListListMoqTokioConnectAddr
+	fun asSlice(): Ref<kotlin.collections.List<moq.MoqTokioConnectAddr>>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioAddrsRefMut : MoqTokioAddrsRef {}
-class BorrowedMoqTokioAddrs internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioAddrs>(ptr, len, node, epoch, lenders), MoqTokioAddrsRef {
+class BorrowedMoqTokioAddrs internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioAddrs>(_Native, ptr, len, node, epoch, lenders), MoqTokioAddrsRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioAddrsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioAddrs>(ptr, len, node, epoch, lenders), MoqTokioAddrsRefMut {
+class BorrowedMoqTokioAddrsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioAddrs>(_Native, ptr, len, node, epoch, lenders), MoqTokioAddrsRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12082,16 +11807,16 @@ class MoqTokioAddrs internal constructor(raw: Long, lent: Boolean = false) : Aut
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioCliDeprecatedRefMut : MoqTokioCliDeprecatedRef {
 	fun extend(other: moq.MoqTokioCliDeprecated)
-	fun flag(old: rust2.std.Str, env: rust2.std.Str?, new: rust2.std.Str)
-	fun changed(old: rust2.std.Str, env: rust2.std.Str?, new: rust2.std.Str, note: rust2.std.Str)
-	fun removed(old: rust2.std.Str, env: rust2.std.Str?, note: rust2.std.Str)
-	fun toml(old: rust2.std.Str, new: rust2.std.Str, note: rust2.std.Str?)
+	fun flag(old: rust2.std.Arg<rust2.std.Str>, env: rust2.std.Str?, new: rust2.std.Arg<rust2.std.Str>)
+	fun changed(old: rust2.std.Arg<rust2.std.Str>, env: rust2.std.Str?, new: rust2.std.Arg<rust2.std.Str>, note: rust2.std.Arg<rust2.std.Str>)
+	fun removed(old: rust2.std.Arg<rust2.std.Str>, env: rust2.std.Str?, note: rust2.std.Arg<rust2.std.Str>)
+	fun toml(old: rust2.std.Arg<rust2.std.Str>, new: rust2.std.Arg<rust2.std.Str>, note: rust2.std.Str?)
 }
-class BorrowedMoqTokioCliDeprecated internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioCliDeprecated>(ptr, len, node, epoch, lenders), MoqTokioCliDeprecatedRef {
+class BorrowedMoqTokioCliDeprecated internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioCliDeprecated>(_Native, ptr, len, node, epoch, lenders), MoqTokioCliDeprecatedRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioCliDeprecatedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioCliDeprecated>(ptr, len, node, epoch, lenders), MoqTokioCliDeprecatedRefMut {
+class BorrowedMoqTokioCliDeprecatedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioCliDeprecated>(_Native, ptr, len, node, epoch, lenders), MoqTokioCliDeprecatedRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -12116,8 +11841,8 @@ class MoqTokioCliBound internal constructor(raw: Long, lent: Boolean = false) : 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioHoldRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioHoldRefMut : MoqTokioHoldRef {}
-class BorrowedMoqTokioHold internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioHold>(ptr, len, node, epoch, lenders), MoqTokioHoldRef {}
-class BorrowedMoqTokioHoldMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioHold>(ptr, len, node, epoch, lenders), MoqTokioHoldRefMut {}
+class BorrowedMoqTokioHold internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioHold>(_Native, ptr, len, node, epoch, lenders), MoqTokioHoldRef {}
+class BorrowedMoqTokioHoldMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioHold>(_Native, ptr, len, node, epoch, lenders), MoqTokioHoldRefMut {}
 class MoqTokioHold internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioHoldRefMut {
 	override fun close()
 }
@@ -12127,8 +11852,8 @@ class MoqTokioHold internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun offered(alpns: kotlin.collections.List<rust2.std.Bytes>): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioTcpTlsAcceptorRefMut : MoqTokioTcpTlsAcceptorRef {}
-class BorrowedMoqTokioTcpTlsAcceptor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioTcpTlsAcceptor>(ptr, len, node, epoch, lenders), MoqTokioTcpTlsAcceptorRef {}
-class BorrowedMoqTokioTcpTlsAcceptorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioTcpTlsAcceptor>(ptr, len, node, epoch, lenders), MoqTokioTcpTlsAcceptorRefMut {}
+class BorrowedMoqTokioTcpTlsAcceptor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioTcpTlsAcceptor>(_Native, ptr, len, node, epoch, lenders), MoqTokioTcpTlsAcceptorRef {}
+class BorrowedMoqTokioTcpTlsAcceptorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioTcpTlsAcceptor>(_Native, ptr, len, node, epoch, lenders), MoqTokioTcpTlsAcceptorRefMut {}
 class MoqTokioTcpTlsAcceptor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioTcpTlsAcceptorRefMut {
 	override fun close()
 }
@@ -12142,10 +11867,10 @@ class MoqTokioTcpTlsAcceptor internal constructor(raw: Long, lent: Boolean = fal
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioAcceptHealthRefMut : MoqTokioAcceptHealthRef {}
-class BorrowedMoqTokioAcceptHealth internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioAcceptHealth>(ptr, len, node, epoch, lenders), MoqTokioAcceptHealthRef {
+class BorrowedMoqTokioAcceptHealth internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioAcceptHealth>(_Native, ptr, len, node, epoch, lenders), MoqTokioAcceptHealthRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioAcceptHealthMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioAcceptHealth>(ptr, len, node, epoch, lenders), MoqTokioAcceptHealthRefMut {
+class BorrowedMoqTokioAcceptHealthMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioAcceptHealth>(_Native, ptr, len, node, epoch, lenders), MoqTokioAcceptHealthRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioAcceptHealthRefMut {
@@ -12165,12 +11890,12 @@ class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false
 	fun valueSet(value: moq.HangCatalog_Extra)
 	fun atSet(value: moq.Timestamp)
 }
-class BorrowedMoqJsonTimedCatalogExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedCatalogExtra>(ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtraRef {
+class BorrowedMoqJsonTimedCatalogExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedCatalogExtra>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtraRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqJsonTimedCatalogExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedCatalogExtra>(ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtraRefMut {
+class BorrowedMoqJsonTimedCatalogExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedCatalogExtra>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtraRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12194,12 +11919,12 @@ class MoqJsonTimedCatalogExtra internal constructor(raw: Long, lent: Boolean = f
 	fun valueSet(value: moq.HangCatalogExt)
 	fun atSet(value: moq.Timestamp)
 }
-class BorrowedMoqJsonTimedCatalogExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedCatalogExt>(ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtRef {
+class BorrowedMoqJsonTimedCatalogExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedCatalogExt>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqJsonTimedCatalogExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedCatalogExt>(ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtRefMut {
+class BorrowedMoqJsonTimedCatalogExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedCatalogExt>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedCatalogExtRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12223,12 +11948,12 @@ class MoqJsonTimedCatalogExt internal constructor(raw: Long, lent: Boolean = fal
 	fun valueSet(value: moq.HangCatalog)
 	fun atSet(value: moq.Timestamp)
 }
-class BorrowedMoqJsonTimedCatalog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedCatalog>(ptr, len, node, epoch, lenders), MoqJsonTimedCatalogRef {
+class BorrowedMoqJsonTimedCatalog internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedCatalog>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedCatalogRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqJsonTimedCatalogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedCatalog>(ptr, len, node, epoch, lenders), MoqJsonTimedCatalogRefMut {
+class BorrowedMoqJsonTimedCatalogMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedCatalog>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedCatalogRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12252,12 +11977,12 @@ class MoqJsonTimedCatalog internal constructor(raw: Long, lent: Boolean = false)
 	fun valueSet(value: moq.Json)
 	fun atSet(value: moq.Timestamp)
 }
-class BorrowedMoqJsonTimedJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedJson>(ptr, len, node, epoch, lenders), MoqJsonTimedJsonRef {
+class BorrowedMoqJsonTimedJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqJsonTimedJson>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedJsonRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqJsonTimedJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedJson>(ptr, len, node, epoch, lenders), MoqJsonTimedJsonRefMut {
+class BorrowedMoqJsonTimedJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqJsonTimedJson>(_Native, ptr, len, node, epoch, lenders), MoqJsonTimedJsonRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12271,12 +11996,10 @@ class MoqJsonTimedJson internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.Json, at: moq.Timestamp): moq.MoqJsonTimedJson
 	}
 }
-class BorrowedListListBytes_ internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.Bytes>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.Bytes>
-}
+sealed interface RustVecVecU8
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsClientConfigRef {
 	fun clone(): RustlsClientConfig
-	val alpnProtocolsGet: BorrowedListListBytes_
+	val alpnProtocolsGet: Ref<moq.RustVecVecU8>
 	val checkSelectedAlpnGet: kotlin.Boolean
 	val resumptionGet: moq.BorrowedRustlsClientResumption
 	@get:kotlin.jvm.JvmName("getMaxFragmentSizeGet") val maxFragmentSizeGet: rust2.std.USize?
@@ -12312,10 +12035,10 @@ class BorrowedListListBytes_ internal constructor(ptr: Long, len: Long, node: Lo
 	fun certCompressionCacheSet(value: moq.RustlsCompressionCache)
 	fun sendTicketRequestSet(value: moq.RustlsClientTicketRequest?)
 }
-class BorrowedRustlsClientConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsClientConfig>(ptr, len, node, epoch, lenders), RustlsClientConfigRef {
+class BorrowedRustlsClientConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsClientConfig>(_Native, ptr, len, node, epoch, lenders), RustlsClientConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedRustlsClientConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsClientConfig>(ptr, len, node, epoch, lenders), RustlsClientConfigRefMut {
+class BorrowedRustlsClientConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsClientConfig>(_Native, ptr, len, node, epoch, lenders), RustlsClientConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class RustlsClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RustlsClientConfigRefMut {
@@ -12323,16 +12046,13 @@ class RustlsClientConfig internal constructor(raw: Long, lent: Boolean = false) 
 	override fun debug(): kotlin.String
 	fun dangerous(): moq.RustlsClientDangerDangerousClientConfig
 }
-class BorrowedListListRustlsPkiTypesTrustAnchor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.RustlsPkiTypesTrustAnchor>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.RustlsPkiTypesTrustAnchor>
-}
+sealed interface RustVecRustlsPkiTypesTrustAnchor
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsRootCertStoreRef {
 	fun clone(): RustlsRootCertStore
-	val rootsGet: BorrowedListListRustlsPkiTypesTrustAnchor
+	val rootsGet: Ref<moq.RustVecRustlsPkiTypesTrustAnchor>
 	fun subjects(): kotlin.collections.List<moq.RustlsDistinguishedName>
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
-	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsRootCertStoreRefMut : RustlsRootCertStoreRef {
@@ -12340,10 +12060,10 @@ class BorrowedListListRustlsPkiTypesTrustAnchor internal constructor(ptr: Long, 
 	fun addParsableCertificates(derCerts: kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>): kotlin.Pair<rust2.std.USize, rust2.std.USize>
 	@kotlin.jvm.Throws(StringException::class) fun add(der: moq.RustlsPkiTypesCertificateDer)
 }
-class BorrowedRustlsRootCertStore internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsRootCertStore>(ptr, len, node, epoch, lenders), RustlsRootCertStoreRef {
+class BorrowedRustlsRootCertStore internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsRootCertStore>(_Native, ptr, len, node, epoch, lenders), RustlsRootCertStoreRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedRustlsRootCertStoreMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsRootCertStore>(ptr, len, node, epoch, lenders), RustlsRootCertStoreRefMut {
+class BorrowedRustlsRootCertStoreMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsRootCertStore>(_Native, ptr, len, node, epoch, lenders), RustlsRootCertStoreRefMut {
 	override fun debug(): kotlin.String
 }
 class RustlsRootCertStore internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RustlsRootCertStoreRefMut {
@@ -12358,12 +12078,12 @@ class RustlsRootCertStore internal constructor(raw: Long, lent: Boolean = false)
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsPkiTypesCertificateDerRefMut : RustlsPkiTypesCertificateDerRef {}
-class BorrowedRustlsPkiTypesCertificateDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsPkiTypesCertificateDer>(ptr, len, node, epoch, lenders), RustlsPkiTypesCertificateDerRef {
+class BorrowedRustlsPkiTypesCertificateDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsPkiTypesCertificateDer>(_Native, ptr, len, node, epoch, lenders), RustlsPkiTypesCertificateDerRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedRustlsPkiTypesCertificateDerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsPkiTypesCertificateDer>(ptr, len, node, epoch, lenders), RustlsPkiTypesCertificateDerRefMut {
+class BorrowedRustlsPkiTypesCertificateDerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsPkiTypesCertificateDer>(_Native, ptr, len, node, epoch, lenders), RustlsPkiTypesCertificateDerRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12392,10 +12112,10 @@ class RustlsPkiTypesCertificateDer internal constructor(raw: Long, lent: Boolean
 	fun resolutionDelaySet(value: rust2.std.Duration)
 	fun timeoutSet(value: rust2.std.Duration?)
 }
-class BorrowedMoqTokioConnectResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectResolved>(ptr, len, node, epoch, lenders), MoqTokioConnectResolvedRef {
+class BorrowedMoqTokioConnectResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectResolvedRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioConnectResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectResolved>(ptr, len, node, epoch, lenders), MoqTokioConnectResolvedRefMut {
+class BorrowedMoqTokioConnectResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectResolvedRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioConnectResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioConnectResolvedRefMut {
@@ -12412,10 +12132,10 @@ class MoqTokioConnectResolved internal constructor(raw: Long, lent: Boolean = fa
 	fun redirectSet(value: moq.MoqTokioRedirect)
 	fun handoverSet(value: moq.TokioDuration?)
 }
-class BorrowedMoqTokioConnectionHandover internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionHandover>(ptr, len, node, epoch, lenders), MoqTokioConnectionHandoverRef {
+class BorrowedMoqTokioConnectionHandover internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionHandover>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionHandoverRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioConnectionHandoverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionHandover>(ptr, len, node, epoch, lenders), MoqTokioConnectionHandoverRefMut {
+class BorrowedMoqTokioConnectionHandoverMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionHandover>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionHandoverRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioConnectionHandover internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioConnectionHandoverRefMut {
@@ -12436,10 +12156,10 @@ class MoqTokioConnectionHandover internal constructor(raw: Long, lent: Boolean =
 	fun enabledSet(value: kotlin.Boolean?)
 	fun delaySet(value: moq.TokioDuration?)
 }
-class BorrowedMoqTokioWebsocketConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketConfig>(ptr, len, node, epoch, lenders), MoqTokioWebsocketConfigRef {
+class BorrowedMoqTokioWebsocketConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketConfig>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioWebsocketConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketConfig>(ptr, len, node, epoch, lenders), MoqTokioWebsocketConfigRefMut {
+class BorrowedMoqTokioWebsocketConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketConfig>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioWebsocketConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioWebsocketConfigRefMut {
@@ -12463,10 +12183,10 @@ class MoqTokioWebsocketConfig internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.JvmName("lastConnectedSet") fun lastConnectedSet(value: moq.ClockInstant?)
 	fun phaseSet(value: moq.MoqTokioConnectionPhase)
 }
-class BorrowedMoqTokioConnectionObservation internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionObservation>(ptr, len, node, epoch, lenders), MoqTokioConnectionObservationRef {
+class BorrowedMoqTokioConnectionObservation internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionObservation>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionObservationRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioConnectionObservationMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionObservation>(ptr, len, node, epoch, lenders), MoqTokioConnectionObservationRefMut {
+class BorrowedMoqTokioConnectionObservationMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionObservation>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionObservationRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioConnectionObservation internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioConnectionObservationRefMut {
@@ -12481,22 +12201,22 @@ class MoqTokioConnectionObservation internal constructor(raw: Long, lent: Boolea
 	fun statsSet(value: moq.SessionStats)
 	fun versionSet(value: moq.Version)
 }
-class BorrowedMoqTokioConnectionSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionSnapshot>(ptr, len, node, epoch, lenders), MoqTokioConnectionSnapshotRef {}
-class BorrowedMoqTokioConnectionSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionSnapshot>(ptr, len, node, epoch, lenders), MoqTokioConnectionSnapshotRefMut {}
+class BorrowedMoqTokioConnectionSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionSnapshot>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionSnapshotRef {}
+class BorrowedMoqTokioConnectionSnapshotMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionSnapshot>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionSnapshotRefMut {}
 class MoqTokioConnectionSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioConnectionSnapshotRefMut {
 	override fun close()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResolvedRef {
 	fun clone(): MoqTokioListenResolved
-	val bindGet: BorrowedOptionTokioListenBind
+	val bindGet: Ref<moq.RustOptionTokioListenBind>
 	val versionsGet: moq.BorrowedVersions
-	val implementationGet: BorrowedOptionStr
+	val implementationGet: Ref<moq.RustOptionString>
 	val timeoutGet: rust2.std.Duration?
 	val tlsGet: moq.BorrowedTokioTlsListen
 	@get:kotlin.jvm.JvmName("getPreferredV4Get") val preferredV4Get: rust2.std.SocketAddrV4?
 	val preferredV6Get: rust2.std.SocketAddrV6?
 	val lbGet: moq.BorrowedMoqTokioListenLoadBalancer
-	val resetSecretGet: BorrowedOptionPathBuf
+	val resetSecretGet: Ref<moq.RustOptionPath>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResolvedRefMut : MoqTokioListenResolvedRef {
@@ -12510,10 +12230,10 @@ class MoqTokioConnectionSnapshot internal constructor(raw: Long, lent: Boolean =
 	fun lbSet(value: moq.MoqTokioListenLoadBalancer)
 	fun resetSecretSet(value: rust2.std.PathBuf?)
 }
-class BorrowedMoqTokioListenResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenResolved>(ptr, len, node, epoch, lenders), MoqTokioListenResolvedRef {
+class BorrowedMoqTokioListenResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenResolvedRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioListenResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenResolved>(ptr, len, node, epoch, lenders), MoqTokioListenResolvedRefMut {
+class BorrowedMoqTokioListenResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenResolvedRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioListenResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioListenResolvedRefMut {
@@ -12530,10 +12250,10 @@ class MoqTokioListenResolved internal constructor(raw: Long, lent: Boolean = fal
 	fun bindSet(value: rust2.std.SocketAddr?)
 	fun tlsSet(value: kotlin.Boolean?)
 }
-class BorrowedMoqTokioTcpConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioTcpConfig>(ptr, len, node, epoch, lenders), MoqTokioTcpConfigRef {
+class BorrowedMoqTokioTcpConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioTcpConfig>(_Native, ptr, len, node, epoch, lenders), MoqTokioTcpConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioTcpConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioTcpConfig>(ptr, len, node, epoch, lenders), MoqTokioTcpConfigRefMut {
+class BorrowedMoqTokioTcpConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioTcpConfig>(_Native, ptr, len, node, epoch, lenders), MoqTokioTcpConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioTcpConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioTcpConfigRefMut {
@@ -12545,7 +12265,7 @@ class MoqTokioTcpConfig internal constructor(raw: Long, lent: Boolean = false) :
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioUnixConfigRef {
 	fun clone(): MoqTokioUnixConfig
-	val bindGet: BorrowedOptionPathBuf
+	val bindGet: Ref<moq.RustOptionPath>
 	val allowGet: moq.BorrowedMoqTokioUnixAllow
 	fun debug(): kotlin.String
 }
@@ -12553,10 +12273,10 @@ class MoqTokioTcpConfig internal constructor(raw: Long, lent: Boolean = false) :
 	fun bindSet(value: rust2.std.PathBuf?)
 	fun allowSet(value: moq.MoqTokioUnixAllow)
 }
-class BorrowedMoqTokioUnixConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioUnixConfig>(ptr, len, node, epoch, lenders), MoqTokioUnixConfigRef {
+class BorrowedMoqTokioUnixConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioUnixConfig>(_Native, ptr, len, node, epoch, lenders), MoqTokioUnixConfigRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioUnixConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioUnixConfig>(ptr, len, node, epoch, lenders), MoqTokioUnixConfigRefMut {
+class BorrowedMoqTokioUnixConfigMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioUnixConfig>(_Native, ptr, len, node, epoch, lenders), MoqTokioUnixConfigRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioUnixConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioUnixConfigRefMut {
@@ -12566,12 +12286,10 @@ class MoqTokioUnixConfig internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioUnixConfig
 	}
 }
-class BorrowedOptionMoqTokioQuicServerId internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MoqTokioQuicServerId?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MoqTokioQuicServerId?
-}
+sealed interface RustOptionMoqTokioQuicServerId
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenLoadBalancerRef {
 	fun clone(): MoqTokioListenLoadBalancer
-	val idGet: BorrowedOptionMoqTokioQuicServerId
+	val idGet: Ref<moq.RustOptionMoqTokioQuicServerId>
 	@get:kotlin.jvm.JvmName("getNonceGet") val nonceGet: rust2.std.USize?
 	val forwardGet: moq.BorrowedMoqTokioListenForward
 	fun debug(): kotlin.String
@@ -12581,10 +12299,10 @@ class BorrowedOptionMoqTokioQuicServerId internal constructor(ptr: Long, len: Lo
 	@kotlin.jvm.JvmName("nonceSet") fun nonceSet(value: rust2.std.USize?)
 	fun forwardSet(value: moq.MoqTokioListenForward)
 }
-class BorrowedMoqTokioListenLoadBalancer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenLoadBalancer>(ptr, len, node, epoch, lenders), MoqTokioListenLoadBalancerRef {
+class BorrowedMoqTokioListenLoadBalancer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenLoadBalancer>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenLoadBalancerRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioListenLoadBalancerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenLoadBalancer>(ptr, len, node, epoch, lenders), MoqTokioListenLoadBalancerRefMut {
+class BorrowedMoqTokioListenLoadBalancerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenLoadBalancer>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenLoadBalancerRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioListenLoadBalancer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioListenLoadBalancerRefMut {
@@ -12596,16 +12314,16 @@ class MoqTokioListenLoadBalancer internal constructor(raw: Long, lent: Boolean =
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResetRef {
 	fun clone(): MoqTokioListenReset
-	val secretGet: BorrowedOptionPathBuf
+	val secretGet: Ref<moq.RustOptionPath>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResetRefMut : MoqTokioListenResetRef {
 	fun secretSet(value: rust2.std.PathBuf?)
 }
-class BorrowedMoqTokioListenReset internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenReset>(ptr, len, node, epoch, lenders), MoqTokioListenResetRef {
+class BorrowedMoqTokioListenReset internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenReset>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenResetRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioListenResetMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenReset>(ptr, len, node, epoch, lenders), MoqTokioListenResetRefMut {
+class BorrowedMoqTokioListenResetMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenReset>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenResetRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioListenReset internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioListenResetRefMut {
@@ -12626,8 +12344,8 @@ class MoqTokioListenReset internal constructor(raw: Long, lent: Boolean = false)
 	@get:kotlin.jvm.JvmName("getReceiveWindowGet") val receiveWindowGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getStreamReceiveWindowGet") val streamReceiveWindowGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getSendWindowGet") val sendWindowGet: kotlin.ULong
-	val qlogGet: BorrowedOptionPathBuf
-	val keylogGet: BorrowedOptionPathBuf
+	val qlogGet: Ref<moq.RustOptionPath>
+	val keylogGet: Ref<moq.RustOptionPath>
 	fun limits(): moq.KuicLimits
 	fun debug(): kotlin.String
 }
@@ -12644,10 +12362,10 @@ class MoqTokioListenReset internal constructor(raw: Long, lent: Boolean = false)
 	fun qlogSet(value: rust2.std.PathBuf?)
 	fun keylogSet(value: rust2.std.PathBuf?)
 }
-class BorrowedMoqTokioQuicResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicResolved>(ptr, len, node, epoch, lenders), MoqTokioQuicResolvedRef {
+class BorrowedMoqTokioQuicResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicResolvedRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioQuicResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicResolved>(ptr, len, node, epoch, lenders), MoqTokioQuicResolvedRefMut {
+class BorrowedMoqTokioQuicResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicResolvedRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioQuicResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioQuicResolvedRefMut {
@@ -12662,14 +12380,13 @@ class MoqTokioQuicResolved internal constructor(raw: Long, lent: Boolean = false
 	fun enter(): moq.KuicSockAdmissionAdmitted?
 	fun drain()
 	@kotlin.jvm.JvmName("close_-kotlin") suspend fun close_(): moq.ClockInstant
-	@kotlin.jvm.JvmName("close_") suspend fun `close_-java`(): moq.ClockInstant?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface KuicSockAdmissionAdmissionRefMut : KuicSockAdmissionAdmissionRef {}
-class BorrowedKuicSockAdmissionAdmission internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockAdmissionAdmission>(ptr, len, node, epoch, lenders), KuicSockAdmissionAdmissionRef {
+class BorrowedKuicSockAdmissionAdmission internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockAdmissionAdmission>(_Native, ptr, len, node, epoch, lenders), KuicSockAdmissionAdmissionRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedKuicSockAdmissionAdmissionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockAdmissionAdmission>(ptr, len, node, epoch, lenders), KuicSockAdmissionAdmissionRefMut {
+class BorrowedKuicSockAdmissionAdmissionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockAdmissionAdmission>(_Native, ptr, len, node, epoch, lenders), KuicSockAdmissionAdmissionRefMut {
 	override fun debug(): kotlin.String
 }
 class KuicSockAdmissionAdmission internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, KuicSockAdmissionAdmissionRefMut {
@@ -12684,8 +12401,8 @@ class KuicSockAdmissionAdmission internal constructor(raw: Long, lent: Boolean =
 	fun acceptHealth(): moq.MoqTokioAcceptHealth
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioWebsocketListenerRefMut : MoqTokioWebsocketListenerRef {}
-class BorrowedMoqTokioWebsocketListener internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketListener>(ptr, len, node, epoch, lenders), MoqTokioWebsocketListenerRef {}
-class BorrowedMoqTokioWebsocketListenerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketListener>(ptr, len, node, epoch, lenders), MoqTokioWebsocketListenerRefMut {}
+class BorrowedMoqTokioWebsocketListener internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketListener>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketListenerRef {}
+class BorrowedMoqTokioWebsocketListenerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketListener>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketListenerRefMut {}
 class MoqTokioWebsocketListener internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioWebsocketListenerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(MoqTokioWebsocketErrorException::class) fun withProtocols(protocols: kotlin.collections.List<rust2.std.Str>): moq.MoqTokioWebsocketListener
@@ -12701,10 +12418,10 @@ class MoqTokioWebsocketListener internal constructor(raw: Long, lent: Boolean = 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioQuicDemuxDemuxRefMut : MoqTokioQuicDemuxDemuxRef {}
-class BorrowedMoqTokioQuicDemuxDemux internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicDemuxDemux>(ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDemuxRef {
+class BorrowedMoqTokioQuicDemuxDemux internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicDemuxDemux>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDemuxRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioQuicDemuxDemuxMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicDemuxDemux>(ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDemuxRefMut {
+class BorrowedMoqTokioQuicDemuxDemuxMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicDemuxDemux>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDemuxRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioQuicDemuxDemux internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioQuicDemuxDemuxRefMut {
@@ -12718,10 +12435,10 @@ class MoqTokioQuicDemuxDemux internal constructor(raw: Long, lent: Boolean = fal
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioServerStreamsRefMut : MoqTokioServerStreamsRef {}
-class BorrowedMoqTokioServerStreams internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioServerStreams>(ptr, len, node, epoch, lenders), MoqTokioServerStreamsRef {
+class BorrowedMoqTokioServerStreams internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioServerStreams>(_Native, ptr, len, node, epoch, lenders), MoqTokioServerStreamsRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioServerStreamsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioServerStreams>(ptr, len, node, epoch, lenders), MoqTokioServerStreamsRefMut {
+class BorrowedMoqTokioServerStreamsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioServerStreams>(_Native, ptr, len, node, epoch, lenders), MoqTokioServerStreamsRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioServerStreams internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioServerStreamsRefMut {
@@ -12737,10 +12454,10 @@ class MoqTokioServerStreams internal constructor(raw: Long, lent: Boolean = fals
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioServerQuicLimitsRefMut : MoqTokioServerQuicLimitsRef {}
-class BorrowedMoqTokioServerQuicLimits internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioServerQuicLimits>(ptr, len, node, epoch, lenders), MoqTokioServerQuicLimitsRef {
+class BorrowedMoqTokioServerQuicLimits internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioServerQuicLimits>(_Native, ptr, len, node, epoch, lenders), MoqTokioServerQuicLimitsRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioServerQuicLimitsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioServerQuicLimits>(ptr, len, node, epoch, lenders), MoqTokioServerQuicLimitsRefMut {
+class BorrowedMoqTokioServerQuicLimitsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioServerQuicLimits>(_Native, ptr, len, node, epoch, lenders), MoqTokioServerQuicLimitsRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioServerQuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioServerQuicLimitsRefMut {
@@ -12772,22 +12489,19 @@ class KuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicLimits
 	}
 }
-class BorrowedListListSocketAddr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.SocketAddr>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.SocketAddr>
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioConnectAddrRef {
 	fun clone(): MoqTokioConnectAddr
 	fun url(): moq.BorrowedUrl
-	fun addresses(): BorrowedListListSocketAddr?
+	fun addresses(): Ref<kotlin.collections.List<rust2.std.SocketAddr>>?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioConnectAddrRefMut : MoqTokioConnectAddrRef {}
-class BorrowedMoqTokioConnectAddr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectAddr>(ptr, len, node, epoch, lenders), MoqTokioConnectAddrRef {
+class BorrowedMoqTokioConnectAddr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectAddr>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectAddrRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioConnectAddrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectAddr>(ptr, len, node, epoch, lenders), MoqTokioConnectAddrRefMut {
+class BorrowedMoqTokioConnectAddrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectAddr>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectAddrRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12802,14 +12516,12 @@ class MoqTokioConnectAddr internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MoqTokioConnectErrorException::class) fun pinned(url: moq.Url, addrs: kotlin.collections.List<rust2.std.SocketAddr>): moq.MoqTokioConnectAddr
 	}
 }
-class BorrowedOptionRustlsPkiTypesDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.RustlsPkiTypesDer?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.RustlsPkiTypesDer?
-}
+sealed interface RustOptionRustlsPkiTypesDer
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsPkiTypesTrustAnchorRef {
 	fun clone(): RustlsPkiTypesTrustAnchor
 	val subjectGet: moq.BorrowedRustlsPkiTypesDer
 	val subjectPublicKeyInfoGet: moq.BorrowedRustlsPkiTypesDer
-	val nameConstraintsGet: BorrowedOptionRustlsPkiTypesDer
+	val nameConstraintsGet: Ref<moq.RustOptionRustlsPkiTypesDer>
 	fun toOwned(): moq.RustlsPkiTypesTrustAnchor
 	fun debug(): kotlin.String
 }
@@ -12818,12 +12530,12 @@ class BorrowedOptionRustlsPkiTypesDer internal constructor(ptr: Long, len: Long,
 	fun subjectPublicKeyInfoSet(value: moq.RustlsPkiTypesDer)
 	fun nameConstraintsSet(value: moq.RustlsPkiTypesDer?)
 }
-class BorrowedRustlsPkiTypesTrustAnchor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsPkiTypesTrustAnchor>(ptr, len, node, epoch, lenders), RustlsPkiTypesTrustAnchorRef {
+class BorrowedRustlsPkiTypesTrustAnchor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsPkiTypesTrustAnchor>(_Native, ptr, len, node, epoch, lenders), RustlsPkiTypesTrustAnchorRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedRustlsPkiTypesTrustAnchorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsPkiTypesTrustAnchor>(ptr, len, node, epoch, lenders), RustlsPkiTypesTrustAnchorRefMut {
+class BorrowedRustlsPkiTypesTrustAnchorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsPkiTypesTrustAnchor>(_Native, ptr, len, node, epoch, lenders), RustlsPkiTypesTrustAnchorRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12839,10 +12551,10 @@ class RustlsPkiTypesTrustAnchor internal constructor(raw: Long, lent: Boolean = 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioConnectionPhaseRefMut : MoqTokioConnectionPhaseRef {}
-class BorrowedMoqTokioConnectionPhase internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionPhase>(ptr, len, node, epoch, lenders), MoqTokioConnectionPhaseRef {
+class BorrowedMoqTokioConnectionPhase internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioConnectionPhase>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionPhaseRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioConnectionPhaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionPhase>(ptr, len, node, epoch, lenders), MoqTokioConnectionPhaseRefMut {
+class BorrowedMoqTokioConnectionPhaseMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioConnectionPhase>(_Native, ptr, len, node, epoch, lenders), MoqTokioConnectionPhaseRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioConnectionPhase internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioConnectionPhaseRefMut {
@@ -12854,12 +12566,12 @@ class MoqTokioConnectionPhase internal constructor(raw: Long, lent: Boolean = fa
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioQuicServerIdRefMut : MoqTokioQuicServerIdRef {}
-class BorrowedMoqTokioQuicServerId internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicServerId>(ptr, len, node, epoch, lenders), MoqTokioQuicServerIdRef {
+class BorrowedMoqTokioQuicServerId internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicServerId>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicServerIdRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioQuicServerIdMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicServerId>(ptr, len, node, epoch, lenders), MoqTokioQuicServerIdRefMut {
+class BorrowedMoqTokioQuicServerIdMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicServerId>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicServerIdRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -12873,8 +12585,8 @@ class MoqTokioQuicServerId internal constructor(raw: Long, lent: Boolean = false
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenForwardRef {
 	fun clone(): MoqTokioListenForward
 	val bindGet: rust2.std.SocketAddr?
-	val keyGet: BorrowedOptionPathBuf
-	val peersGet: BorrowedOptionPathBuf
+	val keyGet: Ref<moq.RustOptionPath>
+	val peersGet: Ref<moq.RustOptionPath>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenForwardRefMut : MoqTokioListenForwardRef {
@@ -12882,10 +12594,10 @@ class MoqTokioQuicServerId internal constructor(raw: Long, lent: Boolean = false
 	fun keySet(value: rust2.std.PathBuf?)
 	fun peersSet(value: rust2.std.PathBuf?)
 }
-class BorrowedMoqTokioListenForward internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenForward>(ptr, len, node, epoch, lenders), MoqTokioListenForwardRef {
+class BorrowedMoqTokioListenForward internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioListenForward>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenForwardRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioListenForwardMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenForward>(ptr, len, node, epoch, lenders), MoqTokioListenForwardRefMut {
+class BorrowedMoqTokioListenForwardMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioListenForward>(_Native, ptr, len, node, epoch, lenders), MoqTokioListenForwardRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioListenForward internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioListenForwardRefMut {
@@ -12905,10 +12617,10 @@ class RustlsClientDangerDangerousClientConfig internal constructor(raw: Long, le
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsClientResumptionRefMut : RustlsClientResumptionRef {}
-class BorrowedRustlsClientResumption internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsClientResumption>(ptr, len, node, epoch, lenders), RustlsClientResumptionRef {
+class BorrowedRustlsClientResumption internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsClientResumption>(_Native, ptr, len, node, epoch, lenders), RustlsClientResumptionRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedRustlsClientResumptionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsClientResumption>(ptr, len, node, epoch, lenders), RustlsClientResumptionRefMut {
+class BorrowedRustlsClientResumptionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsClientResumption>(_Native, ptr, len, node, epoch, lenders), RustlsClientResumptionRefMut {
 	override fun debug(): kotlin.String
 }
 class RustlsClientResumption internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RustlsClientResumptionRefMut {
@@ -12926,17 +12638,17 @@ class RustlsClientResumption internal constructor(raw: Long, lent: Boolean = fal
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsDistinguishedNameRefMut : RustlsDistinguishedNameRef {}
-class BorrowedRustlsDistinguishedName internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsDistinguishedName>(ptr, len, node, epoch, lenders), RustlsDistinguishedNameRef {
+class BorrowedRustlsDistinguishedName internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsDistinguishedName>(_Native, ptr, len, node, epoch, lenders), RustlsDistinguishedNameRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedRustlsDistinguishedNameMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsDistinguishedName>(ptr, len, node, epoch, lenders), RustlsDistinguishedNameRefMut {
+class BorrowedRustlsDistinguishedNameMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsDistinguishedName>(_Native, ptr, len, node, epoch, lenders), RustlsDistinguishedNameRefMut {
 	override fun debug(): kotlin.String
 }
 class RustlsDistinguishedName internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RustlsDistinguishedNameRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic fun inSequence(bytes: rust2.std.Bytes): moq.RustlsDistinguishedName
+		@kotlin.jvm.JvmStatic fun inSequence(bytes: rust2.std.Arg<rust2.std.Bytes>): moq.RustlsDistinguishedName
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioWebsocketResolvedRef {
@@ -12949,27 +12661,23 @@ class RustlsDistinguishedName internal constructor(raw: Long, lent: Boolean = fa
 	fun enabledSet(value: kotlin.Boolean)
 	fun delaySet(value: rust2.std.Duration)
 }
-class BorrowedMoqTokioWebsocketResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketResolved>(ptr, len, node, epoch, lenders), MoqTokioWebsocketResolvedRef {
+class BorrowedMoqTokioWebsocketResolved internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketResolvedRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioWebsocketResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketResolved>(ptr, len, node, epoch, lenders), MoqTokioWebsocketResolvedRefMut {
+class BorrowedMoqTokioWebsocketResolvedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketResolved>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketResolvedRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioWebsocketResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioWebsocketResolvedRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 }
-class BorrowedListUIntArray internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.UIntArray>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.UIntArray
-}
-class BorrowedListIntArray internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.IntArray>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.IntArray
-}
+sealed interface RustVecU32
+sealed interface RustVecI32
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioUnixAllowRef {
 	fun clone(): MoqTokioUnixAllow
-	@get:kotlin.jvm.JvmName("getUidGet") val uidGet: BorrowedListUIntArray
-	@get:kotlin.jvm.JvmName("getGidGet") val gidGet: BorrowedListUIntArray
-	val pidGet: BorrowedListIntArray
+	val uidGet: Ref<moq.RustVecU32>
+	val gidGet: Ref<moq.RustVecU32>
+	val pidGet: Ref<moq.RustVecI32>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioUnixAllowRefMut : MoqTokioUnixAllowRef {
@@ -12977,10 +12685,10 @@ class BorrowedListIntArray internal constructor(ptr: Long, len: Long, node: Long
 	@kotlin.jvm.JvmName("gidSet") fun gidSet(value: kotlin.UIntArray)
 	fun pidSet(value: kotlin.IntArray)
 }
-class BorrowedMoqTokioUnixAllow internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioUnixAllow>(ptr, len, node, epoch, lenders), MoqTokioUnixAllowRef {
+class BorrowedMoqTokioUnixAllow internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioUnixAllow>(_Native, ptr, len, node, epoch, lenders), MoqTokioUnixAllowRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioUnixAllowMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioUnixAllow>(ptr, len, node, epoch, lenders), MoqTokioUnixAllowRefMut {
+class BorrowedMoqTokioUnixAllowMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioUnixAllow>(_Native, ptr, len, node, epoch, lenders), MoqTokioUnixAllowRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioUnixAllow internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioUnixAllowRefMut {
@@ -12994,10 +12702,10 @@ class MoqTokioUnixAllow internal constructor(raw: Long, lent: Boolean = false) :
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface KuicSockAdmissionAdmittedRefMut : KuicSockAdmissionAdmittedRef {}
-class BorrowedKuicSockAdmissionAdmitted internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockAdmissionAdmitted>(ptr, len, node, epoch, lenders), KuicSockAdmissionAdmittedRef {
+class BorrowedKuicSockAdmissionAdmitted internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockAdmissionAdmitted>(_Native, ptr, len, node, epoch, lenders), KuicSockAdmissionAdmittedRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedKuicSockAdmissionAdmittedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockAdmissionAdmitted>(ptr, len, node, epoch, lenders), KuicSockAdmissionAdmittedRefMut {
+class BorrowedKuicSockAdmissionAdmittedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockAdmissionAdmitted>(_Native, ptr, len, node, epoch, lenders), KuicSockAdmissionAdmittedRefMut {
 	override fun debug(): kotlin.String
 }
 class KuicSockAdmissionAdmitted internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, KuicSockAdmissionAdmittedRefMut {
@@ -13008,11 +12716,11 @@ class KuicSockAdmissionAdmitted internal constructor(raw: Long, lent: Boolean = 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioWebsocketErrorRefMut : MoqTokioWebsocketErrorRef {}
-class BorrowedMoqTokioWebsocketError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketError>(ptr, len, node, epoch, lenders), MoqTokioWebsocketErrorRef {
+class BorrowedMoqTokioWebsocketError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioWebsocketError>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioWebsocketErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketError>(ptr, len, node, epoch, lenders), MoqTokioWebsocketErrorRefMut {
+class BorrowedMoqTokioWebsocketErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioWebsocketError>(_Native, ptr, len, node, epoch, lenders), MoqTokioWebsocketErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -13028,10 +12736,10 @@ class MoqTokioWebsocketError internal constructor(raw: Long, lent: Boolean = fal
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface KuicSockDemuxCountersRefMut : KuicSockDemuxCountersRef {}
-class BorrowedKuicSockDemuxCounters internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockDemuxCounters>(ptr, len, node, epoch, lenders), KuicSockDemuxCountersRef {
+class BorrowedKuicSockDemuxCounters internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockDemuxCounters>(_Native, ptr, len, node, epoch, lenders), KuicSockDemuxCountersRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedKuicSockDemuxCountersMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockDemuxCounters>(ptr, len, node, epoch, lenders), KuicSockDemuxCountersRefMut {
+class BorrowedKuicSockDemuxCountersMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockDemuxCounters>(_Native, ptr, len, node, epoch, lenders), KuicSockDemuxCountersRefMut {
 	override fun debug(): kotlin.String
 }
 class KuicSockDemuxCounters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, KuicSockDemuxCountersRefMut {
@@ -13047,10 +12755,10 @@ class KuicSockDemuxCounters internal constructor(raw: Long, lent: Boolean = fals
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioQuicDemuxWebRtcRefMut : MoqTokioQuicDemuxWebRtcRef {}
-class BorrowedMoqTokioQuicDemuxWebRtc internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicDemuxWebRtc>(ptr, len, node, epoch, lenders), MoqTokioQuicDemuxWebRtcRef {
+class BorrowedMoqTokioQuicDemuxWebRtc internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicDemuxWebRtc>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicDemuxWebRtcRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioQuicDemuxWebRtcMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicDemuxWebRtc>(ptr, len, node, epoch, lenders), MoqTokioQuicDemuxWebRtcRefMut {
+class BorrowedMoqTokioQuicDemuxWebRtcMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicDemuxWebRtc>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicDemuxWebRtcRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioQuicDemuxWebRtc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioQuicDemuxWebRtcRefMut {
@@ -13062,12 +12770,12 @@ class MoqTokioQuicDemuxWebRtc internal constructor(raw: Long, lent: Boolean = fa
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsPkiTypesDerRefMut : RustlsPkiTypesDerRef {}
-class BorrowedRustlsPkiTypesDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsPkiTypesDer>(ptr, len, node, epoch, lenders), RustlsPkiTypesDerRef {
+class BorrowedRustlsPkiTypesDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<RustlsPkiTypesDer>(_Native, ptr, len, node, epoch, lenders), RustlsPkiTypesDerRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedRustlsPkiTypesDerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsPkiTypesDer>(ptr, len, node, epoch, lenders), RustlsPkiTypesDerRefMut {
+class BorrowedRustlsPkiTypesDerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<RustlsPkiTypesDer>(_Native, ptr, len, node, epoch, lenders), RustlsPkiTypesDerRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -13093,10 +12801,10 @@ class RustlsPkiTypesDer internal constructor(raw: Long, lent: Boolean = false) :
 	fun localSet(value: rust2.std.IpAddr?)
 	fun dataSet(value: rust2.std.Bytes)
 }
-class BorrowedMoqTokioQuicDemuxDatagram internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicDemuxDatagram>(ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDatagramRef {
+class BorrowedMoqTokioQuicDemuxDatagram internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioQuicDemuxDatagram>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDatagramRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMoqTokioQuicDemuxDatagramMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicDemuxDatagram>(ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDatagramRefMut {
+class BorrowedMoqTokioQuicDemuxDatagramMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MoqTokioQuicDemuxDatagram>(_Native, ptr, len, node, epoch, lenders), MoqTokioQuicDemuxDatagramRefMut {
 	override fun debug(): kotlin.String
 }
 class MoqTokioQuicDemuxDatagram internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioQuicDemuxDatagramRefMut {
@@ -13107,57 +12815,55 @@ class MoqTokioQuicDemuxDatagram internal constructor(raw: Long, lent: Boolean = 
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface KuicSockDemuxPinRefMut : KuicSockDemuxPinRef {}
-class BorrowedKuicSockDemuxPin internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockDemuxPin>(ptr, len, node, epoch, lenders), KuicSockDemuxPinRef {
+class BorrowedKuicSockDemuxPin internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KuicSockDemuxPin>(_Native, ptr, len, node, epoch, lenders), KuicSockDemuxPinRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedKuicSockDemuxPinMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockDemuxPin>(ptr, len, node, epoch, lenders), KuicSockDemuxPinRefMut {
+class BorrowedKuicSockDemuxPinMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KuicSockDemuxPin>(_Native, ptr, len, node, epoch, lenders), KuicSockDemuxPinRefMut {
 	override fun debug(): kotlin.String
 }
 class KuicSockDemuxPin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, KuicSockDemuxPinRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRef : kotlin.Comparable<UrlRef> {
+	fun partialCompareTo(other: UrlRef): kotlin.Int?
+	override fun compareTo(other: UrlRef): kotlin.Int
 	fun clone(): Url
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRefMut : UrlRef {}
-class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Url>(ptr, len, node, epoch, lenders), UrlRef, kotlin.Comparable<UrlRef> {
+class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Url>(_Native, ptr, len, node, epoch, lenders), UrlRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: UrlRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Url>(ptr, len, node, epoch, lenders), UrlRefMut, kotlin.Comparable<UrlRef> {
+class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Url>(_Native, ptr, len, node, epoch, lenders), UrlRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: UrlRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UrlRefMut, kotlin.Comparable<Url> {
+class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UrlRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: moq.Url): kotlin.Int?
-	override fun compareTo(other: moq.Url): kotlin.Int
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): moq.Url
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Arg<rust2.std.Str>): moq.Url
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface JsonRef {
 	fun toText(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface JsonRefMut : JsonRef {}
-class BorrowedJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Json>(ptr, len, node, epoch, lenders), JsonRef {}
-class BorrowedJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Json>(ptr, len, node, epoch, lenders), JsonRefMut {}
+class BorrowedJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Json>(_Native, ptr, len, node, epoch, lenders), JsonRef {}
+class BorrowedJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Json>(_Native, ptr, len, node, epoch, lenders), JsonRefMut {}
 class Json internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, JsonRefMut {
 	override fun close()
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): moq.Json
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Arg<rust2.std.Str>): moq.Json
 	}
 }
 class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Instant> {
@@ -13175,11 +12881,11 @@ class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface IoErrorRefMut : IoErrorRef {}
-class BorrowedIoError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<IoError>(ptr, len, node, epoch, lenders), IoErrorRef {
+class BorrowedIoError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<IoError>(_Native, ptr, len, node, epoch, lenders), IoErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedIoErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<IoError>(ptr, len, node, epoch, lenders), IoErrorRefMut {
+class BorrowedIoErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<IoError>(_Native, ptr, len, node, epoch, lenders), IoErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -13219,6 +12925,11 @@ class RustlsCryptoProvider internal constructor(raw: Long, lent: Boolean = false
 	fun clone(): moq.RustlsCryptoProvider
 }
 interface TransportMetrics {}
+sealed interface RustSliceBytes {
+	companion object {
+		@kotlin.jvm.JvmStatic fun of(value: kotlin.collections.List<rust2.std.Bytes>): rust2.std.Arg<RustSliceBytes>
+	}
+}
 class ClockElapsedException(@get:kotlin.jvm.JvmName("getError-kotlin") val error: moq.ClockElapsed) : Exception() {
 	override val message: String
 	companion object {}
@@ -13317,8 +13028,8 @@ suspend fun clockSleep(duration: rust2.std.Duration)
 @kotlin.jvm.JvmName("clockSleepUntil-kotlin") suspend fun clockSleepUntil(at: moq.ClockInstant)
 @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun <T> clockTimeout(duration: rust2.std.Duration, future: suspend () -> T): T
 @kotlin.jvm.JvmName("clockTimeoutAt-kotlin") @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun <T> clockTimeoutAt(deadline: moq.ClockInstant, future: suspend () -> T): T
-fun pathEscape(content: rust2.std.Str): rust2.std.Str
-fun pathUnescape(segment: rust2.std.Str): rust2.std.Str
+fun pathEscape(content: Ref<Str>): rust2.std.Str
+fun pathUnescape(segment: Ref<Str>): rust2.std.Str
 val SERVERDEFAULTTIMEOUT: rust2.std.Duration
 @kotlin.jvm.Throws(DecodeErrorException::class) fun varintDecodeQuic(r: rust2.std.Mut<rust2.std.Bytes>): kotlin.ULong
 @kotlin.jvm.JvmName("varintEncodeQuic") @kotlin.jvm.Throws(EncodeErrorException::class) fun varintEncodeQuic(value: kotlin.ULong, w: rust2.std.Mut<rust2.std.Bytes>)
@@ -13332,24 +13043,245 @@ val HANGCONTAINERMAXAGE: rust2.std.Duration
 fun hangContainerTrackInfo(priority: kotlin.Byte): moq.TrackInfo
 val MUXCONTAINERDELAYMAX: rust2.std.Duration
 val MUXRATERETRY: rust2.std.Duration
-@kotlin.jvm.Throws(TokioTlsErrorException::class) fun tokioTlsParseFingerprint(value: rust2.std.Str): ArrayU8x32
+@kotlin.jvm.Throws(TokioTlsErrorException::class) fun tokioTlsParseFingerprint(value: rust2.std.Arg<rust2.std.Str>): ArrayU8x32
 fun tokioOriginSpawn(): moq.OriginProducer
 fun transportMemoryPair(config: moq.TransportMemoryConfig): kotlin.Pair<moq.TransportMemorySession, moq.TransportMemorySession>
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecAacConfig(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecAacConfig(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
 val MUXCODECANNEXBSTARTCODE: rust2.std.Bytes
-@kotlin.jvm.JvmName("muxCodecAnnexbFromLengthPrefixed-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbFromLengthPrefixed(payload: rust2.std.Bytes, lengthSize: rust2.std.USize, prefix: rust2.std.Bytes?): rust2.std.Bytes
-fun muxCodecAnnexbBuildPrefix(nals: kotlin.collections.List<rust2.std.Bytes>): rust2.std.Bytes
-@kotlin.jvm.JvmName("muxCodecAnnexbLengthPrefixedToAnnexb-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbLengthPrefixedToAnnexb(data: rust2.std.Bytes, lengthSize: rust2.std.USize, out: rust2.std.Mut<rust2.std.Bytes>)
-@kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbAfterStartCode(b: rust2.std.Bytes): rust2.std.USize?
-fun muxCodecAnnexbFindStartCode(b: rust2.std.Bytes): kotlin.Pair<rust2.std.USize, rust2.std.USize>?
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecFlacConfig(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH264Config(buf: rust2.std.Bytes): moq.HangCatalogVideoConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH265Config(buf: rust2.std.Bytes): moq.HangCatalogVideoConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecMp3Config(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
+@kotlin.jvm.JvmName("muxCodecAnnexbFromLengthPrefixed-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbFromLengthPrefixed(payload: rust2.std.Arg<rust2.std.Bytes>, lengthSize: rust2.std.USize, prefix: rust2.std.Bytes?): rust2.std.Bytes
+fun muxCodecAnnexbBuildPrefix(nals: rust2.std.Arg<moq.RustSliceBytes>): rust2.std.Bytes
+@kotlin.jvm.JvmName("muxCodecAnnexbLengthPrefixedToAnnexb-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbLengthPrefixedToAnnexb(data: rust2.std.Arg<rust2.std.Bytes>, lengthSize: rust2.std.USize, out: rust2.std.Mut<rust2.std.Bytes>)
+@kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbAfterStartCode(b: rust2.std.Arg<rust2.std.Bytes>): rust2.std.USize?
+fun muxCodecAnnexbFindStartCode(b: rust2.std.Arg<rust2.std.Bytes>): kotlin.Pair<rust2.std.USize, rust2.std.USize>?
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecFlacConfig(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH264Config(buf: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogVideoConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH265Config(buf: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogVideoConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecMp3Config(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
 val MUXCODECOPUSWARMUP: rust2.std.Duration
-fun muxCodecOpusPacketSamples(packet: rust2.std.Bytes): kotlin.UInt?
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecOpusConfig(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxContainerMp4Repair(file: java.nio.channels.SeekableByteChannel, chapters: kotlin.collections.List<moq.MuxContainerMp4Chapter>): moq.MuxContainerMp4Finish?
+fun muxCodecOpusPacketSamples(packet: rust2.std.Arg<rust2.std.Bytes>): kotlin.UInt?
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecOpusConfig(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxContainerMp4Repair(file: java.nio.channels.SeekableByteChannel, chapters: rust2.std.Arg<kotlin.collections.List<moq.MuxContainerMp4Chapter>>): moq.MuxContainerMp4Finish?
+@kotlin.jvm.JvmName("copy_slice_mux_container_mp4_Chapter") fun Ref<kotlin.collections.List<moq.MuxContainerMp4Chapter>>.copy(): kotlin.collections.List<moq.MuxContainerMp4Chapter>
+@kotlin.jvm.JvmName("asRef_slice_mux_container_mp4_Chapter") fun kotlin.collections.List<moq.MuxContainerMp4Chapter>.asRef(): Ref<kotlin.collections.List<moq.MuxContainerMp4Chapter>>
+@kotlin.jvm.JvmName("copy_slice_bytes") fun Ref<moq.RustSliceBytes>.copy(): kotlin.collections.List<rust2.std.Bytes>
+@kotlin.jvm.JvmName("asRefSliceBytes") fun kotlin.collections.List<rust2.std.Bytes>.asRefSliceBytes(): Ref<moq.RustSliceBytes>
+@kotlin.jvm.JvmName("copy_vec_i32") fun Ref<moq.RustVecI32>.copy(): kotlin.IntArray
+@kotlin.jvm.JvmName("copy_vec_u32") fun Ref<moq.RustVecU32>.copy(): kotlin.UIntArray
+@kotlin.jvm.JvmName("copy_option_rustls_pki_types_Der") fun Ref<moq.RustOptionRustlsPkiTypesDer>.copy(): moq.RustlsPkiTypesDer?
+@kotlin.jvm.JvmName("copy_slice_socket_addr") fun Ref<kotlin.collections.List<rust2.std.SocketAddr>>.copy(): kotlin.collections.List<rust2.std.SocketAddr>
+@kotlin.jvm.JvmName("copy_option_moq_tokio_quic_ServerId") fun Ref<moq.RustOptionMoqTokioQuicServerId>.copy(): moq.MoqTokioQuicServerId?
+@kotlin.jvm.JvmName("copy_vec_rustls_pki_types_TrustAnchor") fun Ref<moq.RustVecRustlsPkiTypesTrustAnchor>.copy(): kotlin.collections.List<moq.RustlsPkiTypesTrustAnchor>
+@kotlin.jvm.JvmName("copy_vec_vec_u8") fun Ref<moq.RustVecVecU8>.copy(): kotlin.collections.List<rust2.std.Bytes>
+@kotlin.jvm.JvmName("copy_slice_moq_tokio_connect_Addr") fun Ref<kotlin.collections.List<moq.MoqTokioConnectAddr>>.copy(): kotlin.collections.List<moq.MoqTokioConnectAddr>
+@kotlin.jvm.JvmName("copy_map_tuple_u16_mux_container_ts_stats_Stream") fun Ref<moq.RustMapTupleU16MuxContainerTsStatsStream>.copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, moq.MuxContainerTsStatsStream>>
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_stats_Release") fun Ref<moq.RustOptionMuxContainerTsStatsRelease>.copy(): moq.MuxContainerTsStatsRelease?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_stats_Snapshot") fun Ref<moq.RustOptionMuxContainerTsStatsSnapshot>.copy(): moq.MuxContainerTsStatsSnapshot?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_PesPacket") fun Ref<moq.RustOptionMuxContainerTsPesPacket>.copy(): moq.MuxContainerTsPesPacket?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_Verbatim") fun Ref<moq.RustOptionMuxContainerTsVerbatim>.copy(): moq.MuxContainerTsVerbatim?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_PassthroughTrack") fun Ref<moq.RustOptionMuxContainerTsPassthroughTrack>.copy(): moq.MuxContainerTsPassthroughTrack?
+@kotlin.jvm.JvmName("copy_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry") fun Ref<moq.RustMapTupleU16MapTupleU8MuxContainerTsSiEntry>.copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, kotlin.collections.List<kotlin.Pair<kotlin.UByte, moq.MuxContainerTsSiEntry>>>>
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_Program") fun Ref<moq.RustOptionMuxContainerTsProgram>.copy(): moq.MuxContainerTsProgram?
+@kotlin.jvm.JvmName("copy_vec_mux_container_ts_Descriptor") fun Ref<moq.RustVecMuxContainerTsDescriptor>.copy(): kotlin.collections.List<moq.MuxContainerTsDescriptor>
+@kotlin.jvm.JvmName("copy_map_tuple_string_mux_container_ts_Track") fun Ref<moq.RustMapTupleStringMuxContainerTsTrack>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.MuxContainerTsTrack>>
+@kotlin.jvm.JvmName("copy_slice_mux_container_Frame") fun Ref<kotlin.collections.List<moq.MuxContainerFrame>>.copy(): kotlin.collections.List<moq.MuxContainerFrame>
+@kotlin.jvm.JvmName("asRef_slice_mux_container_Frame") fun kotlin.collections.List<moq.MuxContainerFrame>.asRef(): Ref<kotlin.collections.List<moq.MuxContainerFrame>>
+@kotlin.jvm.JvmName("copy_mux_container_Frame") fun Ref<moq.MuxContainerFrame>.copy(): moq.MuxContainerFrame
+fun moq.MuxContainerFrame.asRef(): Ref<moq.MuxContainerFrame>
+@kotlin.jvm.JvmName("copy_vec_bytes") fun Ref<moq.RustVecBytes>.copy(): kotlin.collections.List<rust2.std.Bytes>
+@kotlin.jvm.JvmName("copy_option_origin_Producer") fun Ref<moq.RustOptionOriginProducer>.copy(): moq.OriginProducer?
+@kotlin.jvm.JvmName("copy_option_origin_Consumer") fun Ref<moq.RustOptionOriginConsumer>.copy(): moq.OriginConsumer?
+@kotlin.jvm.JvmName("copy_option_tokio_tls_Serve") fun Ref<moq.RustOptionTokioTlsServe>.copy(): moq.TokioTlsServe?
+@kotlin.jvm.JvmName("copy_option_tokio_listen_Bind") fun Ref<moq.RustOptionTokioListenBind>.copy(): moq.TokioListenBind?
+@kotlin.jvm.JvmName("copy_vec_Version") fun Ref<moq.RustVecVersion>.copy(): kotlin.collections.List<moq.Version>
+@kotlin.jvm.JvmName("copy_vec_auth_Token") fun Ref<moq.RustVecAuthToken>.copy(): kotlin.collections.List<moq.AuthToken>
+@kotlin.jvm.JvmName("copy_option_Url") fun Ref<moq.RustOptionUrl>.copy(): moq.Url?
+@kotlin.jvm.JvmName("copy_slice_rustls_pki_types_CertificateDer") fun Ref<kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>>.copy(): kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>
+@kotlin.jvm.JvmName("copy_option_path") fun Ref<moq.RustOptionPath>.copy(): rust2.std.PathBuf?
+@kotlin.jvm.JvmName("copy_option_tokio_tls_Identity") fun Ref<moq.RustOptionTokioTlsIdentity>.copy(): moq.TokioTlsIdentity?
+@kotlin.jvm.JvmName("copy_vec_string") fun Ref<moq.RustVecString>.copy(): kotlin.collections.List<rust2.std.Str>
+@kotlin.jvm.JvmName("copy_vec_path") fun Ref<moq.RustVecPath>.copy(): kotlin.collections.List<rust2.std.PathBuf>
+@kotlin.jvm.JvmName("copy_option_mux_catalog_Timebase_Ext") fun Ref<moq.RustOptionMuxCatalogTimebaseExt>.copy(): moq.MuxCatalogTimebaseExt?
+@kotlin.jvm.JvmName("copy_option_mux_catalog_Timebase_Extra") fun Ref<moq.RustOptionMuxCatalogTimebaseExtra>.copy(): moq.MuxCatalogTimebaseExtra?
+@kotlin.jvm.JvmName("copy_option_mux_catalog_Timebase") fun Ref<moq.RustOptionMuxCatalogTimebase>.copy(): moq.MuxCatalogTimebase?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_VideoCodec") fun Ref<moq.RustOptionHangCatalogVideoCodec>.copy(): moq.HangCatalogVideoCodec?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Stereo") fun Ref<moq.RustOptionHangCatalogStereo>.copy(): moq.HangCatalogStereo?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Projection") fun Ref<moq.RustOptionHangCatalogProjection>.copy(): moq.HangCatalogProjection?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Color") fun Ref<moq.RustOptionHangCatalogColor>.copy(): moq.HangCatalogColor?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Display") fun Ref<moq.RustOptionHangCatalogDisplay>.copy(): moq.HangCatalogDisplay?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_VideoConfig") fun Ref<moq.RustMapTupleStringHangCatalogVideoConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogVideoConfig>>
+@kotlin.jvm.JvmName("copy_hang_catalog_TextRole") fun Ref<moq.HangCatalogTextRole>.copy(): moq.HangCatalogTextRole
+@kotlin.jvm.JvmName("copy_hang_catalog_TextFormat") fun Ref<moq.HangCatalogTextFormat>.copy(): moq.HangCatalogTextFormat
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_TextConfig") fun Ref<moq.RustMapTupleStringHangCatalogTextConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_JsonConfig") fun Ref<moq.RustMapTupleStringHangCatalogJsonConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>
+@kotlin.jvm.JvmName("copy_json_map_tuple_string_Json") fun Ref<moq.RustJsonMapTupleStringJson>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
+@kotlin.jvm.JvmName("copy_hang_catalog_Mode") fun Ref<moq.HangCatalogMode>.copy(): moq.HangCatalogMode
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_BinaryConfig") fun Ref<moq.RustMapTupleStringHangCatalogBinaryConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>
+@kotlin.jvm.JvmName("copy_option_bytes") fun Ref<moq.RustOptionBytes>.copy(): rust2.std.Bytes?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_AudioLayout") fun Ref<moq.RustOptionHangCatalogAudioLayout>.copy(): moq.HangCatalogAudioLayout?
+@kotlin.jvm.JvmName("copy_option_string") fun Ref<moq.RustOptionString>.copy(): rust2.std.Str?
+@kotlin.jvm.JvmName("copy_option_path_Relative") fun Ref<moq.RustOptionPathRelative>.copy(): moq.PathRelative?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_AudioConfig") fun Ref<moq.RustMapTupleStringHangCatalogAudioConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
+@kotlin.jvm.JvmName("copy_map_tuple_string_u64") fun Ref<moq.RustMapTupleStringU64>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>
+@kotlin.jvm.JvmName("copy_vec_hang_health_Evidence") fun Ref<moq.RustVecHangHealthEvidence>.copy(): kotlin.collections.List<moq.HangHealthEvidence>
+@kotlin.jvm.JvmName("copy_option_hang_echo_Arrival") fun Ref<moq.RustOptionHangEchoArrival>.copy(): moq.HangEchoArrival?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_echo_Rendition") fun Ref<moq.RustMapTupleStringHangEchoRendition>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>
+@kotlin.jvm.JvmName("copy_string") fun Ref<moq.RustString>.copy(): rust2.std.Str
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_stats_Rendition") fun Ref<moq.RustMapTupleStringHangStatsRendition>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
+@kotlin.jvm.JvmName("copy_vec_track_Range") fun Ref<moq.RustVecTrackRange>.copy(): kotlin.collections.List<moq.TrackRange>
+@kotlin.jvm.JvmName("copy_option_Identity") fun Ref<moq.RustOptionIdentity>.copy(): moq.Identity?
+@kotlin.jvm.JvmName("copy_vec_stats_SessionEntry") fun Ref<moq.RustVecStatsSessionEntry>.copy(): kotlin.collections.List<moq.StatsSessionEntry>
+@kotlin.jvm.JvmName("copy_vec_stats_TrafficEntry") fun Ref<moq.RustVecStatsTrafficEntry>.copy(): kotlin.collections.List<moq.StatsTrafficEntry>
+@kotlin.jvm.JvmName("copy_setup_Token") fun Ref<moq.SetupToken>.copy(): moq.SetupToken
+@kotlin.jvm.JvmName("copy_option_bandwidth_Limit") fun Ref<moq.RustOptionBandwidthLimit>.copy(): moq.BandwidthLimit?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_Include") fun Ref<moq.RustMapTupleStringHangCatalogInclude>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogInclude>>
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Echo") fun Ref<moq.RustOptionHangCatalogEcho>.copy(): moq.HangCatalogEcho?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Stats") fun Ref<moq.RustOptionHangCatalogStats>.copy(): moq.HangCatalogStats?
+@kotlin.jvm.JvmName("copy_mux_container_fmp4_Chunk") fun Ref<moq.MuxContainerFmp4Chunk>.copy(): moq.MuxContainerFmp4Chunk
+fun moq.MuxContainerFmp4Chunk.asRef(): Ref<moq.MuxContainerFmp4Chunk>
+@kotlin.jvm.JvmName("mux_container_fmp4_Chunk_data") fun Ref<moq.MuxContainerFmp4Chunk>.data(): BorrowedBytes
+@kotlin.jvm.JvmName("copy_tokio_listen_Bind") fun Ref<moq.TokioListenBind>.copy(): moq.TokioListenBind
+fun moq.TokioListenBind.asRef(): Ref<moq.TokioListenBind>
+@kotlin.jvm.JvmName("tokio_listen_Bind_resolve") @kotlin.jvm.Throws(IoErrorException::class) fun Ref<moq.TokioListenBind>.resolve(): rust2.std.SocketAddr
+@kotlin.jvm.JvmName("copy_hang_catalog_VideoCodec") fun Ref<moq.HangCatalogVideoCodec>.copy(): moq.HangCatalogVideoCodec
+fun moq.HangCatalogVideoCodec.asRef(): Ref<moq.HangCatalogVideoCodec>
+@kotlin.jvm.JvmName("hang_catalog_VideoCodec_kind") fun Ref<moq.HangCatalogVideoCodec>.kind(): moq.HangCatalogVideoCodecKind
+@kotlin.jvm.JvmName("copy_hang_catalog_AudioCodec") fun Ref<moq.HangCatalogAudioCodec>.copy(): moq.HangCatalogAudioCodec
+fun moq.HangCatalogAudioCodec.asRef(): Ref<moq.HangCatalogAudioCodec>
+@kotlin.jvm.JvmName("hang_catalog_AudioCodec_kind") fun Ref<moq.HangCatalogAudioCodec>.kind(): moq.HangCatalogAudioCodecKind
+@kotlin.jvm.JvmName("copy_StreamError") fun Ref<moq.StreamError>.copy(): moq.StreamError
+fun moq.StreamError.asRef(): Ref<moq.StreamError>
+@kotlin.jvm.JvmName("StreamError_toCode") fun Ref<moq.StreamError>.toCode(): kotlin.UInt
+@kotlin.jvm.JvmName("copy_SessionError") fun Ref<moq.SessionError>.copy(): moq.SessionError
+fun moq.SessionError.asRef(): Ref<moq.SessionError>
+@kotlin.jvm.JvmName("SessionError_toCode") fun Ref<moq.SessionError>.toCode(): kotlin.UInt
+@kotlin.jvm.JvmName("copy_mux_codec_opus_Mapping") fun Ref<moq.MuxCodecOpusMapping>.copy(): moq.MuxCodecOpusMapping
+fun moq.MuxCodecOpusMapping.asRef(): Ref<moq.MuxCodecOpusMapping>
+@kotlin.jvm.JvmName("mux_codec_opus_Mapping_table") fun Ref<moq.MuxCodecOpusMapping>.table(): BorrowedBytes
+@kotlin.jvm.JvmName("copy_mux_codec_flac_Config") fun Ref<moq.MuxCodecFlacConfig>.copy(): moq.MuxCodecFlacConfig
+fun moq.MuxCodecFlacConfig.asRef(): Ref<moq.MuxCodecFlacConfig>
+@kotlin.jvm.JvmName("mux_codec_flac_Config_encodeStreamInfo") fun Ref<moq.MuxCodecFlacConfig>.encodeStreamInfo(): rust2.std.Bytes
+@kotlin.jvm.JvmName("mux_codec_flac_Config_description") fun Ref<moq.MuxCodecFlacConfig>.description(): rust2.std.Bytes
+@kotlin.jvm.JvmName("copy_hang_container_Frame") fun Ref<moq.HangContainerFrame>.copy(): moq.HangContainerFrame
+fun moq.HangContainerFrame.asRef(): Ref<moq.HangContainerFrame>
+@kotlin.jvm.JvmName("hang_container_Frame_encode") @kotlin.jvm.Throws(HangErrorException::class) fun Ref<moq.HangContainerFrame>.encode(buf: rust2.std.Mut<rust2.std.Bytes>)
+@kotlin.jvm.JvmName("hang_container_Frame_writeTo") @kotlin.jvm.Throws(HangErrorException::class) fun Ref<moq.HangContainerFrame>.writeTo(group: moq.GroupProducerRefMut)
+@kotlin.jvm.JvmName("copy_hang_catalog_Priorities-kotlin") fun Ref<moq.HangCatalogPriorities>.copy(): moq.HangCatalogPriorities
+@kotlin.jvm.JvmName("asMut_hang_catalog_Priorities-kotlin") fun moq.HangCatalogPriorities.asMut(): RefMut<moq.HangCatalogPriorities>
+@kotlin.jvm.JvmName("hang_catalog_Priorities_catalogSet") fun RefMut<moq.HangCatalogPriorities>.catalogSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("hang_catalog_Priorities_textSet") fun RefMut<moq.HangCatalogPriorities>.textSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("hang_catalog_Priorities_audioSet") fun RefMut<moq.HangCatalogPriorities>.audioSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("hang_catalog_Priorities_videoSet") fun RefMut<moq.HangCatalogPriorities>.videoSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("copy_track_Position") fun Ref<moq.TrackPosition>.copy(): moq.TrackPosition
+fun moq.TrackPosition.asMut(): RefMut<moq.TrackPosition>
+@kotlin.jvm.JvmName("track_Position_groupSet") fun RefMut<moq.TrackPosition>.groupSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("track_Position_frameSet") fun RefMut<moq.TrackPosition>.frameSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_transport_Limits") fun Ref<moq.TransportLimits>.copy(): moq.TransportLimits
+fun moq.TransportLimits.asMut(): RefMut<moq.TransportLimits>
+@kotlin.jvm.JvmName("transport_Limits_receiveWindowSet") fun RefMut<moq.TransportLimits>.receiveWindowSet(value: rust2.std.NonZeroU64?)
+@kotlin.jvm.JvmName("copy_transport_ReceiveWindow") fun Ref<moq.TransportReceiveWindow>.copy(): moq.TransportReceiveWindow
+fun moq.TransportReceiveWindow.asMut(): RefMut<moq.TransportReceiveWindow>
+@kotlin.jvm.JvmName("transport_ReceiveWindow_connectionSet") fun RefMut<moq.TransportReceiveWindow>.connectionSet(value: rust2.std.NonZeroU64?)
+@kotlin.jvm.JvmName("transport_ReceiveWindow_streamSet") fun RefMut<moq.TransportReceiveWindow>.streamSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_stats_Withdrawals") fun Ref<moq.StatsWithdrawals>.copy(): moq.StatsWithdrawals
+fun moq.StatsWithdrawals.asMut(): RefMut<moq.StatsWithdrawals>
+@kotlin.jvm.JvmName("stats_Withdrawals_deadSet") fun RefMut<moq.StatsWithdrawals>.deadSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Withdrawals_drainSet") fun RefMut<moq.StatsWithdrawals>.drainSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Withdrawals_add") fun RefMut<moq.StatsWithdrawals>.add(other: moq.StatsWithdrawals)
+@kotlin.jvm.JvmName("copy_stats_Routes") fun Ref<moq.StatsRoutes>.copy(): moq.StatsRoutes
+fun moq.StatsRoutes.asMut(): RefMut<moq.StatsRoutes>
+@kotlin.jvm.JvmName("stats_Routes_changedSet") fun RefMut<moq.StatsRoutes>.changedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Routes_rewrittenSet") fun RefMut<moq.StatsRoutes>.rewrittenSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Routes_sentSet") fun RefMut<moq.StatsRoutes>.sentSet(value: moq.StatsWithdrawals)
+@kotlin.jvm.JvmName("stats_Routes_receivedSet") fun RefMut<moq.StatsRoutes>.receivedSet(value: moq.StatsWithdrawals)
+@kotlin.jvm.JvmName("stats_Routes_refusedSet") fun RefMut<moq.StatsRoutes>.refusedSet(value: moq.StatsRouteRefusals)
+@kotlin.jvm.JvmName("stats_Routes_closedSet") fun RefMut<moq.StatsRoutes>.closedSet(value: moq.StatsRouteCloses)
+@kotlin.jvm.JvmName("stats_Routes_add") fun RefMut<moq.StatsRoutes>.add(other: moq.StatsRoutes)
+@kotlin.jvm.JvmName("copy_stats_RouteRefusals") fun Ref<moq.StatsRouteRefusals>.copy(): moq.StatsRouteRefusals
+fun moq.StatsRouteRefusals.asMut(): RefMut<moq.StatsRouteRefusals>
+@kotlin.jvm.JvmName("stats_RouteRefusals_pathSet") fun RefMut<moq.StatsRouteRefusals>.pathSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteRefusals_scopeSet") fun RefMut<moq.StatsRouteRefusals>.scopeSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteRefusals_loopedSet") fun RefMut<moq.StatsRouteRefusals>.loopedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteRefusals_add") fun RefMut<moq.StatsRouteRefusals>.add(other: moq.StatsRouteRefusals)
+@kotlin.jvm.JvmName("copy_stats_RouteCloses") fun Ref<moq.StatsRouteCloses>.copy(): moq.StatsRouteCloses
+fun moq.StatsRouteCloses.asMut(): RefMut<moq.StatsRouteCloses>
+@kotlin.jvm.JvmName("stats_RouteCloses_stalledSet") fun RefMut<moq.StatsRouteCloses>.stalledSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_overrunSet") fun RefMut<moq.StatsRouteCloses>.overrunSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_malformedSet") fun RefMut<moq.StatsRouteCloses>.malformedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_roleSet") fun RefMut<moq.StatsRouteCloses>.roleSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_unaskedSet") fun RefMut<moq.StatsRouteCloses>.unaskedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_otherSet") fun RefMut<moq.StatsRouteCloses>.otherSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_add") fun RefMut<moq.StatsRouteCloses>.add(other: moq.StatsRouteCloses)
+@kotlin.jvm.JvmName("copy_stats_Refusals") fun Ref<moq.StatsRefusals>.copy(): moq.StatsRefusals
+fun moq.StatsRefusals.asMut(): RefMut<moq.StatsRefusals>
+@kotlin.jvm.JvmName("stats_Refusals_refusedSet") fun RefMut<moq.StatsRefusals>.refusedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_unavailableSet") fun RefMut<moq.StatsRefusals>.unavailableSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_requestSet") fun RefMut<moq.StatsRefusals>.requestSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_forbiddenSet") fun RefMut<moq.StatsRefusals>.forbiddenSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_membershipSet") fun RefMut<moq.StatsRefusals>.membershipSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_expiredSet") fun RefMut<moq.StatsRefusals>.expiredSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_add") fun RefMut<moq.StatsRefusals>.add(other: moq.StatsRefusals)
+@kotlin.jvm.JvmName("copy_stats_Failures") fun Ref<moq.StatsFailures>.copy(): moq.StatsFailures
+fun moq.StatsFailures.asMut(): RefMut<moq.StatsFailures>
+@kotlin.jvm.JvmName("stats_Failures_idleTimeoutSet") fun RefMut<moq.StatsFailures>.idleTimeoutSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_transportSet") fun RefMut<moq.StatsFailures>.transportSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_applicationSet") fun RefMut<moq.StatsFailures>.applicationSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_expiredSet") fun RefMut<moq.StatsFailures>.expiredSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_add") fun RefMut<moq.StatsFailures>.add(other: moq.StatsFailures)
+@kotlin.jvm.JvmName("copy_stats_Totals") fun Ref<moq.StatsTotals>.copy(): moq.StatsTotals
+fun moq.StatsTotals.asMut(): RefMut<moq.StatsTotals>
+@kotlin.jvm.JvmName("stats_Totals_txSet") fun RefMut<moq.StatsTotals>.txSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Totals_rxSet") fun RefMut<moq.StatsTotals>.rxSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Totals_txMessagesSet") fun RefMut<moq.StatsTotals>.txMessagesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Totals_rxMessagesSet") fun RefMut<moq.StatsTotals>.rxMessagesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_stats_Activity") fun Ref<moq.StatsActivity>.copy(): moq.StatsActivity
+fun moq.StatsActivity.asMut(): RefMut<moq.StatsActivity>
+@kotlin.jvm.JvmName("stats_Activity_idleSet") fun RefMut<moq.StatsActivity>.idleSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Activity_activeSet") fun RefMut<moq.StatsActivity>.activeSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_stats_Presence") fun Ref<moq.StatsPresence>.copy(): moq.StatsPresence
+fun moq.StatsPresence.asMut(): RefMut<moq.StatsPresence>
+@kotlin.jvm.JvmName("stats_Presence_sessionsRefusedSet") fun RefMut<moq.StatsPresence>.sessionsRefusedSet(value: moq.StatsRefusals)
+@kotlin.jvm.JvmName("stats_Presence_sessionsFailedSet") fun RefMut<moq.StatsPresence>.sessionsFailedSet(value: moq.StatsFailures)
+@kotlin.jvm.JvmName("stats_Presence_requestsSet") fun RefMut<moq.StatsPresence>.requestsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_sessionsStartedSet") fun RefMut<moq.StatsPresence>.sessionsStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_sessionsEndedSet") fun RefMut<moq.StatsPresence>.sessionsEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_sentBytesSet") fun RefMut<moq.StatsPresence>.sentBytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_receivedBytesSet") fun RefMut<moq.StatsPresence>.receivedBytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_announcesPeakSet") fun RefMut<moq.StatsPresence>.announcesPeakSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_subscriptionsPeakSet") fun RefMut<moq.StatsPresence>.subscriptionsPeakSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_wireTxSet") fun RefMut<moq.StatsPresence>.wireTxSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_wireRxSet") fun RefMut<moq.StatsPresence>.wireRxSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_wireLostSet") fun RefMut<moq.StatsPresence>.wireLostSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditStallsSet") fun RefMut<moq.StatsPresence>.creditStallsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditStalledUsSet") fun RefMut<moq.StatsPresence>.creditStalledUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditHeldReadersUsSet") fun RefMut<moq.StatsPresence>.creditHeldReadersUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditHeldEvictedUsSet") fun RefMut<moq.StatsPresence>.creditHeldEvictedUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_cwndBlockedUsSet") fun RefMut<moq.StatsPresence>.cwndBlockedUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_pacingBlockedUsSet") fun RefMut<moq.StatsPresence>.pacingBlockedUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_routesSet") fun RefMut<moq.StatsPresence>.routesSet(value: moq.StatsRoutes)
+@kotlin.jvm.JvmName("stats_Presence_rebaseWire") fun RefMut<moq.StatsPresence>.rebaseWire(start: moq.StatsPresence)
+@kotlin.jvm.JvmName("stats_Presence_add") fun RefMut<moq.StatsPresence>.add(other: moq.StatsPresence)
+@kotlin.jvm.JvmName("copy_stats_Traffic") fun Ref<moq.StatsTraffic>.copy(): moq.StatsTraffic
+fun moq.StatsTraffic.asMut(): RefMut<moq.StatsTraffic>
+@kotlin.jvm.JvmName("stats_Traffic_announcesStartedSet") fun RefMut<moq.StatsTraffic>.announcesStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_announcesEndedSet") fun RefMut<moq.StatsTraffic>.announcesEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_announcedBytesSet") fun RefMut<moq.StatsTraffic>.announcedBytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_broadcastsStartedSet") fun RefMut<moq.StatsTraffic>.broadcastsStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_broadcastsEndedSet") fun RefMut<moq.StatsTraffic>.broadcastsEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_subscriptionsStartedSet") fun RefMut<moq.StatsTraffic>.subscriptionsStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_subscriptionsEndedSet") fun RefMut<moq.StatsTraffic>.subscriptionsEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_fetchesSet") fun RefMut<moq.StatsTraffic>.fetchesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_bytesSet") fun RefMut<moq.StatsTraffic>.bytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_framesSet") fun RefMut<moq.StatsTraffic>.framesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_groupsSet") fun RefMut<moq.StatsTraffic>.groupsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_datagramsSet") fun RefMut<moq.StatsTraffic>.datagramsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_inflatedSet") fun RefMut<moq.StatsTraffic>.inflatedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_staleSet") fun RefMut<moq.StatsTraffic>.staleSet(value: moq.StatsContent)
+@kotlin.jvm.JvmName("stats_Traffic_add") fun RefMut<moq.StatsTraffic>.add(other: moq.StatsTraffic)
+@kotlin.jvm.JvmName("copy_stats_Content") fun Ref<moq.StatsContent>.copy(): moq.StatsContent
+fun moq.StatsContent.asMut(): RefMut<moq.StatsContent>
+@kotlin.jvm.JvmName("stats_Content_bytesSet") fun RefMut<moq.StatsContent>.bytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Content_framesSet") fun RefMut<moq.StatsContent>.framesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Content_groupsSet") fun RefMut<moq.StatsContent>.groupsSet(value: kotlin.ULong)
 interface StartSeekable {
 	fun seekStart(offset: ULong): ULong
 	interface Java {
@@ -13361,15 +13293,80 @@ interface StartSeekable {
 package dalvik.annotation.optimization
 @Retention(AnnotationRetention.BINARY) @Target(AnnotationTarget.FUNCTION) annotation class FastNative
 
+// rust2/std/handle.kt
+@RuntimeApi class __Handle(owner: Any, @kotlin.jvm.JvmField val raw: Long, private val free: __Drop?, private val type: String, private val drop: __Checked? = null, @kotlin.jvm.JvmField internal val roots: kotlin.Array<__Handle>? = null) {
+	fun hold(): Int
+	fun release(slot: Int)
+	fun close(owner: Any)
+	fun end()
+	fun abandon()
+	inline fun <R> hold(block: (Long) -> R): R
+}
+@RuntimeApi object __Keep {
+	@kotlin.jvm.JvmField val REFERENCE = try { java.lang.ref.Reference::class.java.getMethod("reachabilityFence", Any::class.java) true } catch (e: NoSuchMethodException) { false }
+	fun fence(o: Any?)
+}
+@RuntimeApi fun interface __Drop {
+	fun drop(raw: Long)
+}
+@RuntimeApi interface __Checked {
+	fun close(raw: Long, closing: __Handle?)
+	fun drain(raw: Long): Boolean
+}
+
+// rust2/std/refs.kt
+@RuntimeApi interface __Library {
+	fun __copy(ptr: Long, len: Long, node: Long, epoch: Long): ByteArray
+}
+open class Ref<T> @RuntimeApi constructor(private val __library: __Library, ptr: Long, @RuntimeApi @get:kotlin.jvm.JvmSynthetic val __len: Long, @RuntimeApi @get:kotlin.jvm.JvmSynthetic val __node: Long, @RuntimeApi @get:kotlin.jvm.JvmSynthetic val __epoch: Long, private val __lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String? = null, free: __Drop? = null) : AutoCloseable, Arg<T> {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val __borrow: __Handle
+	final override fun close()
+	@RuntimeApi @kotlin.jvm.JvmSynthetic fun __of(library: __Library, kind: String): __Handle
+}
+open class RefMut<T> @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String? = null, free: __Drop? = null) : Ref<T>(library, ptr, len, node, epoch, lenders, kind, free)
+class BorrowedStr @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: __Drop? = null) : Ref<Str>(library, ptr, len, node, epoch, lenders, "str", free) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	fun copy(): Str
+}
+class BorrowedStrMut @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(library, ptr, len, node, epoch, lenders, "str") {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	fun copy(): Str
+}
+class BorrowedBytes @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: __Drop? = null) : Ref<Bytes>(library, ptr, len, node, epoch, lenders, "[u8]", free) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	fun toByteArray(): ByteArray
+	fun copy(): Bytes
+}
+class BorrowedBytesMut @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(library, ptr, len, node, epoch, lenders, "[u8]") {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	fun toByteArray(): ByteArray
+	fun copy(): Bytes
+}
+
 // rust2/std/std.kt
 @kotlin.jvm.JvmField val ABI: Int
-@kotlin.RequiresOptIn("only rust2's generated bindings use this, which changes with rust2-std's ABI", kotlin.RequiresOptIn.Level.ERROR) @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY) @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.CLASS, kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY)
+@kotlin.RequiresOptIn("only rust2's generated bindings use this, which changes with rust2-std's ABI", kotlin.RequiresOptIn.Level.ERROR) @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY) @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.CLASS, kotlin.annotation.AnnotationTarget.CONSTRUCTOR, kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY)
 annotation class RuntimeApi
 fun interface Waker {
 	fun wake()
 }
 class Mut<T>(var value: T)
-class Bytes private constructor(private val array: ByteArray?, private val direct: java.nio.ByteBuffer?, private val lent: Lent?, private val offset: Int, val size: Int) {
+interface Arg<out T> {
+	companion object {
+		@kotlin.jvm.JvmStatic fun <T> of(value: T): Arg<T>
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("ofUnsigned") fun of(value: UShortArray): Arg<UShortArray>
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("ofUnsigned") fun of(value: UIntArray): Arg<UIntArray>
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("ofUnsigned") fun of(value: ULongArray): Arg<ULongArray>
+	}
+}
+@RuntimeApi @kotlin.jvm.JvmSynthetic @kotlin.Suppress("UNCHECKED_CAST") fun <T> viewed(arg: Arg<T>): T
+class Bytes private constructor(private val array: ByteArray?, private val direct: java.nio.ByteBuffer?, private val lent: Lent?, private val offset: Int, val size: Int) : Arg<Bytes> {
 	constructor(bytes: ByteArray)
 	constructor(buffer: java.nio.ByteBuffer)
 	operator fun get(index: Int): Byte
@@ -13490,7 +13487,7 @@ class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(bytes: ByteArray): PathBuf
 	}
 }
-class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Comparable<Str> {
+class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Comparable<Str>, Arg<Str> {
 	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val bytes: ByteArray
 	constructor(text: String)
 	constructor(utf8: ByteArray)

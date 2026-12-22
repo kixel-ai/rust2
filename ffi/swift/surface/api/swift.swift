@@ -339,6 +339,11 @@ public func asRef_slice_Point(_ value: [Point]) -> Ref<RustValue_api_slice_Point
 extension Ref where T == RustValue_api_slice_Point {
 	@inlinable public func clone() throws(CheckError) -> [Point]
 }
+public enum RustValue_api_slice_Seat {}
+public func intoRef_slice_Seat(_ value: [Seat]) throws(CheckError) -> Ref<RustValue_api_slice_Seat>
+extension Ref where T == RustValue_api_slice_Seat {
+	@inlinable public func clone() throws(CheckError) -> [Seat]
+}
 public enum RustValue_api_slice_Ticket {}
 public func asRef_slice_Ticket(_ value: [Ticket]) -> Ref<RustValue_api_slice_Ticket>
 extension Ref where T == RustValue_api_slice_Ticket {
@@ -611,6 +616,7 @@ public struct Label: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(name: Swift.String, at: Point?, ttl: RustDuration?)
 	public var debugDescription: Swift.String { get }
 	public static func == (a: Label, b: Label) -> Swift.Bool
+	public func words() throws(CallError<BorrowError<Ref<RustValue_api_string>>>) -> (Ref<RustStr>, Ref<RustStr>?)
 }
 public struct Note: Sendable, CustomDebugStringConvertible, Equatable {
 	public var text: Swift.String?
@@ -1094,6 +1100,7 @@ public struct Walk: Sendable, CustomDebugStringConvertible, Equatable {
 	public static func == (a: Walk, b: Walk) -> Swift.Bool
 	@inlinable public static func `default`() -> Walk
 	@inlinable public mutating func step(_ n: Swift.UInt32, _ last: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt32
+	public mutating func feed(_ text: borrowing Ref<RustStr>) throws(CheckError) -> Ref<RustStr>
 }
 public struct Cell: Sendable, CustomDebugStringConvertible, Hashable {
 	public var row: Swift.UInt32
@@ -2852,6 +2859,53 @@ extension KeyIndexRef where Self: ~Copyable {
 }
 public struct KeyIndex: ~Copyable, @unchecked Sendable {
 	public static func new(_ keys: consuming UniqueArray<Key>) throws(CheckError) -> KeyIndex
+}
+public protocol LexiconRef: ~Copyable {
+	func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+}
+public protocol LexiconRefMut: LexiconRef, ~Copyable {
+	mutating func _withLexiconMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_mut) throws -> R) throws -> R
+}
+extension Lexicon: LexiconRefMut {
+	@inlinable public func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+	@inlinable public func _withLexiconMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_mut) throws -> R) throws -> R
+}
+extension Ref: LexiconRef where T == Lexicon {
+	@inlinable public func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+}
+extension RefMut: LexiconRef, LexiconRefMut where T == Lexicon {
+	@inlinable public func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+	@inlinable public mutating func _withLexiconMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_mut) throws -> R) throws -> R
+}
+extension LexiconRef where Self: ~Copyable {}
+extension LexiconRefMut where Self: ~Copyable {}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func words() throws(CheckError) -> [Swift.String]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func cows() throws(CheckError) -> [Swift.String]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func lent() throws(CheckError) -> [Swift.String]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func either(_ n: Swift.UInt32) throws(CheckError) -> RustResult<Swift.String, Swift.String>?
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func last() throws(CheckError) -> Swift.String?
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func boxed() throws(CheckError) -> Swift.String
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func bytes() throws(CheckError) -> [Bytes]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func pairs() throws(CheckError) -> [(Swift.String, Swift.String)]
+}
+public struct Lexicon: ~Copyable, @unchecked Sendable {
+	@inlinable public static func `default`() -> Lexicon
+	@inlinable public static func new() -> Lexicon
 }
 public protocol AreaRef: ~Copyable {
 	func _withArea<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Area_ref) throws -> R) throws -> R
@@ -5033,6 +5087,7 @@ public func tickets(_ entries: [(Swift.String, Ticket)]) -> [(Swift.String, Tick
 @inlinable public func reissue(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
 @inlinable public func reissueLent(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
 @inlinable public func seat(_ mark: Mark, _ row: Swift.UInt32) throws(CheckError) -> Seat
+@inlinable public func frontSeat(_ seats: borrowing Ref<RustValue_api_slice_Seat>) throws(CheckError) -> Ref<Seat>?
 public func admit(_ entry: consuming Tuple4<Counter, Mark, Seat, Choice>) throws(CheckError) -> Swift.UInt64
 public func choose(_ choice: Choice) throws(CheckError) -> Swift.UInt64
 public func heft(_ marked: (Mark, Bytes), _ lent: borrowing Ref<Parcel>, _ moved: consuming Tuple2<Counter, Bytes>) throws(CheckError) -> Swift.UInt64

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x1ebab191d00fe117ULL)
+#define API_CONTRACT ((uint64_t)0xc07ae5917c8ddaaaULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -173,6 +173,9 @@ typedef struct api_Satchel_mut { api_Satchel_ref shared; } api_Satchel_mut;
 typedef struct api_KeyIndex api_KeyIndex;
 typedef struct api_KeyIndex_ref { std_ref raw; } api_KeyIndex_ref;
 typedef struct api_KeyIndex_mut { api_KeyIndex_ref shared; } api_KeyIndex_mut;
+typedef struct api_Lexicon api_Lexicon;
+typedef struct api_Lexicon_ref { std_ref raw; } api_Lexicon_ref;
+typedef struct api_Lexicon_mut { api_Lexicon_ref shared; } api_Lexicon_mut;
 typedef struct api_Area api_Area;
 typedef struct api_Area_ref { std_ref raw; } api_Area_ref;
 typedef struct api_Area_mut { api_Area_ref shared; } api_Area_mut;
@@ -577,6 +580,16 @@ typedef struct api_vec_Rung {
 	void *owner;
 } api_vec_Rung;
 void api_vec_Rung_free(api_vec_Rung vec);
+typedef struct api_Seat {
+	api_Mark *mark;
+	uint32_t row;
+} api_Seat;
+typedef struct api_vec_Seat {
+	const api_Seat *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Seat;
+void api_vec_Seat_free(api_vec_Seat vec);
 typedef struct api_vec_Shape {
 	const api_Shape *ptr;
 	size_t len;
@@ -951,6 +964,16 @@ typedef struct api_vec_tuple_string_Ticket {
 	void *owner;
 } api_vec_tuple_string_Ticket;
 void api_vec_tuple_string_Ticket_free(api_vec_tuple_string_Ticket vec);
+typedef struct api_tuple_string_string {
+	std_buf _0;
+	std_buf _1;
+} api_tuple_string_string;
+typedef struct api_vec_tuple_string_string {
+	const api_tuple_string_string *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_string_string;
+void api_vec_tuple_string_string_free(api_vec_tuple_string_string vec);
 typedef struct api_tuple_string_u32 {
 	std_buf _0;
 	uint32_t _1;
@@ -1169,6 +1192,10 @@ typedef struct api_option_Reading {
 	bool some;
 	api_Reading value;
 } api_option_Reading;
+typedef struct api_option_Seat {
+	bool some;
+	api_Seat value;
+} api_option_Seat;
 typedef struct api_option_Shape {
 	bool some;
 	api_Shape value;
@@ -1212,6 +1239,15 @@ typedef struct api_option_polar_Point {
 	bool some;
 	api_polar_Point value;
 } api_option_polar_Point;
+typedef struct api_result_string_string {
+	bool ok;
+	std_buf value;
+	std_buf error;
+} api_result_string_string;
+typedef struct api_option_result_string_string {
+	bool some;
+	api_result_string_string value;
+} api_option_result_string_string;
 typedef struct api_tuple_Counter {
 	api_Counter *_0;
 } api_tuple_Counter;
@@ -1303,10 +1339,6 @@ typedef struct api_option_u64 {
 	bool some;
 	uint64_t value;
 } api_option_u64;
-typedef struct api_Seat {
-	api_Mark *mark;
-	uint32_t row;
-} api_Seat;
 typedef enum api_Choice_tag {
 	API_CHOICE_EMPTY = 0,
 	API_CHOICE_PICKED = 1,
@@ -2266,6 +2298,10 @@ typedef struct api_slice_Point_ref { std_ref raw; } api_slice_Point_ref;
 API_MUST_USE api_slice_Point_ref api_slice_Point_as_ref(api_vec_Point value);
 API_MUST_USE api_vec_Point api_slice_Point_clone_ref(api_slice_Point_ref value, std_status *status);
 void api_slice_Point_ref_free(api_slice_Point_ref value);
+typedef struct api_slice_Seat_ref { std_ref raw; } api_slice_Seat_ref;
+API_MUST_USE api_slice_Seat_ref api_slice_Seat_into_ref(api_vec_Seat value, std_status *status);
+API_MUST_USE api_vec_Seat api_slice_Seat_clone_ref(api_slice_Seat_ref value, std_status *status);
+void api_slice_Seat_ref_free(api_slice_Seat_ref value);
 typedef struct api_slice_Ticket_ref { std_ref raw; } api_slice_Ticket_ref;
 API_MUST_USE api_slice_Ticket_ref api_slice_Ticket_as_ref(api_vec_Ticket value);
 API_MUST_USE api_vec_Ticket api_slice_Ticket_clone_ref(api_slice_Ticket_ref value, std_status *status);
@@ -2517,6 +2553,8 @@ int32_t api_Point_get_x(void);
 void api_Label_free(api_Label *self);
 bool api_Label_eq(const api_Label *a, const api_Label *b);
 API_MUST_USE std_buf api_Label_debug(const api_Label *self);
+API_MUST_USE bool api_Label_words(const api_Label *self, std_buf *out0, std_buf *out1, std_buf *err);
+API_MUST_USE bool api_Label_words_ref(api_Label_ref self, std_str_ref *out0, std_str_ref *out1, api_string_ref *err, std_status *status);
 void api_Note_free(api_Note *self);
 bool api_Note_eq(const api_Note *a, const api_Note *b);
 API_MUST_USE std_buf api_Note_debug(const api_Note *self);
@@ -2793,6 +2831,8 @@ API_MUST_USE std_buf api_Walk_debug(const api_Walk *self);
 API_MUST_USE api_Walk api_Walk_default(void);
 uint32_t api_Walk_step(api_Walk *self, uint32_t n, std_buf last);
 uint32_t api_Walk_step_ref(api_Walk_mut self, uint32_t n, api_str_arg last, std_status *status);
+API_MUST_USE std_buf api_Walk_feed(api_Walk *self, std_buf text);
+std_str_ref api_Walk_feed_ref(api_Walk_mut self, std_str_ref text, std_status *status);
 void api_Cell_free(api_Cell *self);
 bool api_Cell_eq(const api_Cell *a, const api_Cell *b);
 uint64_t api_Cell_hash(const api_Cell *self);
@@ -3749,6 +3789,33 @@ static inline api_KeyIndex_mut api_KeyIndex_as_mut(api_KeyIndex *self) {
 API_MUST_USE api_KeyIndex *api_KeyIndex_new(api_vec_Key keys, std_status *status);
 bool api_KeyIndex_contains(const api_KeyIndex *self, const api_Key *key, std_status *status);
 bool api_KeyIndex_contains_ref(api_KeyIndex_ref self, api_Key_ref key, std_status *status);
+void api_Lexicon_free(api_Lexicon *self);
+static inline api_Lexicon_ref api_Lexicon_as_ref(const api_Lexicon *self) {
+	api_Lexicon_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Lexicon_mut api_Lexicon_as_mut(api_Lexicon *self) {
+	api_Lexicon_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Lexicon *api_Lexicon_default(void);
+API_MUST_USE api_Lexicon *api_Lexicon_new(void);
+API_MUST_USE api_vec_string api_Lexicon_words(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_words_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_cows(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_cows_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_lent(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_lent_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_option_result_string_string api_Lexicon_either(const api_Lexicon *self, uint32_t n, std_status *status);
+API_MUST_USE api_option_result_string_string api_Lexicon_either_ref(api_Lexicon_ref self, uint32_t n, std_status *status);
+API_MUST_USE std_buf api_Lexicon_last(const api_Lexicon *self, std_status *status);
+API_MUST_USE std_buf api_Lexicon_last_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE std_buf api_Lexicon_boxed(const api_Lexicon *self, std_status *status);
+API_MUST_USE std_buf api_Lexicon_boxed_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_bytes api_Lexicon_bytes(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_bytes api_Lexicon_bytes_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_tuple_string_string api_Lexicon_pairs(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_tuple_string_string api_Lexicon_pairs_ref(api_Lexicon_ref self, std_status *status);
 void api_Counter_free(api_Counter *self);
 void api_Counter_drop(api_Counter *self, std_status *status);
 static inline api_Counter_ref api_Counter_as_ref(const api_Counter *self) {
@@ -5004,6 +5071,8 @@ API_MUST_USE api_vec_tuple_string_Ticket api_tickets(api_vec_tuple_string_Ticket
 api_Ticket api_reissue(api_Ticket ticket, api_Ticket (*swap)(void *data, api_Ticket), void *swap_data);
 api_Ticket api_reissue_lent(api_Ticket ticket, api_Ticket (*swap)(void *data, api_Ticket), void *swap_data);
 API_MUST_USE api_Seat api_seat(const api_Mark *mark, uint32_t row, std_status *status);
+API_MUST_USE api_option_Seat api_front_seat(api_vec_Seat seats, std_status *status);
+api_Seat_ref api_front_seat_ref(api_slice_Seat_ref seats, std_status *status);
 uint64_t api_admit(api_tuple_Counter_Mark_Seat_Choice entry, std_status *status);
 uint64_t api_choose(api_Choice choice, std_status *status);
 uint64_t api_heft(api_tuple_Mark_bytes marked, api_Parcel lent, api_tuple_Counter_bytes moved, std_status *status);

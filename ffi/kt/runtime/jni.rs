@@ -568,6 +568,63 @@ pub unsafe fn passed(env: *mut JNIEnv, held: jobject, owner: jlong, start: jint,
 	rt::Buf::vec(region(env, held, start, len))
 }
 
+/// Bytes a call only reads, freed after it.
+pub struct Held(pub rt::Buf);
+
+impl Drop for Held {
+	fn drop(&mut self) {
+		// SAFETY: [`passed`] made it for this call, which kept none of it.
+		unsafe { self.0.free() }
+	}
+}
+
+/// Bytes Kotlin passes as a `Bytes` holds them, copied into a buffer of this library's own,
+/// which it can lend from: [`passed`] may share another library's.
+///
+/// # Safety
+/// As [`passed`].
+pub unsafe fn copied(env: *mut JNIEnv, held: jobject, owner: jlong, start: jint, len: jint) -> rt::Buf {
+	rt::Buf::vec(match owner {
+		0 => region(env, held, start, len),
+		DIRECT_OWNER => direct(env, held, start, len),
+		// SAFETY: the caller's contract.
+		_ => unsafe { range(owner, start, len) }.to_vec(),
+	})
+}
+
+/// Set Kotlin's `long[]` `slots` to the borrow `loan` and the owner of the buffer it borrows.
+pub fn lent_buf(env: *mut JNIEnv, into: jlongArray, loan: rt::BytesRef, owner: *mut c_void) {
+	let [ptr, len, node, epoch] = words(loan.raw);
+	slots(env, into, &[ptr, len, node, epoch, owner as usize as i64]);
+}
+
+/// The words Kotlin holds a borrow in.
+pub fn words(loan: rt::Ref) -> [i64; 4] {
+	[
+		loan.ptr as usize as i64,
+		loan.len as i64,
+		loan.node as usize as i64,
+		loan.epoch_and_kind as i64,
+	]
+}
+
+/// The borrow Kotlin holds in the words [`words`] made.
+pub fn loan(ptr: jlong, len: jlong, node: jlong, epoch: jlong) -> rt::Ref {
+	rt::Ref {
+		ptr: ptr as usize as _,
+		len: len as usize,
+		node: node as usize as _,
+		epoch_and_kind: epoch as u64,
+	}
+}
+
+/// Write the borrow `loan` for Kotlin to read as its words.
+pub fn put_loan(w: &mut Writer, loan: rt::Ref) {
+	for word in words(loan) {
+		w.put(word);
+	}
+}
+
 /// A new `byte[]` holding `bytes`.
 pub fn array(env: *mut JNIEnv, bytes: &[u8]) -> jbyteArray {
 	// SAFETY: `bytes` holds its length in bytes.

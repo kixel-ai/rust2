@@ -416,6 +416,94 @@ The getter kept the GIL before too, and is 3 ns slower. The handle return frees 
 replaces, whose drop is not proven, so it still releases the GIL once a call, which is most of its
 time on four threads.
 
+### Python's direct glue
+
+Python's extension called the C functions through `#[repr(C)]` copies of each value. It now reads
+each argument into the Rust value, calls the facade's own function, and writes the result, through
+shared entries that every function of the same types uses.
+
+Measured 2026-12-22 on **azure-arm** (Neoverse-V3, CPython 3.14.10), against moq `ad55afde`: before
+is rust2 `6dacc067`, after is this change. Both run this change's program. Instructions are of the whole
+case under stock Callgrind 3.27.1 between the program's own hooks, as swole refuses aarch64. Wall
+times alternated for 6 runs a side at a load average of 19 to 31: the median and range, in ns per
+call. The counts are the steadier comparison.
+
+| case | instructions before | after | change | wall before | wall after |
+|---|---:|---:|---:|---|---|
+| handle call | 16,446,301 | 16,415,433 | -0.2% | 155 (155-162) | 160 (158-161) |
+| u64 getter | 8,644,935 | 8,144,750 | -5.8% | 75 (75-76) | 72 (72-73) |
+| record return | 22,645,553 | 22,405,464 | -1.1% | 210 (202-215) | 201 (197-211) |
+| record return, bounded | 14,624,633 | 13,624,638 | -6.8% | 98 (97-100) | 98 (98-99) |
+| borrow return, bounded | 17,394,685 | 16,864,540 | -3.0% | 114 (114-115) | 113 (113-114) |
+| handle return, bounded | 31,206,096 | 30,665,909 | -1.7% | 251 (248-252) | 239 (238-239) |
+| object return | 17,755,219 | 17,205,275 | -3.1% | 130 (112-134) | 113 (112-131) |
+| `field` | 9,208,674 | 9,018,794 | -2.1% | 79 (76-87) | 77 (76-78) |
+| write | 45,100,615 | 37,299,060 | -17.3% | 611 (605-626) | 569 (566-588) |
+| stamped write | 115,728,841 | 107,169,115 | -7.4% | 1,074 (1,048-1,099) | 1,034 (1,031-1,098) |
+| ready read | 148,998,004 | 131,801,867 | -11.5% | 1,577 (1,540-1,618) | 1,486 (1,477-1,504) |
+| woken read | 1,358,957,360 | 1,340,736,395 | -1.3% | 12,949 (12,889-12,994) | 12,637 (12,605-12,711) |
+| reader loop | 1,128,381,797 | 1,110,717,520 | -1.6% | 11,034 (10,957-11,069) | 10,762 (10,737-10,788) |
+
+| throughput, MB/s | instructions before | after | change | before | after |
+|---|---:|---:|---:|---|---|
+| 100 B | 3,072,328,871 | 2,728,178,958 | -11.2% | 62 (61-63) | 66 (66-66) |
+| 1 KiB | 1,043,595,611 | 926,381,584 | -11.2% | 595 (585-603) | 634 (622-648) |
+| 16 KiB | 70,951,913 | 64,013,898 | -9.8% | 7,810 (7,542-7,992) | 8,240 (7,981-8,509) |
+| 64 KiB | 23,942,094 | 22,208,181 | -7.2% | 20,478 (19,127-22,123) | 22,230 (20,136-23,582) |
+| 1 MiB | 44,864,880 | 44,334,871 | -1.2% | 35,100 (19,100-38,400) | 34,500 (25,500-36,500) |
+
+The program's 1 MiB case lasts 8 ms and falls into a slow mode on either side, so its row is the
+median and range of 5 processes, each the median of 55 repeats.
+
+| what Python's build takes | before | after |
+|---|---:|---:|
+| `python/libmoq.so`, as built | 49,404,384 B | 45,797,792 B |
+| the same, stripped | 40,181,208 B | 35,069,432 B |
+| `api` fixture's extension, optimized | 8,068,328 B | 6,146,056 B |
+| generated Rust it compiles | 19,265,923 B | 8,529,297 B |
+| of which `src/python/` | 7,415,734 B | 8,527,714 B |
+| glue crate's fat LTO release `rustc`, user time, once each | 352 s | 270 s |
+
+`src/python/` is larger as text, since it holds the checks and moves the C functions made for it.
+The C functions, now in `src/c.rs`, are no part of a Python build, which cut the glue crate's
+type-check from 27.0 s to 11.0 s.
+
+Conversions on the `api` fixture's optimized extension, in and out, alternating 5 runs a side, the
+median and range in ns:
+
+| conversion | before | after |
+|---|---|---|
+| `array.array` of 4 `i64` | 433 (431-435) | 198 (197-203) |
+| of 1,000 | 770 (770-775) | 617 (616-622) |
+| of 65,536 | 44,402 (44,024-44,539) | 43,558 (21,084-43,770) |
+| 100 arrays of 8 `u32` in, one out | 8,233 (8,216-8,258) | 3,902 (3,875-3,923) |
+| `Duration` | 251 (250-252) | 224 (223-227) |
+| `Scalar` | 221 (220-221) | 188 (187-191) |
+| `IPv4Address` | 664 (663-670) | 401 (396-404) |
+| `IPv6Address` | 712 (708-718) | 572 (570-574) |
+| two socket addresses | 509 (505-512) | 497 (491-500) |
+| a record of `NonZero`s, out | 951 (948-952) | 756 (753-768) |
+
+`Str`, `Scalar`, `NonZero` and `Duration` still make a plain value first and then the subclass's
+copy of it: the stable ABI has no way to fill a subclass of a builtin in place.
+
+Records stay Python classes with `__slots__`, whose slots the glue reads and writes at the offsets
+their class gives, rather than native types. Medians of 9 runs in ns, for a record of 3 fields:
+
+| CPython | made and freed, by name (before) | by offset (after) | native type | made in Python, slots | native, no keywords |
+|---|---:|---:|---:|---:|---:|
+| 3.11 | 50 | 26 | 22 | 92 | 54 |
+| 3.12 | 55 | 30 | 22 | 103 | 59 |
+| 3.13 | 53 | 28 | 22 | 97 | 56 |
+| 3.14 | 56 | 29 | 25 | 75 | 71 |
+
+Reading a field in Python costs the same, 8 to 10 ns. moq has 204 record classes, 167 of them an
+enum's variants, which each need a base of the enum's too.
+
+The maintainer settled both on 2026-12-22, over the 2026-12-14 plan for the direct glue: records stay
+`__slots__` classes, as a native type saves about 4 ns a record on 3.14, and the four wrappers keep
+their two allocations, so that one `cp311-abi3` wheel serves every CPython.
+
 ## Kotlin on ART
 
 `just ffi bench-android` runs `export.kt` on HotSpot on the host and, shrunk by R8 with the
@@ -1603,7 +1691,8 @@ behind it:
 - `track.info()` costs 1.16x, or 121 ns. It crosses between JavaScript and Rust seven
   times: three calls, and four back into `@rust2/std` for the private fields Node-API
   cannot reach. The previous addon did those four in generated JavaScript around each
-  call, which the direct exports leave out.
+  call, which the direct exports leave out. The maintainer accepted this cost on
+  2026-12-22 rather than generate those wrappers again.
 - A write alone costs 1.05x here, and 0.97x to 1.03x looped by itself. The read after it
   more than makes it up.
 - The field rows cost 1.07x to 1.46x, but time different work. The previous addon and Web
@@ -1987,6 +2076,10 @@ rows moved within their spread.
 - **Tried and dropped.** Trimming `std.hpp`'s includes moved its compile from 0.62 (0.60 to
   0.70) to 0.59 s (0.55 to 0.69). Go freeing small buffers in batches took a ready read from
   618 to 593 but a lone string from 133 to 162, and held buffers its contract frees at once.
+- **`#cgo noescape` and `#cgo nocallback` earn no place.** On go1.27.4 (Ryzen 9 9950X, median of
+  6 runs of 3M calls) both together took a call passing a Go status pointer from 26.5 to 22.3 ns
+  and removed its one allocation, `noescape` alone changed nothing, and `nocallback` alone made
+  a plain getter about 1 ns slower. The glue already keeps the status on the C side.
 - **Left as they were, too small to show.** The word a Swift class handle allocates for its
   state costs 5.6 ns (5.1 to 6.4) of a 100 ns clone, and storing it inline needs macOS 15's
   `Atomic`. Boxing the waker of each poll of a Swift future costs 13.2 ns (13.0 to 13.2), where

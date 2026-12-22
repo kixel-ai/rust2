@@ -46,7 +46,7 @@ def workloads():
     """name: (tree, directory, command, file each edit rewrites)."""
     test = moq()["test"]
     vango = [f"-p{n}" for n in ("vango", "vango-cache", "vango-exec", "vango-shim", "vangod")]
-    drivers = [f"-prust2-{n}" for n in ("extract", "lite", "pure", "ts", "vm")]
+    drivers = [f"-prust2-{n}" for n in ("extract", "lite", "ts", "vm")]
     fused = ["--config", "build.rustc-workspace-wrapper='clippy-driver'"]
     host = "x86_64-unknown-linux-gnu" if platform.machine() == "x86_64" else "aarch64-unknown-linux-gnu"
     return {

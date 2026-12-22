@@ -277,7 +277,7 @@ The tables retain historical measurements for the removed `--yolo` and `--yolo -
 ### Vango workspace runs
 
 One warm edit per cell on desktop, pinned to a P-core with nightly 2026-11-12. Cells show **user + system CPU seconds / billions of retired user instructions** for the whole command.
-The temporary manifests disable integration tests and doctests so native vango runs the same library tests as Cargo and the VM. Native vango uses `--host` because this host lacks unprivileged user namespaces. All vango runs use local fingerprints with the daemon disabled. The harness restores the original `PATH` inside `perf stat` so perf's helper directory cannot invalidate build scripts.
+The temporary manifests disable integration tests and doctests so native vango runs the same library tests as Cargo and the VM. Native vango ran with `--no-sandbox --real-time` because this host lacks unprivileged user namespaces. The script now uses the strict defaults, which need them and add sandbox setup to each run. All vango runs use local fingerprints with the daemon disabled. The harness restores the original `PATH` inside `perf stat` so perf's helper directory cannot invalidate build scripts.
 
 | selection | incremental Cargo | native vango | --yolo | --yolo --prove | --mir |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -965,9 +965,9 @@ Medians in seconds except token waits in µs. The barrier, preparation and wait 
 
 Cargo finished rust2 at the binary in all 24 pairs. Vango still needed the binary digest for integration-test lookup, then compilation and linking. Its last group always contained the last compile. Even foreknowledge buys only the preparation interval. In the Link series Vango needed a median 2.565 s lead with LLD and 5.422 s with GNU including overhead. It reached the binary 2.452 and 3.325 s later at the paired median. The serial tail explains only part of the gap.
 
-On moq another link becomes limiting if the nine-member group moves earlier. In the Link series the paired tail difference ranged from +1.74 to +15.28 s with LLD and −10.79 to +17.49 s with GNU. Even zero preparation leaves median wall gaps of 2.62 and 1.10 s respectively. Every matched series has a positive median residual after zero preparation. Stop profiling preparation. Shared-host variation, including a 12.93 s Vango command residual, leaves parity open.
+On moq another link becomes limiting if the nine-member group moves earlier. In the Link series the paired tail difference ranged from +1.74 to +15.28 s with LLD and −10.79 to +17.49 s with GNU. Even zero preparation leaves median wall gaps of 2.62 and 1.10 s respectively. Every matched series has a positive median residual after zero preparation. Stop profiling preparation. Shared-host variation, including a 12.93 s Vango command residual, leaves parity unproven.
 
-For the next run reserve a quiet Linux host with a systemd user manager, delegated cgroup v2 and `kernel.perf_event_paranoid <= 1`. Check `quest gate admit --probe` for other running commands before starting.
+To reproduce, use a quiet Linux host with a systemd user manager, delegated cgroup v2 and `kernel.perf_event_paranoid <= 1`. Check `quest gate admit --probe` for other running commands before starting.
 
 ```bash
 QUEST_GATE_STAGE=finish nix develop .#build-experiments --command quest gate bench/build/vango-tail.sh
@@ -1042,7 +1042,7 @@ One run per row on 2026-12-16, bare-metal Ubuntu 26.04 x86_64, Intel Core Ultra 
 | shim test-run | 37.2 | 76.8 | 0 | 329 | 0.8 | 0.4 | 0 | 2 |
 | shim edit | 8.3 | 58.4 | 1.5 | 289 | 1.5 | 5.4 | 0.1 | 29 |
 
-Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with Cargo’s `--no-fail-fast` and Vango’s `--no-clippy --allow-warnings --host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
+Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with Cargo’s `--no-fail-fast` and Vango’s `--no-clippy --allow-warnings --no-sandbox --real-time`. Quinn now runs sandboxed with only `--real-time`. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
 
 [Parity](vango-parity.py) matched every target, test name and outcome for all three drivers. Tokio with `full` covered 187 integration targets, 2,331 passes and 69 ignored tests overall. Quinn with default features built ring and recorded 23 passes and four ignored tests. Reports, logs and parity diffs are in `.tmp/vango-bench/<corpus>/`.
 
@@ -1303,7 +1303,7 @@ On 2026-12-15 on Fedora x86-64 (32 logical CPUs), sharing eight workers across t
 Build `cargo build --release --locked -p vango` in the rust2 dev shell at [the baseline](https://github.com/kixel-ai/rust2/commit/83e01e8ea03d02d3baf1394b663489aee0441d0f) and with this change. In that shell unset `RUSTC_WRAPPER` and `RUSTC_WORKSPACE_WRAPPER`, give each workspace its own unchanged `CARGO_TARGET_DIR`, and run each command once to warm the build, then three times with each binary. Use the median wall and median user plus system seconds from `/usr/bin/time -f '%e %U %S'`. All timed builds had only fresh actions and `--no-cache` forced real test execution.
 
 - In [moq](https://github.com/moq-dev/moq/commit/ba3ee366bb223ebe83987ab2d02ebce0a0187bc9), run `vango test --no-cache -j8 -p moq-json -p moq-audio`.
-- In rust2, run `vango test --no-cache -j8 -p rust2-ir -p rust2-c -p rust2-cpp --host`. Use `--no-sandbox --real-time` before the change. Two rust2-c path tests write into the checkout, which the default sandbox mounts read-only.
+- In rust2, run `vango test --no-cache -j8 -p rust2-ir -p rust2-c -p rust2-cpp --no-sandbox --real-time`. Two rust2-c path tests write into the checkout, which the default sandbox mounts read-only.
 
 ## Third-party opt-level in vango
 
@@ -1770,7 +1770,7 @@ Units rebuilt only for a dependency are what relinking without rebuilding would 
 
 On 2026-12-18 UTC on quiet `desktop` (x86-64 Linux), `vango-tail.sh` ran ten alternating cold pairs per corpus and linker at dev opt-level 0. Odd pairs ran Vango first and even pairs Cargo first. Each linker ran in its own ten-pair batch. All 80 builds completed, and all 40 Vango traces were complete and cold.
 
-**Not a matched stock-rustc comparison:** this run executed after `#1961` made Clippy with denied warnings the `vango test` default, while a merge had dropped `--no-clippy --allow-warnings` from `vango.sh`. Vango therefore compiled workspace crates through `clippy-driver` (running lint passes with MIR optimizations disabled) while Cargo ran stock `rustc`. The [shared-host experiment](#matched-cold-builds-with-early-isolated-links) restores `--no-clippy --allow-warnings`. Cold-build parity remains open pending a matched stock-rustc rerun on a quiet host. The ratio and differences below are computed per pair before taking the median. Wall times are seconds, with ranges in parentheses.
+**Not a matched stock-rustc comparison:** this run executed after `#1961` made Clippy with denied warnings the `vango test` default, while a merge had dropped `--no-clippy --allow-warnings` from `vango.sh`. Vango therefore compiled workspace crates through `clippy-driver` (running lint passes with MIR optimizations disabled) while Cargo ran stock `rustc`. The [shared-host experiment](#matched-cold-builds-with-early-isolated-links) restores `--no-clippy --allow-warnings`. The ratio and differences below are computed per pair before taking the median. Wall times are seconds, with ranges in parentheses.
 
 | Linker | Corpus | Cargo (rustc) wall | Vango (Clippy) wall | Vango − Cargo | Vango / Cargo |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -1825,6 +1825,8 @@ Values are medians (minimum to maximum). Differences (Vango minus Cargo) and rat
 In all 40 overlap runs, three isolated links on rust2 or seven on moq started before the last compile. On rust2 the last compile belonged to the last link in every run. On moq the isolated moq-relay integration test finished last in three baseline LLD pairs. The nine-member moq-crypto group finished last in the other baseline runs and every overlap run. Its membership still depends on later captures.
 
 Even immediate readiness left median paired gaps of 2.86 s and 3.54 s on rust2 and 1.57 s and 2.66 s on moq (LLD and GNU ld respectively) in the overlap batch. These are medians of paired residuals. The host was shared and the scheduler batches ran separately. The median paired gap shrank in three series and grew on moq with GNU ld, where Cargo itself went from a median 54.43 s to 41.02 s. The spreads overlap. These runs establish neither a repeatable wall-time improvement nor parity.
+
+**Cold-build parity with Cargo is unproven.** These last shared-host runs left Vango slower at the median in every series, and no further runs are planned: on 2026-12-22 the maintainer accepted these numbers and dropped the quiet-host rerun.
 
 We reverted the scheduler experiment because it left the critical groups waiting. It released only targets whose own objects ruled out sharing. All other captures still had to be examined together for constructor-bearing archives and symbol collisions. The scheduler already waits for each test's transitive archives before compiling it.
 

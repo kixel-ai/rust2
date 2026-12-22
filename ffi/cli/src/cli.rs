@@ -34,9 +34,10 @@ Pass the resulting family library to every package in the app.
 
 Each export writes its API across all targets to <dir>/api.json. Commit it beside
 the package's Cargo.toml and --out will check it automatically, refusing breaks
-such as a removed item, changed signature or reused C name. Keep it outside --out.
-Use --baseline <file> to check another file instead, or --no-baseline to skip the
-check and replace the committed copy with the new export's api.json.
+such as a removed item, changed signature or reused C name, and any proven fact an item
+loses, which slows its bindings. Keep it outside --out.
+Use --baseline <file> to check another file instead, for breaks alone, or --no-baseline
+to skip the check and replace the committed copy with the new export's api.json.
 
 --census writes a Markdown report, <dir>/<package>.md, of what exports and of every
 construct the export refuses, instead of exporting.
@@ -147,6 +148,8 @@ fn try_run(args: &[String], previous: &mut Vec<(PathBuf, String)>) -> Result<Exi
 		(Output::Census(_), Some(_)) => return Err(format!("--api and --census are each an output\n\n{USAGE}")),
 	};
 	let adjacent = original.with_file_name(rust2_ir::API_FILE);
+	// A given baseline, such as the last release's, may predate a loss since accepted.
+	let committed = matches!(own.baseline, Baseline::Auto);
 	let baseline = match own.baseline {
 		Baseline::Auto if exporting => match std::fs::symlink_metadata(&adjacent) {
 			Ok(_) => Some(adjacent),
@@ -382,6 +385,7 @@ fn try_run(args: &[String], previous: &mut Vec<(PathBuf, String)>) -> Result<Exi
 					out: out.clone(),
 					reuse: target_dir.join("exports").join(name),
 					baseline,
+					committed,
 					defaults: own.defaults.clone(),
 					imports: own.imports.clone(),
 					patch,

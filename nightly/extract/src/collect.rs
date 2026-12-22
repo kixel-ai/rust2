@@ -29,14 +29,16 @@ use rustc_trait_selection::traits::ObligationCtxt;
 use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt as _;
 
 use rust2_ir::SourceSpan;
+use rust2_ir::facts::{self, Causes, Fact};
 use rust2_ir::help::{BOTH, DEEPER, NOT_INFERRED, UNHELD, UNMET};
 use rust2_ir::report::{Refusal, Report, Why};
 
 use crate::ir::{
 	Access, Api, Arg, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, FutureOutput, Held,
 	Home, Int, Jni, JsClass, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task,
-	TaskKind, Traits, Type, Variant,
+	TaskKind, Traits, Type, Variant, function_key, type_key,
 };
+use crate::leaf::{CauseId, Effects, Proof};
 use crate::span::Spans;
 
 /// Types of crates that are no export, by crate and path, each exported as an object where
@@ -139,6 +141,8 @@ fn trait_unsafety(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Why> {
 pub(crate) struct Collected {
 	pub(crate) api: Api,
 	pub(crate) report: Report,
+	/// Why each fact the API lacks is unproven, where [`Facade::causes`] asks.
+	pub(crate) causes: Causes,
 }
 
 /// The facade, the local crate.
@@ -159,6 +163,8 @@ pub(crate) struct Facade<'a> {
 	/// The `CARGO_PROFILE_*` variables that may override the profile, by
 	/// [`crate::ir::Profile::vars`].
 	pub(crate) vars: &'a std::collections::BTreeMap<String, Option<String>>,
+	/// Whether to say why each unproven fact is.
+	pub(crate) causes: bool,
 }
 
 /// How an exported crate's type is exported, once decided.
@@ -302,6 +308,8 @@ struct Collector<'a, 'tcx> {
 	probing: std::cell::Cell<bool>,
 	/// The proofs of which calls are leaves.
 	leaves: crate::leaf::Leaves<'tcx>,
+	/// What broke the proof of each fact an item lacks, by its key in the API lock.
+	unproven: std::cell::RefCell<std::collections::BTreeMap<(String, Fact), CauseId>>,
 	futures: Futures<'tcx>,
 	api: Api,
 }
@@ -620,6 +628,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			erring: Default::default(),
 			probing: Default::default(),
 			leaves: crate::leaf::Leaves::new(tcx),
+			unproven: Default::default(),
 			futures,
 			api: Api {
 				records: Vec::new(),
@@ -636,7 +645,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 				system_allocator: false,
 			},
 		};
-		c.api.system_allocator = c.leaves.system();
+		c.api.system_allocator = c.proves(facts::LIBRARY.into(), Fact::SystemAllocator, c.leaves.system());
 		c.walk();
 		// A foreign type the facade re-exports is its own export, whatever else of its
 		// crate the facade reaches.
@@ -690,9 +699,14 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			if let Some(path) = std::env::var_os(crate::config::env::WALKED) {
 				crate::walked::write(tcx, &c.leaves.proven(), path.as_ref());
 			}
+			let causes = match facade.causes {
+				true => c.leaves.causes(c.unproven.take(), spans),
+				false => Causes::default(),
+			};
 			return Collected {
 				api: c.api,
 				report: c.report,
+				causes,
 			};
 		}
 		// A newly reached type may return an object marked an orphan, so those start over.
@@ -709,6 +723,24 @@ impl<'tcx> Collector<'_, 'tcx> {
 	/// The API's handle on `span`.
 	fn source(&self, span: Span) -> SourceSpan {
 		self.spans.source(span)
+	}
+
+	/// Whether `proof` holds, noting what broke it for `fact` of the item of `key` if not.
+	fn proves(&self, key: String, fact: Fact, proof: Proof) -> bool {
+		if let Some(cause) = proof.cause() {
+			self.unproven.borrow_mut().insert((key, fact), cause);
+		}
+		proof.holds()
+	}
+
+	/// `function` with the facts `effects` proves of it.
+	fn proven(&self, mut function: Function, effects: Effects) -> Function {
+		let proves = |fact, proof| self.proves(function_key(&function), fact, proof);
+		(function.no_block, function.no_foreign_callback) = (
+			proves(Fact::NoBlock, effects.no_block),
+			proves(Fact::NoForeignCallback, effects.no_foreign_callback),
+		);
+		function
 	}
 
 	/// What collection found, and `path` without the facade's root.
@@ -2099,13 +2131,18 @@ impl<'tcx> Collector<'_, 'tcx> {
 					Decl::Object(i) => {
 						*i = api.objects.len();
 						let ty = tcx.type_of(def_id).instantiate(tcx, site.args).skip_norm_wip();
+						let trivial_drop = self.leaves.trivial_drop(ty);
+						if let Some(cause) = trivial_drop.cause() {
+							let key = (type_key(&shown), Fact::TrivialDrop);
+							self.unproven.borrow_mut().insert(key, cause);
+						}
 						// Only the thread a value that is not `Send` stays on borrows it.
 						let send = implements(tcx, self.answers, ty, def_id, sym::Send);
 						let sync = send && implements(tcx, self.answers, ty, def_id, sym::Sync);
 						let copy = implements(tcx, self.answers, ty, def_id, sym::Copy);
 						let lifetimes = tcx.generics_of(def_id).own_counts().lifetimes;
 						api.objects.push(Object {
-							trivial_drop: self.leaves.trivial_drop(ty),
+							trivial_drop: trivial_drop.holds(),
 							path,
 							home: home.clone(),
 							shown,
@@ -2429,14 +2466,19 @@ impl<'tcx> Collector<'_, 'tcx> {
 			),
 		};
 		let self_ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
+		let foreign_shown = vec![self.report.root.clone(), role.to_string()];
 		Object {
-			trivial_drop: self.leaves.trivial_drop(self_ty),
+			trivial_drop: self.proves(
+				type_key(&foreign_shown),
+				Fact::TrivialDrop,
+				self.leaves.trivial_drop(self_ty),
+			),
 			path: own,
 			home: Home {
 				krate: self.keys[&def_id.krate].clone(),
 				outside: 1,
 			},
-			shown: vec![self.report.root.clone(), role.to_string()],
+			shown: foreign_shown,
 			args: Vec::new(),
 			span: self.source(span),
 			on: On::ALL,
@@ -3016,14 +3058,27 @@ impl<'tcx> Collector<'_, 'tcx> {
 				.map(|mut m| {
 					// The glue reaches a `&mut self` member, a setter's too, through `DerefMut`.
 					let exclusive = m.receiver == Some(Receiver::Mut);
-					for &ty in &froms {
-						let effects = self.leaves.deref(ty, exclusive);
-						m.no_block &= effects.no_block;
-						m.no_foreign_callback &= effects.no_foreign_callback;
-					}
+					let key = function_key(&m);
 					let name = |p: &Path| p.last().expect("a method has a name").clone();
 					m.path = [&path[..], &[name(&m.path)]].concat();
 					m.shown = [&shown[..], &[name(&m.shown)]].concat();
+					let forwarded = function_key(&m);
+					let derefs_to: Vec<Effects> = (froms.iter().map(|&ty| self.leaves.deref(ty, exclusive))).collect();
+					// Its own proof on its type, then that of each `Deref` on the way.
+					let proves = |own: bool, fact, of: fn(&Effects) -> Proof| {
+						if !own {
+							let cause = self.unproven.borrow().get(&(key.clone(), fact)).copied();
+							return cause.is_some_and(|cause| self.proves(forwarded.clone(), fact, Proof::lost(cause)));
+						}
+						let proof = derefs_to.iter().map(of).fold(Proof::default(), Proof::and);
+						self.proves(forwarded.clone(), fact, proof)
+					};
+					(m.no_block, m.no_foreign_callback) = (
+						proves(m.no_block, Fact::NoBlock, |e| e.no_block),
+						proves(m.no_foreign_callback, Fact::NoForeignCallback, |e| {
+							e.no_foreign_callback
+						}),
+					);
 					m.derefs = derefs;
 					m.deprecated = m.deprecated.or_else(|| inherited.clone());
 					m
@@ -3251,52 +3306,54 @@ impl<'tcx> Collector<'_, 'tcx> {
 					TypingEnv::fully_monomorphized(),
 					tcx.erase_and_anonymize_regions(held),
 				);
+			let effects = |proven| match proven {
+				true => Effects::PURE,
+				false => Effects::unknown(self.leaves.cause(span, crate::leaf::Why::NotCopy(held), None)),
+			};
 			match mapped {
 				Ok((get, set)) => {
-					let accessor = |receiver, params, ok: Type, set| {
-						let lent = !set && how == Read::Borrow && borrows(&ok) && !self.converted_borrow(read);
-						let proven = copied || lent;
-						Function {
-							path: [&site.path[..], std::slice::from_ref(&name)].concat(),
-							shown: shown.clone(),
-							span: self.source(span),
-							on: On::ALL,
-							docs: self.docs(field.did),
-							deprecated: self.deprecated(field.did),
-							receiver: Some(receiver),
-							params,
-							units: Vec::new(),
-							ok,
-							err: None,
-							future: false,
-							eager: false,
-							holds: false,
-							task: None,
-							send: true,
-							collect: false,
-							lends: false,
-							lends_mut: false,
-							derefs: 0,
-							no_foreign_callback: proven,
-							no_block: proven,
-							ties,
-							lenders: Vec::new(),
-							loans: Vec::new(),
-							strict: false,
-							access: Access::Field {
-								set,
-								through: !assigned,
-								read: how,
-								unfrozen: self.unfrozen(ty),
-								copy: self.copies(site, ty),
-							},
-							instance: None,
-							home: Home::default(),
-						}
+					let accessor = |receiver, params, ok, set| Function {
+						path: [&site.path[..], std::slice::from_ref(&name)].concat(),
+						shown: shown.clone(),
+						span: self.source(span),
+						on: On::ALL,
+						docs: self.docs(field.did),
+						deprecated: self.deprecated(field.did),
+						receiver: Some(receiver),
+						params,
+						units: Vec::new(),
+						ok,
+						err: None,
+						future: false,
+						eager: false,
+						holds: false,
+						task: None,
+						send: true,
+						collect: false,
+						lends: false,
+						lends_mut: false,
+						derefs: 0,
+						no_foreign_callback: false,
+						no_block: false,
+						ties,
+						lenders: Vec::new(),
+						loans: Vec::new(),
+						strict: false,
+						access: Access::Field {
+							set,
+							through: !assigned,
+							read: how,
+							unfrozen: self.unfrozen(ty),
+							copy: self.copies(site, ty),
+						},
+						instance: None,
+						home: Home::default(),
 					};
 					if let Some(get) = get {
 						let lent = lends && lent(&get);
-						let mut getter = accessor(Receiver::Ref, Vec::new(), get, false);
+						let in_place = how == Read::Borrow && borrows(&get) && !self.converted_borrow(read);
+						let getter = accessor(Receiver::Ref, Vec::new(), get, false);
+						let mut getter = self.proven(getter, effects(copied || in_place));
 						getter.lends = lent;
 						// What it reads from a field it holds is lent from its receiver, as is what
 						// it reads through a reference the field holds: the export names that
@@ -3329,7 +3386,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 							ty: set,
 							interned: false,
 						};
-						accessors.push(accessor(Receiver::Mut, vec![value], Type::Unit, true));
+						let setter = accessor(Receiver::Mut, vec![value], Type::Unit, true);
+						accessors.push(self.proven(setter, effects(copied)));
 					}
 				}
 				Err(why) => self.refuse(&shown, "field", span, why),
@@ -3540,10 +3598,17 @@ impl<'tcx> Collector<'_, 'tcx> {
 		traits.derived_eq = traits.eq && tcx.lang_items().eq_trait().is_some_and(derived);
 		traits.derived_hash = traits.hash && tcx.get_diagnostic_item(sym::Hash).is_some_and(derived);
 		let mut sized = true;
-		let mut leaf =
-			|tr: Option<DefId>| tr.is_some_and(|tr| self.leaf_impl(self_ty, tr, &mut Default::default(), &mut sized));
-		traits.leaf_eq = traits.eq && leaf(tcx.lang_items().eq_trait());
-		traits.leaf_hash = traits.hash && leaf(tcx.get_diagnostic_item(sym::Hash));
+		let mut leaf = |fact, tr: Option<DefId>| {
+			tr.is_some_and(|tr| {
+				let proof = match self.leaf_impl(self_ty, tr, &mut Default::default(), &mut sized) {
+					Ok(()) => Proof::default(),
+					Err(cause) => Proof::lost(cause),
+				};
+				self.proves(type_key(&site.shown), fact, proof)
+			})
+		};
+		traits.leaf_eq = traits.eq && leaf(Fact::LeafEq, tcx.lang_items().eq_trait());
+		traits.leaf_hash = traits.hash && leaf(Fact::LeafHash, tcx.get_diagnostic_item(sym::Hash));
 		traits.leaf_sized = sized;
 		(methods, traits)
 	}
@@ -3554,43 +3619,45 @@ impl<'tcx> Collector<'_, 'tcx> {
 	/// derived one alone proves nothing: each field must be a leaf too. Clears `sized` when
 	/// the walk's length is the value's: a string, slice, `Vec`, or type holding itself.
 	/// `seen` maps each type met to whether its walk is still open, as only a type holding
-	/// itself meets it.
+	/// itself meets it. Fails with the impl that is not, through each field on the way.
 	fn leaf_impl(
 		&self,
 		ty: Ty<'tcx>,
 		tr: DefId,
 		seen: &mut rustc_data_structures::fx::FxHashMap<Ty<'tcx>, bool>,
 		sized: &mut bool,
-	) -> bool {
+	) -> Result<(), CauseId> {
+		use crate::leaf::Why;
 		let tcx = self.tcx;
 		let env = TypingEnv::fully_monomorphized();
+		let other = |span| Err(self.leaves.cause(span, Why::Impl(ty), None));
 		if ty.has_param() {
-			return false;
+			return other(DUMMY_SP);
 		}
 		let ty = tcx.erase_and_anonymize_regions(ty);
 		let Ok(ty) = tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(ty)) else {
-			return false;
+			return other(DUMMY_SP);
 		};
 		match ty.kind() {
-			ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Float(_) => true,
+			ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Float(_) => Ok(()),
 			ty::Str => {
 				*sized = false;
-				true
+				Ok(())
 			}
 			ty::Slice(inner) => {
 				*sized = false;
 				self.leaf_impl(*inner, tr, seen, sized)
 			}
 			ty::Pat(inner, _) | ty::Array(inner, _) | ty::Ref(_, inner, _) => self.leaf_impl(*inner, tr, seen, sized),
-			ty::Tuple(elements) => elements.iter().all(|e| self.leaf_impl(e, tr, seen, sized)),
+			ty::Tuple(elements) => elements.iter().try_for_each(|e| self.leaf_impl(e, tr, seen, sized)),
 			// Met again: what else it holds decides, and a type holding itself is as deep as
 			// its value.
 			ty::Adt(..) if let Some(&open) = seen.get(&ty) => {
 				*sized &= !open;
-				true
+				Ok(())
 			}
 			// std's own impls compare nothing and hash nothing.
-			ty::Adt(adt, _) if adt.is_phantom_data() => true,
+			ty::Adt(adt, _) if adt.is_phantom_data() => Ok(()),
 			ty::Adt(adt, args) => {
 				seen.insert(ty, true);
 				let did = adt.did();
@@ -3602,33 +3669,37 @@ impl<'tcx> Collector<'_, 'tcx> {
 				let Ok(rustc_middle::traits::ImplSource::UserDefined(imp)) =
 					tcx.codegen_select_candidate(env.as_query_input(trait_ref))
 				else {
-					return false;
+					return other(tcx.def_span(did));
 				};
+				let other = || other(tcx.def_span(imp.impl_def_id));
 				// std's own impls of these, written by hand, run their elements' alone, never
 				// their allocator's: unlike a map's, which hashes through its hasher parameter.
 				let std = |name: &str| tcx.is_diagnostic_item(rustc_span::Symbol::intern(name), did);
 				let leaf = if builtin_derived(tcx, &self.sysroot, imp.impl_def_id) {
-					adt.all_fields()
-						.all(|field| self.leaf_impl(field.ty(tcx, *args).skip_norm_wip(), tr, seen, sized))
+					adt.all_fields().try_for_each(|field| {
+						let ty = field.ty(tcx, *args).skip_norm_wip();
+						self.leaf_impl(ty, tr, seen, sized)
+							.map_err(|next| self.leaves.cause(tcx.def_span(field.did), Why::Field(ty), Some(next)))
+					})
 				} else if !self.sysroot.contains(&imp.impl_def_id.krate) {
-					false
+					other()
 				} else if tcx.lang_items().string() == Some(did) {
 					*sized = false;
-					true
+					Ok(())
 				} else if std("Result") {
-					args.types().all(|arg| self.leaf_impl(arg, tr, seen, sized))
+					args.types().try_for_each(|arg| self.leaf_impl(arg, tr, seen, sized))
 				} else if std("Vec") {
 					*sized = false;
 					self.leaf_impl(args.type_at(0), tr, seen, sized)
 				} else if adt.is_box() || ["Option", "Arc", "Rc"].into_iter().any(std) {
 					self.leaf_impl(args.type_at(0), tr, seen, sized)
 				} else {
-					false
+					other()
 				};
 				seen.insert(ty, false);
 				leaf
 			}
-			_ => false,
+			_ => other(DUMMY_SP),
 		}
 	}
 
@@ -4612,43 +4683,45 @@ impl<'tcx> Collector<'_, 'tcx> {
 		}
 		// A future's constructor says nothing about polling it. Collecting an iterator
 		// runs code outside the body as well.
-		let effects = if future || collect || !errs.is_empty() {
-			Default::default()
-		} else {
-			self.leaves.call(def_id, args)
-		};
+		let effects = (!future && !collect && errs.is_empty()).then(|| self.leaves.call(def_id, args));
 		match (errs.is_empty(), ok) {
-			(true, Some(ok)) => Ok(Function {
-				path,
-				shown,
-				span: self.source(tcx.def_span(def_id)),
-				on: On::ALL,
-				docs,
-				deprecated: self.deprecated(def_id),
-				receiver,
-				params,
-				units,
-				ok,
-				err,
-				future,
-				eager: future && eager,
-				holds: future && eager && borrows,
-				task,
-				send,
-				collect,
-				lends,
-				lends_mut,
-				derefs: 0,
-				no_block: effects.no_block,
-				no_foreign_callback: effects.no_foreign_callback,
-				ties,
-				lenders,
-				loans,
-				strict,
-				access: Access::Call,
-				instance,
-				home: Home::default(),
-			}),
+			(true, Some(ok)) => {
+				let function = Function {
+					path,
+					shown,
+					span: self.source(tcx.def_span(def_id)),
+					on: On::ALL,
+					docs,
+					deprecated: self.deprecated(def_id),
+					receiver,
+					params,
+					units,
+					ok,
+					err,
+					future,
+					eager: future && eager,
+					holds: future && eager && borrows,
+					task,
+					send,
+					collect,
+					lends,
+					lends_mut,
+					derefs: 0,
+					no_block: false,
+					no_foreign_callback: false,
+					ties,
+					lenders,
+					loans,
+					strict,
+					access: Access::Call,
+					instance,
+					home: Home::default(),
+				};
+				Ok(match effects {
+					Some(effects) => self.proven(function, effects),
+					None => function,
+				})
+			}
 			_ => Err(errs),
 		}
 	}

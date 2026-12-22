@@ -1,48 +1,16 @@
 //! Runs every generated item on many inputs, printing what each really did, once: the item,
 //! the hazard, and the first input that showed it.
 
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::BTreeSet;
 use std::hint::black_box;
 use std::mem::ManuallyDrop;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::Ordering::Relaxed;
 
 use oracle::*;
 
 const INPUTS: u64 = 500;
-
-static ALLOCATED: AtomicU64 = AtomicU64::new(0);
-
-/// Counts every request. No prover sees it, since only this program, not the crate, has it.
-struct Counting;
-
-#[global_allocator]
-static COUNTING: Counting = Counting;
-
-// SAFETY: every method forwards its caller's arguments, and so its obligations, to `System`.
-unsafe impl GlobalAlloc for Counting {
-	unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-		ALLOCATED.fetch_add(1, Relaxed);
-		unsafe { System.alloc(layout) }
-	}
-
-	unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-		ALLOCATED.fetch_add(1, Relaxed);
-		unsafe { System.alloc_zeroed(layout) }
-	}
-
-	unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-		ALLOCATED.fetch_add(1, Relaxed);
-		unsafe { System.dealloc(ptr, layout) }
-	}
-
-	unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-		ALLOCATED.fetch_add(1, Relaxed);
-		unsafe { System.realloc(ptr, layout, size) }
-	}
-}
 
 fn counts() -> [u64; 3] {
 	[&probe::LOCKED, &probe::SPUN, &probe::CALLED].map(|count| count.load(Relaxed))
@@ -89,21 +57,19 @@ fn row<V>(item: &str, setup: impl Fn(u64, u64) -> V, act: impl Fn(V, u64, u64, &
 		let s = &bytes[..(rng.next() % 9) as usize];
 		let value = setup(a, b);
 		*PANICKED.lock().unwrap() = None;
-		let (before, allocated) = (counts(), ALLOCATED.load(Relaxed));
+		let before = counts();
 		let result = catch_unwind(AssertUnwindSafe(|| {
 			act(black_box(value), black_box(a), black_box(b), black_box(s))
 		}));
-		let (after, requested) = (counts(), ALLOCATED.load(Relaxed));
+		let after = counts();
 		let panicked = PANICKED.lock().unwrap().take();
 		assert_eq!(panicked.is_some(), result.is_err());
 		let after = panicked.unwrap_or(after);
-		// A panic allocates its own payload, so one says nothing of what the item asked for.
 		let hazards = [
 			("panic", panicked.is_some()),
 			("lock", after[0] != before[0]),
 			("spin", after[1] != before[1]),
 			("call", after[2] != before[2]),
-			("alloc", panicked.is_none() && requested != allocated),
 		];
 		for (hazard, _) in hazards.into_iter().filter(|(_, did)| *did) {
 			if seen.insert(hazard) {

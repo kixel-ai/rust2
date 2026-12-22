@@ -16,10 +16,6 @@ Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ split [#1530](
 
 Decided 2026-12-15 (afk, /quest-afk): Use each binding's native `RefMut<T>` for these receivers once the binding supports value nodes. C already has value nodes, but the other bindings still use lent handles and Kotlin's JNI adapter cannot take a `std_ref`. Adding a temporary copy-back path would lose mutations on exceptions and release the receiver too early for futures.
 
-## Required
-
-- [Native Ref and RefMut surfaces](/quest/m1/ffi-native-surfaces/README.md) - supplies the value-node conversions and borrow lifetimes for non-web bindings, including Kotlin for JNI
-
 ## Closes
 
 - [#1530](https://github.com/kixel-ai/rust2/issues/1530)

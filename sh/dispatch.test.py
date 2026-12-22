@@ -143,6 +143,8 @@ class SelectTests(unittest.TestCase):
             (["ffi/kt/runtime/jni.rs"], ["lint", "quest", "kt", "ffi", "interop"]),
             (["ffi/kt/runtime/std.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
             (["ffi/kt/runtime/types.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
+            (["ffi/kt/runtime/refs.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
+            (["ffi/kt/runtime/handle.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
             (["ffi/py/src/lib.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
@@ -209,7 +211,7 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "interop", "ts"])
 
     def test_standalone_driver_sources_skip_the_drivers_dependents(self):
-        self.change("nightly/driver/lite/src/rules.rs", "nightly/driver/pure/src/lib.rs")
+        self.change("nightly/driver/lite/src/rules.rs", "nightly/driver/vm/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver"])
         self.change("nightly/driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "interop", "ts"])

@@ -7,9 +7,8 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use rust2_ir::SourceSpan;
-use rust2_ir::ir::Api;
 use rust2_ir::span::Location;
+use rust2_ir::{SourceSpan, Target};
 use rustc_data_structures::fx::FxHashMap;
 use rustc_span::source_map::SourceMap;
 use rustc_span::{BytePos, DUMMY_SP, FileName, RealFileName, RemapPathScopeComponents, SourceFile, Span};
@@ -88,10 +87,11 @@ impl<'a> Spans<'a> {
 		self.spans.borrow().get(&span).copied().unwrap_or(DUMMY_SP)
 	}
 
-	/// `api` with each span read from a file loaded from it, or none where its file is not on
+	/// `target` with each span read from a file loaded from it, or none where its file is not on
 	/// this host as it was.
-	pub(crate) fn resolve(&self, api: &mut Api) {
-		for span in api.spans_mut() {
+	pub(crate) fn resolve(&self, target: &mut Target) {
+		let causes = target.causes.iter_mut().flat_map(|causes| causes.spans_mut());
+		for span in target.api.spans_mut().chain(causes) {
 			if self.spans.borrow().contains_key(span) {
 				continue;
 			}

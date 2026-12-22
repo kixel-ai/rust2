@@ -349,12 +349,16 @@ const NO_MANGLE: &str = "#[unsafe(no_mangle)]\n";
 
 /// The `cfg` of a C function only bindings migrated onto `std_ref` call, such as a `_ref`
 /// twin: compiled for each binding, but not a build that names none.
-const REF_ABI: &str =
-	"#[cfg(any(feature = \"c\", feature = \"kotlin\", feature = \"python\", feature = \"web\", feature = \"node\"))]\n";
+const REF_ABI: &str = "#[cfg(any(feature = \"c\", feature = \"kotlin\", feature = \"web\", feature = \"node\"))]\n";
 
 /// A legacy function with a checked twin is still needed by the default C build,
 /// explicit C builds and bindings that have not yet migrated to `std_ref`.
-const LEGACY_ABI: &str = "#[cfg(any(not(any(feature = \"web\", feature = \"node\")), feature = \"c\", feature = \"kotlin\", feature = \"python\"))]\n";
+const LEGACY_ABI: &str =
+	"#[cfg(any(not(any(feature = \"web\", feature = \"node\")), feature = \"c\", feature = \"kotlin\"))]\n";
+
+/// The `cfg` of `src/c.rs`, the C functions, which every build but Python's alone has. Its glue
+/// calls the API itself, and the glue of each other binding calls them by the crate's root.
+const C_ABI: &str = "#[cfg(any(not(feature = \"python\"), feature = \"c\", feature = \"kotlin\", feature = \"web\", feature = \"node\"))]";
 
 /// The `cfg` of a C function only the web binding calls, one taking or returning a JavaScript
 /// object: the crate's `web` feature, which builds for wasm32 alone, where the host modules
@@ -989,6 +993,9 @@ pub fn resolve(path: &Path) -> Result<PathBuf, String> {
 	Ok(out)
 }
 
+mod direct;
+pub use direct::{Body, Call, Direct};
+
 struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// Copy handles used only by value or peeked at during a call.
@@ -1001,7 +1008,7 @@ struct Gen<'a> {
 	dependency: String,
 	/// Whether the function being written returns a borrow lent from its receiver's
 	/// handle, which `lender` holds.
-	lends: bool,
+	lends: Cell<bool>,
 	/// Whether the value being lowered is what an exclusive lend returns, whose handle
 	/// holds the receiver's borrow `a_self_loan` holds.
 	holding: Cell<bool>,
@@ -1024,8 +1031,8 @@ struct Gen<'a> {
 	web: bool,
 	/// Whether the API serves Node, whose addon the crate's `node` feature builds.
 	node: bool,
-	/// The Python glue's functions telling which variant an object that is an enum holds.
-	variants: String,
+	/// Where in what is written `src/c.rs` begins.
+	root: usize,
 	/// Where each C function's `C-unwind` body is named under `kotlin`: no C name is it or
 	/// starts with it and a `_`.
 	unwind: String,
@@ -1038,6 +1045,11 @@ struct Gen<'a> {
 	/// Whether the C functions being written are ones only the web binding calls, which
 	/// [`WEB_ONLY`] gates.
 	web_only: bool,
+	/// Whether an argument is the Rust value a binding in Rust parsed, as [`Direct`] says,
+	/// rather than a C value.
+	direct: bool,
+	/// Whether the code written since it was last cleared returns a failed check.
+	fallible: Cell<bool>,
 }
 
 /// What the crate's C functions are generated from.
@@ -1059,22 +1071,40 @@ pub struct Lib<'a> {
 pub struct Glue {
 	/// As [`exports`] reads them.
 	pub c: String,
-	/// `src/lib.rs`: them, each exported under `rust2_ffi_c_abi` alone, and as `C-unwind` under `kotlin`.
+	/// `src/lib.rs`: what every build has, and [`Self::functions`] where one calls them.
 	pub lib: String,
+	/// `src/c.rs`: them, each exported under `rust2_ffi_c_abi` alone, and as `C-unwind` under `kotlin`.
+	pub functions: String,
 }
 
 impl Lib<'_> {
 	/// Generate the crate's C functions.
 	pub fn generate(&self) -> Glue {
+		let mut generator = Gen::new(self.abi, self.facade);
+		generator.contract = self.contract;
+		generator.web = self.web;
+		generator.node = self.node;
+		generator.lib();
+		let (lib, functions) = generator.out.split_at(generator.root);
+		Glue {
+			lib: lib.to_string(),
+			functions: unwinding(functions, &generator.unwind, self.clock),
+			c: generator.out,
+		}
+	}
+}
+
+impl<'a> Gen<'a> {
+	fn new(abi: &'a Abi<'a>, facade: &Package) -> Self {
 		// Even an unchecked object may lend through a twin or a legacy
 		// receiver, or be held by a future. Exclude all their inputs.
-		let api = self.abi.api;
+		let api = abi.api;
 		let mut plain: Vec<_> = (0..api.objects.len())
 			.map(|i| {
-				!self.abi.checked[i]
+				!abi.checked[i]
 					&& api.auto_copy(&Type::Object(i))
 					&& api.objects[i].send
-					&& !self.abi.held[i]
+					&& !abi.held[i]
 					&& api.objects[i].opaque.is_none()
 			})
 			.collect();
@@ -1102,13 +1132,13 @@ impl Lib<'_> {
 		for i in held {
 			plain[i] = false;
 		}
-		let mut generator = Gen {
+		Self {
 			plain,
-			abi: self.abi,
-			packages: self.facade.name.clone(),
-			contract: self.contract,
-			dependency: dependency(&self.facade.lib),
-			lends: false,
+			abi,
+			packages: facade.name.clone(),
+			contract: 0,
+			dependency: dependency(&facade.lib),
+			lends: Cell::new(false),
 			holding: Cell::new(false),
 			holder: RefCell::new(None),
 			on: On::ALL,
@@ -1116,18 +1146,17 @@ impl Lib<'_> {
 			checking: Cell::new(false),
 			reserved: Cell::new(false),
 			move_copies: "false",
-			web: self.web,
-			node: self.node,
-			variants: String::new(),
-			unwind: self.abi.space("unwind"),
-			make: self.abi.space("make"),
+			web: false,
+			node: false,
+			root: 0,
+			unwind: abi.space("unwind"),
+			make: abi.space("make"),
 			c_only: false,
 			legacy_abi: false,
 			web_only: false,
-		};
-		generator.lib();
-		let lib = unwinding(&generator.out, &generator.unwind, self.clock);
-		Glue { c: generator.out, lib }
+			direct: false,
+			fallible: Cell::new(false),
+		}
 	}
 }
 
@@ -1213,7 +1242,10 @@ impl Gen<'_> {
 	/// written if it takes a `status`, else aborting.
 	fn checked(&self, e: &str) -> String {
 		match self.checking.get() {
-			true => format!("{e}?"),
+			true => {
+				self.fallible.set(true);
+				format!("{e}?")
+			}
 			false => format!("rt::check({e}, w)"),
 		}
 	}
@@ -1332,6 +1364,10 @@ impl Gen<'_> {
 			},
 			_ => ty,
 		};
+		// A parsed argument's lift checks nothing, so each value it moves is reserved.
+		if self.direct {
+			return !matches!(value, Type::Object(_)) && self.reserves(value);
+		}
 		!matches!(value, Type::Object(_)) && self.checks(value) && self.takes_bufs(value, &mut Vec::new())
 	}
 
@@ -1339,6 +1375,11 @@ impl Gen<'_> {
 	/// out, and borrowing each checked `Copy` one it copies, so the move happens only once
 	/// every check passed, and no check after it can fail.
 	fn reserve(&self, ty: &Type, e: &str) -> String {
+		if self.direct
+			&& let Some(reserve) = self.reserve_parsed(ty, e)
+		{
+			return reserve;
+		}
 		let move_copies = self.move_copies;
 		match ty {
 			Type::Object(i) if !self.abi.api.objects[*i].copy => {
@@ -1529,6 +1570,11 @@ impl Gen<'_> {
 	/// owner is taken without a copy; else what it holds is copied out, and it stays the
 	/// caller's.
 	fn lift(&self, ty: &Type, e: &str, take: &str) -> String {
+		if self.direct
+			&& let Some(lifted) = self.lift_parsed(ty, e)
+		{
+			return lifted;
+		}
 		let move_copies = self.move_copies;
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
@@ -1859,6 +1905,22 @@ impl Gen<'_> {
 		}
 	}
 
+	/// The statement binding `lender`, which a call of a method of `owner` returning a borrow no
+	/// `std_ref` makes lends its handle from.
+	fn lender(&self, owner: Option<&Type>) -> String {
+		let Some(Type::Object(i)) = owner else {
+			unreachable!("a lent return is a method of an object's")
+		};
+		let lender = match self.abi.api.objects[*i].sync {
+			true => "lender",
+			false => "lender_local",
+		};
+		format!(
+			"let lender = unsafe {{ rt::Object::<{}>::{lender}(this, w) }};",
+			self.object_path(*i)
+		)
+	}
+
 	/// The C value of the Rust value `e` of type `ty`, which the caller frees.
 	fn lower(&self, ty: &Type, e: &str) -> String {
 		match ty {
@@ -1921,7 +1983,7 @@ impl Gen<'_> {
 				};
 				format!("match {e} {{ Some(v) => {}, None => {none} }}", self.lower(inner, "v"))
 			}
-			Type::Box(inner) => self.lower(inner, &format!("*{e}")),
+			Type::Box(inner) => self.lower(inner, &format!("(*{e})")),
 			Type::Result(ok, err) => {
 				let name = self.abi.result(ok, err);
 				let field = |ty: &Type, name: &str, v: Option<&str>| match (ty, v) {
@@ -1945,7 +2007,7 @@ impl Gen<'_> {
 			}
 			Type::Ref(_, inner) => match &**inner {
 				Type::Str | Type::Slice | Type::Path => self.lower(inner, e),
-				Type::Object(i) if self.lends => {
+				Type::Object(i) if self.lends.get() => {
 					let lent = match self.abi.api.objects[*i].send {
 						true => "lent",
 						false => "lent_unsent",
@@ -2057,9 +2119,6 @@ impl Gen<'_> {
 		self.line("#![allow(unused_mut, reason = \"a borrow is declared alike for every method\")]");
 		self.line("#![allow(unreachable_code, reason = \"a call returning an uninhabited type never returns\")]\n");
 		self.line("use rust2_std as rt;\n");
-		// The C header requires the retaining contract. Every other binding copies
-		// strings and accepts either contract, including a mixed C/JNI archive.
-		self.line("fn __return_string(s: ::std::string::String) -> rt::Buf {\n\t#[cfg(feature = \"c\")]\n\t{ rt::Buf::string(s) }\n\t#[cfg(not(feature = \"c\"))]\n\t{ rt::Buf::copied_string(s) }\n}\n");
 		self.line("#[cfg(feature = \"kotlin\")]\nmod jni;\n");
 		self.line("#[cfg(feature = \"python\")]\nmod python;\n");
 		if self.web {
@@ -2076,8 +2135,37 @@ impl Gen<'_> {
 		// The log the runtime's abort writes to on Android, linked here rather than in the
 		// runtime's crate, so rustc lists it after every dependency's native libraries.
 		self.line("#[cfg(target_os = \"android\")]\n#[link(name = \"log\")]\nunsafe extern \"C\" {}\n");
+		// Its index among the targets the header serves, by which a binding checks a call of
+		// an item only some have before making it.
+		for (i, target) in api.targets.iter().enumerate() {
+			self.line(format!("#[cfg({CFG} = {target:?})]\nconst TARGET: u32 = {i};\n"));
+		}
+		// Whether each leaf is one in this build, which a binding reads before it makes a leaf
+		// call.
+		let proven: Vec<String> = (provens(api).iter())
+			.map(|(proven, p)| {
+				let debug = match p.debug_assertions {
+					true => "debug_assertions",
+					false => "not(debug_assertions)",
+				};
+				format!("all({PROVEN} = {proven:?}, panic = {:?}, {debug})", p.panic)
+			})
+			.collect();
+		self.line(format!(
+			"/// Whether the leaves the export proved are the bodies this build runs: its build script\n/// found the check's profile, and the crate compiles with the check's panic strategy, which\n/// a build script cannot see, and debug assertions, which `RUSTFLAGS` may turn on or off.\npub(crate) const PROVEN: bool = cfg!(any({}));\n",
+			proven.join(", ")
+		));
+		self.line(format!("{C_ABI}\nmod c;\n{C_ABI}\npub use c::*;"));
+		self.root = self.out.len();
+		self.line(format!(
+			"//! Generated by rust2-ffi: the C functions of the pub API of {}. Do not edit.\n\nuse crate::{{TARGET, rt}};\n",
+			self.packages
+		));
 
 		let p = self.abi.prefix.clone();
+		// The C header requires the retaining contract. Every other binding copies
+		// strings and accepts either contract, including a mixed C/JNI archive.
+		self.line("fn __return_string(s: ::std::string::String) -> rt::Buf {\n\t#[cfg(feature = \"c\")]\n\t{ rt::Buf::string(s) }\n\t#[cfg(not(feature = \"c\"))]\n\t{ rt::Buf::copied_string(s) }\n}\n");
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_free(buf: rt::Buf) {{\n\tunsafe {{ buf.free() }}\n}}\n"
 		));
@@ -2106,28 +2194,8 @@ impl Gen<'_> {
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_std_abi() -> u32 {{\n\trt::ABI\n}}\n"
 		));
-		// Its index among the targets the header serves, by which a binding checks a call of
-		// an item only some have before making it.
-		for (i, target) in api.targets.iter().enumerate() {
-			self.line(format!("#[cfg({CFG} = {target:?})]\nconst TARGET: u32 = {i};\n"));
-		}
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_target() -> u32 {{\n\tTARGET\n}}\n"
-		));
-		// Whether each leaf is one in this build, which a binding reads before it makes a leaf
-		// call.
-		let proven: Vec<String> = (provens(api).iter())
-			.map(|(proven, p)| {
-				let debug = match p.debug_assertions {
-					true => "debug_assertions",
-					false => "not(debug_assertions)",
-				};
-				format!("all({PROVEN} = {proven:?}, panic = {:?}, {debug})", p.panic)
-			})
-			.collect();
-		self.line(format!(
-			"/// Whether the leaves the export proved are the bodies this build runs: its build script\n/// found the check's profile, and the crate compiles with the check's panic strategy, which\n/// a build script cannot see, and debug assertions, which `RUSTFLAGS` may turn on or off.\npub(crate) const PROVEN: bool = cfg!(any({}));\n",
-			proven.join(", ")
 		));
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_holder() -> *const ::std::ffi::c_char {{\n\trt::status_holder_ptr()\n}}\n"
@@ -2458,12 +2526,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for output in self.abi.outputs.clone().values() {
 			self.setters(output);
 		}
-		if !self.variants.is_empty() {
-			let variants = crate::header::indent(&std::mem::take(&mut self.variants));
-			self.line(format!(
-				"/// Which variant each object that is an enum holds, for the Python glue, which raises an\n/// error's own subclass by it.\n#[cfg(feature = \"python\")]\npub(crate) mod variant {{\n\tuse super::*;\n\n{variants}}}\n"
-			));
-		}
 	}
 
 	/// The Rust type held in a slot for `output`.
@@ -2683,31 +2745,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		}
 		self.c_only = false;
 		self.legacy_abi = false;
-		let variants = &self.abi.api.objects[i].variants;
-		if !variants.is_empty() {
-			// Each variant by its index plus one, or `0` for one the export knows no name of,
-			// as a `#[non_exhaustive]` enum's own crate may add.
-			let arms: String = (variants.iter().enumerate())
-				.map(|(n, v)| format!("{}\n\t\tT::{} {{ .. }} => {},", self.arm(v.on), ident(&v.name), n + 1))
-				.collect();
-			let body = wrap(
-				status,
-				"u32",
-				&format!("let this = {this};\n\tmatch {deref}this {{{arms}\n\t\t_ => 0,\n\t}}"),
-			);
-			let away = away_by(&name, &["this"], handle, None);
-			let function = format!(
-				"#[allow(unreachable_patterns, reason = \"an exhaustive enum's wildcard\")]\npub(crate) unsafe fn {name}(this: {handle}{param}) -> u32 {{\n\ttype T = {path};\n\tlet w = \"{name}_variant\";\n\t{away}{body}\n}}\n"
-			);
-			let function = match self.cfg(self.on) {
-				None => function,
-				Some(cfg) => format!(
-					"#[cfg({cfg})]\n{function}#[cfg(not({cfg}))]\n#[allow(unused_variables, reason = \"a call fails before reading any\")]\npub(crate) unsafe fn {name}(this: {handle}{param}) -> u32 {{\n\trt::fail(\"{name}_variant\", \"it is not on this library's target\")\n}}\n"
-				),
-			};
-			self.variants.push_str(&function);
-			self.variants.push('\n');
-		}
 		if traits.default {
 			self.export(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_default() -> {handle} {{\n\t{}\n}}\n",
@@ -3408,6 +3445,11 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	}
 
 	fn arg_of(&self, ty: &Type, c: &str, local: &str, future: bool) -> (String, String) {
+		if self.direct
+			&& let Some(arg) = self.arg_parsed(ty, c, local, future)
+		{
+			return arg;
+		}
 		match ty {
 			Type::Ref(m, inner) => match (&**inner, m, future) {
 				(Type::Object(i), _, _) => {
@@ -3619,8 +3661,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			),
 			Some(err) => {
 				// What an exclusive lend fails with holds no borrow.
-				let holding = self.holding.replace(false);
+				let (lends, holding) = (self.lends.replace(false), self.holding.replace(false));
 				let lowered = self.lower(err, "e");
+				self.lends.set(lends);
 				self.holding.set(holding);
 				format!(
 					"match result {{\n\t\tOk(v) => {{\n\t\t\tlet _ = &v;\n\t\t\t{write_ok}\n\t\t\t{ready}\n\t\t}}\n\t\tErr(e) => {{\n\t\t\tunsafe {{ rt::write::<{}>(err.cast(), || {lowered}) }};\n\t\t\t{error}\n\t\t}}\n\t}}",
@@ -3708,29 +3751,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		// unless the future it returns borrows them: it then owns them, as an `async fn`'s
 		// future does, and holds each it lends in place until the future is dropped.
 		let future = function.future && (!function.eager || function.holds);
-		let mut held = Vec::new();
-		// Each argument's statements: those that cannot fail a check first, so what C gave
-		// Rust, such as a kept closure or a buffer, drops if a check fails; then those that
-		// check a handle and take nothing, then the reserved ones, lifted once every check
-		// passed, so a call that fails a check changes nothing. A reserved argument's
-		// buffers are freed if the call is refused before it lifts them.
-		let mut checks = Vec::new();
-		let mut reserves = Vec::new();
-		let mut moves = Vec::new();
-		let mut stmts = Vec::new();
-		let mut releases = Vec::new();
+		let mut steps = Steps::default();
 		let mut owned_js = Vec::new();
-		// What gives back the exclusive lend each value a call ends held, once it returns.
-		let mut ended = Vec::new();
-		let mut sort =
-			|checked: bool, (reserve, stmt, _): &(String, String, String)| match (reserve.is_empty(), checked) {
-				(false, _) => {
-					reserves.push(reserve.clone());
-					moves.push(stmt.clone());
-				}
-				(true, true) => checks.push(stmt.clone()),
-				(true, false) => stmts.push(stmt.clone()),
-			};
 		let mut args = Vec::new();
 		let mut params = Vec::new();
 		let mut c_params = export.call.params.iter();
@@ -3744,66 +3766,28 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			params.push(format!("this: {}", rs(c_ty)));
 			match owner_type {
 				Type::Object(i) => {
-					let ty = match receiver {
-						Receiver::Ref => Type::Ref(Mutability::Not, Box::new(Type::Object(*i))),
-						Receiver::Mut => Type::Ref(Mutability::Mut, Box::new(Type::Object(*i))),
-						Receiver::Owned => Type::Object(*i),
-					};
-					let made = match receiver {
-						_ if twin.as_ref().is_some_and(|twin| twin.receiver.is_some()) => {
-							self.held(*i, receiver_mutability(*receiver), "this", "a_self", function.future)
-						}
-						// The receiver's exclusive borrow, kept alive past the call by the
-						// handle it returns, as Rust keeps it while that value lives.
-						Receiver::Mut if function.lends_mut => {
-							let (_, borrow) = self.borrow(*i, Mutability::Mut, "this", true);
-							let pass = match self.abi.api.objects[*i].send {
-								true => "a_self",
-								false => "&mut **a_self",
-							};
-							(
-								String::new(),
-								format!(
-									"let mut a_self_loan = {borrow};\n\tlet a_self = unsafe {{ a_self_loan.lend() }};"
-								),
-								pass.to_string(),
-							)
-						}
-						Receiver::Owned if self.ends(function, *i) => {
-							ended.push(format!(
-								"unsafe {{ rt::Object::<{}>::end(this) }};",
-								self.object_path(*i)
-							));
-							self.ending(*i, "this", "a_self")
-						}
-						_ => self.arg(&ty, "this", "a_self", future),
-					};
-					if function.ties && self.abi.held[*i] {
-						sort(true, &(String::new(), self.unheld(*i, "this"), String::new()));
-					}
-					sort(borrowed_self.is_some() || self.checks(&ty), &made);
-					// Through each `Deref` to the type whose method it is, as Rust's auto-deref.
-					let deref = match receiver {
-						Receiver::Mut => "::std::ops::DerefMut::deref_mut",
-						_ => "::std::ops::Deref::deref",
-					};
-					args.push((0..function.derefs).fold(made.2, |pass, _| format!("{deref}({pass})")));
-					if function.holds && *receiver != Receiver::Owned {
-						held.push("a_self".to_string());
-					}
+					args.push(self.object_receiver(
+						function,
+						*i,
+						*receiver,
+						borrowed_self.is_some(),
+						"this",
+						future,
+						&mut steps,
+					));
 				}
 				value if borrowed_self.is_some() => {
 					let made =
 						self.held_value(value, receiver_mutability(*receiver), "this", "a_self", function.future);
-					sort(true, &made);
+					steps.sort(true, &made);
 					args.push(made.2);
 					if function.holds {
-						held.push("a_self".to_string());
+						steps.held.push("a_self".to_string());
 					}
 				}
 				value => {
 					if function.holds && *receiver != Receiver::Owned {
-						held.push("a_self".to_string());
+						steps.held.push("a_self".to_string());
 					}
 					// Read through a pointer, so the caller keeps it, and for `&mut self`
 					// written back through it once the call returns.
@@ -3812,7 +3796,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 						Receiver::Mut => format!("let mut a_self = {lifted};"),
 						_ => format!("let a_self = {lifted};"),
 					};
-					sort(self.checks(value), &(String::new(), stmt, String::new()));
+					steps.sort(self.checks(value), &(String::new(), stmt, String::new()));
 					args.push(match receiver {
 						Receiver::Owned => "a_self".to_string(),
 						Receiver::Ref => "&a_self".to_string(),
@@ -3835,7 +3819,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"let mut jni_guard = unsafe {{ ::{}::AttachGuard::from_unowned(p{k}.cast()) }};\n\tlet jni_env = jni_guard.borrow_env_mut();",
 				reached("jni")
 			);
-			sort(false, &(String::new(), guard, String::new()));
+			steps.sort(false, &(String::new(), guard, String::new()));
 		}
 		for (n, param) in function.params.iter().enumerate() {
 			let place = places.next().expect("a place for each parameter");
@@ -3896,61 +3880,18 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					format!("::std::pin::Pin::new(&mut a{n})"),
 				),
 				_ => {
-					let lent = match &param.ty {
-						Type::Option(inner) => matches!(**inner, Type::Ref(..)),
-						ty => matches!(ty, Type::Ref(..)),
-					};
-					if function.holds && lent {
-						held.push(format!("a{n}"));
-					}
-					// A handle an exclusive lend may have returned, as C passes one: by value,
-					// borrowed, or as `Some` of either.
-					let top = match &param.ty {
-						Type::Option(inner) => inner,
-						ty => ty,
-					};
-					let held_object = match top {
-						Type::Ref(_, inner) => match **inner {
-							Type::Object(j) => Some(j),
-							_ => None,
-						},
-						Type::Object(j) => Some(*j),
-						_ => None,
-					}
-					.filter(|&j| self.abi.held[j]);
-					if let Some(j) = held_object
-						&& function.ties
-					{
-						sort(true, &(String::new(), self.unheld(j, &format!("p{n}")), String::new()));
-					}
-					let at = borrowed(n);
-					let made = match (&param.ty, held_object) {
-						(Type::Ref(_, inner), _) if matches!(c_ty, Ty::View(_)) => self.call_view(inner, n),
-						(Type::Ref(m, inner), _) if let Some(lent) = at => match lent {
-							abi::Lent::Object(j) => {
-								self.held(*j, *m, &format!("p{n}"), &format!("a{n}"), function.future)
-							}
-							_ => self.held_value(inner, *m, &format!("p{n}"), &format!("a{n}"), function.future),
-						},
-						(Type::Object(j), Some(_)) if self.ends(function, *j) => {
-							ended.push(format!(
-								"unsafe {{ rt::Object::<{}>::end(p{n}) }};",
-								self.object_path(*j)
-							));
-							self.ending(*j, &format!("p{n}"), &format!("a{n}"))
-						}
-						_ => self.arg(&param.ty, &format!("p{n}"), &format!("a{n}"), future),
-					};
+					let view = matches!(c_ty, Ty::View(_));
+					let made = self.param(function, n, borrowed(n), view, &format!("p{n}"), future, &mut steps);
 					if !made.0.is_empty()
 						&& let Some(release) = self.release(&param.ty, &format!("p{n}"))
 					{
-						releases.push(release);
+						steps.releases.push(release);
 					}
 					made
 				}
 			};
 			if !made.1.is_empty() {
-				sort(borrowed(n).is_some() || self.checks(&param.ty), &made);
+				steps.sort(borrowed(n).is_some() || self.checks(&param.ty), &made);
 			}
 			if matches!(param.ty, Type::Js(_)) {
 				owned_js.push(format!("let a{n} = a{n}.into_owned();"));
@@ -3958,71 +3899,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			args.push(made.2);
 		}
 		// An owned JavaScript object moves to Rust only once every check passed.
-		moves.extend(owned_js);
-		let mut stmts = {
-			let mut all = stmts;
-			all.extend(checks);
-			let reserved = !reserves.is_empty();
-			// Only a call with a status returns on a failed check; one without aborts.
-			let release = (status.is_some() && !releases.is_empty()).then(|| releases.join(" "));
-			if reserved {
-				all.insert(
-					0,
-					"let mut reserved = rt::Takes::default();\n\tlet takes = &mut reserved;".to_string(),
-				);
-				if let Some(release) = &release {
-					all.insert(0, format!("let unlifted = rt::Unlifted::new(|| {{ {release} }});"));
-				}
-				all.extend(reserves);
-				all.push("takes.commit();".to_string());
-				if release.is_some() {
-					all.push("unlifted.lifted();".to_string());
-				}
-			}
-			all.extend(moves);
-			// The copies are made, so their borrows end before the call runs.
-			if reserved {
-				all.push("drop(reserved);".to_string());
-			}
-			all
-		};
-		// Each owned argument the call lends moves to the heap, where it stays while the
-		// future borrows it, and the call reborrows it through the reference it is now.
-		for local in &held {
-			stmts.push(format!(
-				"let {local}_held = rt::Pinned::new({local});\n\tlet {local} = unsafe {{ {local}_held.get() }};"
-			));
-		}
-		for arg in &mut args {
-			for local in &held {
-				*arg = deref_local(arg, local);
-			}
-		}
-		// A future made of a `Poll` calls the function at each poll, passing the poll's
-		// context, or a value made from its waker and kept until the next poll, so what that
-		// poll registers stays registered.
-		let mut made = String::new();
-		// Each argument C does not pass, by its place among Rust's parameters after `self`,
-		// inserted in order so each lands where Rust takes it.
-		let mut extra: Vec<(usize, String)> = function.units.iter().map(|&at| (at, "()".to_string())).collect();
-		if let Some(task) = function.task.as_ref().filter(|_| function.future) {
-			let pass = match &task.kind {
-				TaskKind::Context(Mutability::Mut) => "&mut *t_cx".to_string(),
-				TaskKind::Context(Mutability::Not) => "&*t_cx".to_string(),
-				TaskKind::Made { object, make } => {
-					made = format!(
-						"let t_made = t_held.insert(<{}>::{make}(::std::task::Context::waker(t_cx).clone()));\n\t\t\t",
-						self.rust(&Type::Object(*object))
-					);
-					"&*t_made".to_string()
-				}
-			};
-			extra.push((task.at, pass));
-		}
-		extra.sort_by_key(|(at, _)| *at);
-		for (at, arg) in extra {
-			args.insert(usize::from(receiver_ty.is_some()) + at, arg);
-		}
+		steps.moves.extend(owned_js);
+		let (held, ended) = (std::mem::take(&mut steps.held), std::mem::take(&mut steps.ended));
+		let mut stmts = steps.finish(status.is_some());
+		pinned(&held, &mut stmts, &mut args);
 		// Rust writes back what the call left in each value C passed for `&mut`, on every
 		// path, errors included, and in a value's `&mut self`, in place.
 		// Each value written back, taken from drop's reach only once every check passed, so a
@@ -4064,57 +3944,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				)
 			})
 			.collect::<String>();
-		let mut callee = match &owner {
-			Some((_, owner_type)) => format!("<{}>::{}", self.rust(owner_type), ident(function.name())),
-			None => self.path(&function.path),
-		};
-		let mut turbofish = String::new();
-		if let Some(instance) = function.instance.as_ref().filter(|i| !i.args.is_empty()) {
-			let args: Vec<String> = (instance.args.iter())
-				.map(|ty| ty.as_ref().map_or_else(|| "_".to_string(), |ty| self.rust(ty)))
-				.collect();
-			turbofish = format!("::<{}>", args.join(", "));
-			callee = format!("{callee}{turbofish}");
-		}
-		let call = match function.access {
-			// A method of the type the receiver derefs to, which the glue need not name: its
-			// receiver is that type's already, whose inherent method a call finds first.
-			Access::Call if function.derefs > 0 => {
-				format!(
-					"({}).{}{turbofish}({})",
-					args[0],
-					ident(function.name()),
-					args[1..].join(", ")
-				)
-			}
-			Access::Call => format!("{callee}({})", args.join(", ")),
-			Access::Field {
-				set: false,
-				through,
-				read,
-				..
-			} => {
-				let deref = if through { "*" } else { "" };
-				let field = format!("({}).{}", args[0], ident(function.name()));
-				// An unaligned field of a packed struct is no reference's target: it is
-				// copied out, or read into a `ManuallyDrop` that the struct still owns.
-				match read {
-					Read::Borrow => format!("&{deref}{field}"),
-					Read::Copy => format!("&{deref}{{ {field} }}"),
-					Read::Take => format!(
-						"&{deref}*::std::mem::ManuallyDrop::new(unsafe {{ ::std::ptr::addr_of!({field}).read_unaligned() }})"
-					),
-				}
-			}
-			Access::Field { set: true, .. } => format!("({}).{} = {}", args[0], ident(function.name()), args[1]),
-			Access::Const => callee,
-			Access::Parse => format!(
-				"<{} as ::std::str::FromStr>::from_str({}).map_err(|e| ::std::string::ToString::to_string(&e))",
-				self.rust(&owner.as_ref().expect("a parse has its type").1),
-				args[0]
-			),
-			Access::Text => format!("::std::string::ToString::to_string({})", args[0]),
-		};
 		// A setter sets its slot with what it lifted, which a `Result` wraps.
 		let call = match &setter {
 			Some(setter) => {
@@ -4128,20 +3957,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					setter.output
 				)
 			}
-			None => call,
+			None => self.invoke(function, owner.as_ref().map(|(_, ty)| ty), args),
 		};
 		if function.lends && twin.is_none() {
-			let Some((_, Type::Object(i))) = &owner else {
-				unreachable!("a lent return is a method of an object's")
-			};
-			let lender = match self.abi.api.objects[*i].sync {
-				true => "lender",
-				false => "lender_local",
-			};
-			stmts.push(format!(
-				"let lender = unsafe {{ rt::Object::<{}>::{lender}(this, w) }};",
-				self.object_path(*i)
-			));
+			stmts.push(self.lender(owner.as_ref().map(|(_, ty)| ty)));
 		}
 		let body = stmts.join("\n\t");
 		// The first thread-bound input decides where the call runs. This includes
@@ -4186,38 +4005,14 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let unwind = self.unwind.clone();
 		let away = |name: &str, params: &[String]| away(name, params, &unsent, Some(&unwind));
 		if let Some(abi::Future { start, poll, free, .. }) = &export.future {
-			// A function that is not `async` runs when called, and what it returns
-			// borrows nothing, so it is called now; an `async fn` runs when polled.
-			let (now, later) = match (function.eager, &function.task) {
-				(true, _) if function.holds => {
-					let held: String = held.iter().map(|local| format!("{local}_held, ")).collect();
-					(
-						format!("\n\tlet future = rt::Holding::new({call}, ({held}));"),
-						"future".to_string(),
-					)
-				}
-				(true, _) => (format!("\n\tlet future = {call};"), "future".to_string()),
-				(false, None) => (String::new(), call),
-				(false, Some(task)) => {
-					let held = match task.kind {
-						TaskKind::Made { .. } => "let mut t_held = None;\n\t\t",
-						TaskKind::Context(_) => "",
-					};
-					(
-						String::new(),
-						format!(
-							"{{\n\t\t{held}::std::future::poll_fn(move |t_cx: &mut ::std::task::Context<'_>| {{\n\t\t\t{made}{call}\n\t\t}})\n\t\t}}"
-						),
-					)
-				}
-			};
+			let (now, later) = self.awaited(function, call, &held);
 			// The value C takes is lowered when it polls, outside the future, so a result
 			// borrowing what the future holds is cloned before the future ends.
 			let (ok, own) = owned(&function.ok);
 			let later = match (own, &function.err) {
-				(None, _) => format!("{later}.await"),
-				(Some(own), Some(_)) => format!("{later}.await.map(|v| {own})"),
-				(Some(own), None) => format!("{{ let v = {later}.await; {own} }}"),
+				(None, _) => later,
+				(Some(own), Some(_)) => format!("{later}.map(|v| {own})"),
+				(Some(own), None) => format!("{{ let v = {later}; {own} }}"),
 			};
 			// A `String` error may stand for another crate's, which may borrow what the
 			// future owns, so it becomes its message before the future ends.
@@ -4234,11 +4029,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			// Pass the entry's name through for failures and retain its own home dispatch.
 			let make = format!(
 				"{body}{now}\n\trt::Future::{}(async move {{ {later} }}, move |result, outs: &[*mut ::std::ffi::c_void], err: *mut ::std::ffi::c_void| -> i32 {{\n\t\tlet _ = (outs, err);\n\t\t{bind}{}\n\t}})",
-				match (function.send, self.abi.unsent_future(function)) {
-					(false, _) => "unsent",
-					(true, true) => "lending",
-					(true, false) => "new",
-				},
+				self.spawns(function),
 				self.finish(function, &ok, ("v", "rt::READY", "rt::ERROR"))
 			);
 			self.checking.set(false);
@@ -4324,25 +4115,17 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			.collect();
 		params.extend(outs);
 		let ret = rs(&export.call.ret);
-		self.lends = function.lends && twin.is_none();
+		self.lends.set(function.lends && twin.is_none());
 		self.holding.set(function.lends_mut);
 		let finish = match twin.as_ref().filter(|t| t.returns.iter().any(Option::is_some)) {
 			Some(twin) => self.finish_lent(function, twin),
 			None if function.err.is_some() => self.finish(function, &function.ok, ("v", "true", "false")),
 			None => self.finish(function, &function.ok, ("", "", "")),
 		};
-		self.lends = false;
+		self.lends.set(false);
 		self.holding.set(false);
 		let ended: String = ended.iter().map(|end| format!("\n\t{end}")).collect();
-		let call = match (function.collect, &function.err, &function.access) {
-			// An iterator's items, all taken now.
-			(true, ..) => format!("::std::iter::Iterator::collect::<::std::vec::Vec<_>>({call})"),
-			// A parse's error is its message already.
-			(_, _, Access::Parse) => call,
-			// A `String` error may stand for another crate's, as its message.
-			(_, Some(Type::String), _) => format!("({call}).map_err(|e| ::std::string::ToString::to_string(&e))"),
-			_ => call,
-		};
+		let call = Self::collected(function, call);
 		// A Java exception the call left pending is what Kotlin gets, as from any native
 		// method: nothing is written for Kotlin's glue to read, and the result drops with
 		// the exception taken, since a destructor may call into Kotlin, then throws it again.
@@ -4374,6 +4157,257 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			} else {
 				homed(&name, &params, &ret, &unsent, &self.unwind)
 			});
+		}
+	}
+
+	/// The expression passing object `i`'s receiver, its handle or with `twin` its `std_ref`
+	/// `c`, borrowed or moved into `a_self` by `steps`.
+	#[expect(clippy::too_many_arguments, reason = "each is a part of one receiver")]
+	fn object_receiver(
+		&self,
+		function: &Function,
+		i: usize,
+		receiver: Receiver,
+		twin: bool,
+		c: &str,
+		future: bool,
+		steps: &mut Steps,
+	) -> String {
+		let ty = match receiver {
+			Receiver::Ref => Type::Ref(Mutability::Not, Box::new(Type::Object(i))),
+			Receiver::Mut => Type::Ref(Mutability::Mut, Box::new(Type::Object(i))),
+			Receiver::Owned => Type::Object(i),
+		};
+		let made = match receiver {
+			_ if twin => self.held(i, receiver_mutability(receiver), c, "a_self", function.future),
+			// The receiver's exclusive borrow, kept alive past the call by the
+			// handle it returns, as Rust keeps it while that value lives.
+			Receiver::Mut if function.lends_mut => {
+				let (_, borrow) = self.borrow(i, Mutability::Mut, c, true);
+				let pass = match self.abi.api.objects[i].send {
+					true => "a_self",
+					false => "&mut **a_self",
+				};
+				(
+					String::new(),
+					format!("let mut a_self_loan = {borrow};\n\tlet a_self = unsafe {{ a_self_loan.lend() }};"),
+					pass.to_string(),
+				)
+			}
+			Receiver::Owned if self.ends(function, i) => {
+				steps
+					.ended
+					.push(format!("unsafe {{ rt::Object::<{}>::end({c}) }};", self.object_path(i)));
+				self.ending(i, c, "a_self")
+			}
+			_ => self.arg(&ty, c, "a_self", future),
+		};
+		if function.ties && self.abi.held[i] {
+			steps.sort(true, &(String::new(), self.unheld(i, c), String::new()));
+		}
+		steps.sort(twin || self.checks(&ty), &made);
+		if function.holds && receiver != Receiver::Owned {
+			steps.held.push("a_self".to_string());
+		}
+		// Through each `Deref` to the type whose method it is, as Rust's auto-deref.
+		let deref = match receiver {
+			Receiver::Mut => "::std::ops::DerefMut::deref_mut",
+			_ => "::std::ops::Deref::deref",
+		};
+		(0..function.derefs).fold(made.2, |pass, _| format!("{deref}({pass})"))
+	}
+
+	/// Parameter `n` of `function` as [`Self::arg`] makes an argument, passed as `c`: a
+	/// `std_ref` of `at`, if a twin takes it as one, in a `view` that may hold its value instead.
+	#[expect(clippy::too_many_arguments, reason = "each is a part of one parameter")]
+	fn param(
+		&self,
+		function: &Function,
+		n: usize,
+		at: Option<&abi::Lent>,
+		view: bool,
+		c: &str,
+		future: bool,
+		steps: &mut Steps,
+	) -> (String, String, String) {
+		let ty = &function.params[n].ty;
+		let local = format!("a{n}");
+		let lent = match ty {
+			Type::Option(inner) => matches!(**inner, Type::Ref(..)),
+			ty => matches!(ty, Type::Ref(..)),
+		};
+		if function.holds && lent {
+			steps.held.push(local.clone());
+		}
+		// A handle an exclusive lend may have returned, as C passes one: by value,
+		// borrowed, or as `Some` of either.
+		let top = match ty {
+			Type::Option(inner) => inner,
+			ty => ty,
+		};
+		let held_object = match top {
+			Type::Ref(_, inner) => match **inner {
+				Type::Object(j) => Some(j),
+				_ => None,
+			},
+			Type::Object(j) => Some(*j),
+			_ => None,
+		}
+		.filter(|&j| self.abi.held[j]);
+		if let Some(j) = held_object
+			&& function.ties
+		{
+			steps.sort(true, &(String::new(), self.unheld(j, c), String::new()));
+		}
+		match (ty, held_object) {
+			(Type::Ref(_, inner), _) if view => self.call_view(inner, n),
+			(Type::Ref(m, inner), _) if let Some(lent) = at => match lent {
+				abi::Lent::Object(j) => self.held(*j, *m, c, &local, function.future),
+				_ => self.held_value(inner, *m, c, &local, function.future),
+			},
+			(Type::Object(j), Some(_)) if self.ends(function, *j) => {
+				steps.ended.push(format!(
+					"unsafe {{ rt::Object::<{}>::end({c}) }};",
+					self.object_path(*j)
+				));
+				self.ending(*j, c, &local)
+			}
+			_ => self.arg(ty, c, &local, future),
+		}
+	}
+
+	/// The call of `function`, a method of `owner` if it has one, on `args`, its receiver
+	/// first: for a future made of a `Poll`, the block that makes it.
+	fn invoke(&self, function: &Function, owner: Option<&Type>, mut args: Vec<String>) -> String {
+		// A future made of a `Poll` calls the function at each poll, passing the poll's
+		// context, or a value made from its waker and kept until the next poll, so what that
+		// poll registers stays registered.
+		let mut made = String::new();
+		// Each argument C does not pass, by its place among Rust's parameters after `self`,
+		// inserted in order so each lands where Rust takes it.
+		let mut extra: Vec<(usize, String)> = function.units.iter().map(|&at| (at, "()".to_string())).collect();
+		if let Some(task) = function.task.as_ref().filter(|_| function.future) {
+			let pass = match &task.kind {
+				TaskKind::Context(Mutability::Mut) => "&mut *t_cx".to_string(),
+				TaskKind::Context(Mutability::Not) => "&*t_cx".to_string(),
+				TaskKind::Made { object, make } => {
+					made = format!(
+						"let t_made = t_held.insert(<{}>::{make}(::std::task::Context::waker(t_cx).clone()));\n\t\t\t",
+						self.rust(&Type::Object(*object))
+					);
+					"&*t_made".to_string()
+				}
+			};
+			extra.push((task.at, pass));
+		}
+		let receiver = usize::from(owner.is_some() && function.receiver.is_some());
+		extra.sort_by_key(|(at, _)| *at);
+		for (at, arg) in extra {
+			args.insert(receiver + at, arg);
+		}
+		let mut callee = match owner {
+			Some(owner_type) => format!("<{}>::{}", self.rust(owner_type), ident(function.name())),
+			None => self.path(&function.path),
+		};
+		let mut turbofish = String::new();
+		if let Some(instance) = function.instance.as_ref().filter(|i| !i.args.is_empty()) {
+			let args: Vec<String> = (instance.args.iter())
+				.map(|ty| ty.as_ref().map_or_else(|| "_".to_string(), |ty| self.rust(ty)))
+				.collect();
+			turbofish = format!("::<{}>", args.join(", "));
+			callee = format!("{callee}{turbofish}");
+		}
+		let call = match function.access {
+			// A method of the type the receiver derefs to, which the glue need not name: its
+			// receiver is that type's already, whose inherent method a call finds first.
+			Access::Call if function.derefs > 0 => {
+				format!(
+					"({}).{}{turbofish}({})",
+					args[0],
+					ident(function.name()),
+					args[1..].join(", ")
+				)
+			}
+			Access::Call => format!("{callee}({})", args.join(", ")),
+			Access::Field {
+				set: false,
+				through,
+				read,
+				..
+			} => {
+				let deref = if through { "*" } else { "" };
+				let field = format!("({}).{}", args[0], ident(function.name()));
+				// An unaligned field of a packed struct is no reference's target: it is
+				// copied out, or read into a `ManuallyDrop` that the struct still owns.
+				match read {
+					Read::Borrow => format!("&{deref}{field}"),
+					Read::Copy => format!("&{deref}{{ {field} }}"),
+					Read::Take => format!(
+						"&{deref}*::std::mem::ManuallyDrop::new(unsafe {{ ::std::ptr::addr_of!({field}).read_unaligned() }})"
+					),
+				}
+			}
+			Access::Field { set: true, .. } => format!("({}).{} = {}", args[0], ident(function.name()), args[1]),
+			Access::Const => callee,
+			Access::Parse => format!(
+				"<{} as ::std::str::FromStr>::from_str({}).map_err(|e| ::std::string::ToString::to_string(&e))",
+				self.rust(owner.expect("a parse has its type")),
+				args[0]
+			),
+			Access::Text => format!("::std::string::ToString::to_string({})", args[0]),
+		};
+		let held = match function.task.as_ref().filter(|_| function.future && !function.eager) {
+			None => return call,
+			Some(task) => match task.kind {
+				TaskKind::Made { .. } => "let mut t_held = None;\n\t\t",
+				TaskKind::Context(_) => "",
+			},
+		};
+		format!(
+			"{{\n\t\t{held}::std::future::poll_fn(move |t_cx: &mut ::std::task::Context<'_>| {{\n\t\t\t{made}{call}\n\t\t}})\n\t\t}}"
+		)
+	}
+
+	/// How `call`, a future's, is made and awaited: the statement that runs it now, if any,
+	/// after which the future borrows the `held` arguments, and the expression, in an `async`
+	/// block, of its output.
+	fn awaited(&self, function: &Function, call: String, held: &[String]) -> (String, String) {
+		// A function that is not `async` runs when called, and what it returns
+		// borrows nothing, so it is called now; an `async fn` runs when polled.
+		let (now, later) = match function.eager {
+			true if function.holds => {
+				let held: String = held.iter().map(|local| format!("{local}_held, ")).collect();
+				(
+					format!("\n\tlet future = rt::Holding::new({call}, ({held}));"),
+					"future".to_string(),
+				)
+			}
+			true => (format!("\n\tlet future = {call};"), "future".to_string()),
+			false => (String::new(), call),
+		};
+		(now, format!("{later}.await"))
+	}
+
+	/// The constructor of `rt::Future` that makes `function`'s.
+	fn spawns(&self, function: &Function) -> &'static str {
+		match (function.send, self.abi.unsent_future(function)) {
+			(false, _) => "unsent",
+			(true, true) => "lending",
+			(true, false) => "new",
+		}
+	}
+
+	/// What a synchronous `call` of `function` returns, with an iterator's items taken and a
+	/// foreign error as its message.
+	fn collected(function: &Function, call: String) -> String {
+		match (function.collect, &function.err, &function.access) {
+			// An iterator's items, all taken now.
+			(true, ..) => format!("::std::iter::Iterator::collect::<::std::vec::Vec<_>>({call})"),
+			// A parse's error is its message already.
+			(_, _, Access::Parse) => call,
+			// A `String` error may stand for another crate's, as its message.
+			(_, Some(Type::String), _) => format!("({call}).map_err(|e| ::std::string::ToString::to_string(&e))"),
+			_ => call,
 		}
 	}
 
@@ -4419,9 +4453,15 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 
 	/// Both checked-only arguments and the loan arm enter the same guard.
 	fn value_guard(&self, ty: &Type, m: Mutability, c: &str, future: bool) -> String {
+		// The guard of text or bytes takes their carrier, which a binding in Rust holds bare.
+		let raw = match (self.direct, ty) {
+			(true, Type::Str) => format!("rt::StrRef {{ bytes: rt::BytesRef {{ raw: {c} }} }}"),
+			(true, Type::Slice) => format!("rt::BytesRef {{ raw: {c} }}"),
+			_ => c.to_string(),
+		};
 		let used = match ty {
-			Type::Str => format!("rt::UsedStr::of({c}, w)"),
-			Type::Slice => format!("rt::UsedBytes::of({c}, w)"),
+			Type::Str => format!("rt::UsedStr::of({raw}, w)"),
+			Type::Slice => format!("rt::UsedBytes::of({raw}, w)"),
 			Type::List(Collection::Slice, item) => format!("rt::UsedSlice::<{}>::of({c}, w)", self.rust(item)),
 			_ => {
 				let method = if m == Mutability::Mut { "used_mut" } else { "used" };
@@ -4590,7 +4630,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is. Each carrier wraps the
 		// same `std_ref`, so `None`'s null one wraps as a borrow does, and a `&mut` one is it alone.
 		let (carrier, open, close) = match lent {
-			_ if *m == Mutability::Mut => ("rt::Ref", "", ""),
+			_ if self.direct || *m == Mutability::Mut => ("rt::Ref", "", ""),
 			abi::Lent::Str => ("rt::StrRef", "rt::StrRef { bytes: rt::BytesRef { raw: ", " } }"),
 			abi::Lent::Bytes => ("rt::BytesRef", "rt::BytesRef { raw: ", " }"),
 			abi::Lent::Object(_) | abi::Lent::Value(_) => ("rt::Ref", "", ""),
@@ -4684,6 +4724,82 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			Type::Record(i) => Some(format!("home_{}(&{e}, w)", self.abi.record(*i))),
 			Type::Enum(i) => Some(format!("home_{}(&{e}, w)", self.abi.enumeration(*i))),
 			_ => None,
+		}
+	}
+}
+
+/// What a call does with its arguments before it runs, in the order a refused call needs:
+/// what cannot fail a check first, so what the caller gave Rust, such as a kept closure or a
+/// buffer, drops if a check fails; then what checks a handle and takes nothing, then the
+/// reserved, lifted once every check passed, so a call that fails a check changes nothing. A
+/// reserved argument's buffers are freed if the call is refused before it lifts them.
+#[derive(Default)]
+struct Steps {
+	stmts: Vec<String>,
+	checks: Vec<String>,
+	reserves: Vec<String>,
+	moves: Vec<String>,
+	releases: Vec<String>,
+	/// What gives back the exclusive lend each value a call ends held, once it returns.
+	ended: Vec<String>,
+	/// The locals a future borrows, which it then owns.
+	held: Vec<String>,
+}
+
+impl Steps {
+	/// Add an argument [`Gen::arg`] made, whose statement may fail a check if `checked`.
+	fn sort(&mut self, checked: bool, (reserve, stmt, _): &(String, String, String)) {
+		match (reserve.is_empty(), checked) {
+			(false, _) => {
+				self.reserves.push(reserve.clone());
+				self.moves.push(stmt.clone());
+			}
+			(true, true) => self.checks.push(stmt.clone()),
+			(true, false) => self.stmts.push(stmt.clone()),
+		}
+	}
+
+	/// The statements in order, of a call that returns a failed check if it takes a `status`.
+	fn finish(self, status: bool) -> Vec<String> {
+		let mut all = self.stmts;
+		all.extend(self.checks);
+		let reserved = !self.reserves.is_empty();
+		// Only a call with a status returns on a failed check; one without aborts.
+		let release = (status && !self.releases.is_empty()).then(|| self.releases.join(" "));
+		if reserved {
+			all.insert(
+				0,
+				"let mut reserved = rt::Takes::default();\n\tlet takes = &mut reserved;".to_string(),
+			);
+			if let Some(release) = &release {
+				all.insert(0, format!("let unlifted = rt::Unlifted::new(|| {{ {release} }});"));
+			}
+			all.extend(self.reserves);
+			all.push("takes.commit();".to_string());
+			if release.is_some() {
+				all.push("unlifted.lifted();".to_string());
+			}
+		}
+		all.extend(self.moves);
+		// The copies are made, so their borrows end before the call runs.
+		if reserved {
+			all.push("drop(reserved);".to_string());
+		}
+		all
+	}
+}
+
+/// Move each owned argument in `held`, which the call lends, to the heap, where it stays while
+/// the future borrows it, the call reborrowing it through the reference it is now.
+fn pinned(held: &[String], stmts: &mut Vec<String>, args: &mut [String]) {
+	for local in held {
+		stmts.push(format!(
+			"let {local}_held = rt::Pinned::new({local});\n\tlet {local} = unsafe {{ {local}_held.get() }};"
+		));
+	}
+	for arg in args {
+		for local in held {
+			*arg = deref_local(arg, local);
 		}
 	}
 }
