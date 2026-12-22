@@ -55,7 +55,7 @@ fn drive(mut driver: moq::origin::Driver) -> std::thread::JoinHandle<moq::Error>
 
 fn tracks() -> Result<(), AnyError> {
 	let broadcast = moq::broadcast::Info::new().produce();
-	let mut track = broadcast.create_track("video", None).unwrap();
+	let track = broadcast.create_track("video", None).unwrap();
 	println!("track {}", track.name());
 	println!("duplicate {}", broadcast.create_track("video", None).is_none());
 	let mut subscriber = block_on(async { track.consume().subscribe(None).await })?;

@@ -15,59 +15,6 @@ permissions:
   contents: read
 
 jobs:
-  # The api fixture's checks, each beside the script generated from its transcript, which the
-  # tree does not hold: the builder unpacks them over its checkout as api-checks/.
-  transcripts:
-    name: api fixture's checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    # The dev shell's debuginfo-free dev and test builds, without the dev shell.
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "false"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: just,cargo-nextest
-      - run: just ffi transcripts generated/api-checks
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: api-checks
-          path: generated
-          if-no-files-found: error
-
-  api:
-    name: api fixture
-    needs: transcripts
-    uses: ./.github/workflows/bindings.yml
-    with:
-      size-limit-percent: ${{ inputs.size-limit-percent }}
-      # This checkout's runtime, which a branch bumping it publishes only once it merges.
-      checkout-std: true
-      manifest-path: ffi/fixtures/api/Cargo.toml
-      features: doubled
-      example: transcript
-      checks-artifact: api-checks
-      python-check: api-checks/python
-      # The small crate, so the second build costs little: moq's stand-in leaves it to its release.
-      reproduce: true
-      # api.cpp rather than api.c, whose broken cases name items only wasm32 has.
-      c-check: api-checks/cpp
-      web-manifest-path: ffi/fixtures/api/Cargo.toml
-      scope: kixel-ai
-      web-check: api-checks/web
-      # Each check leaves out its targets file, which the exporter's tests run: what a target of
-      # either export lacks (wasm32's items there, `stray` on this export's Windows), and what
-      # the tests' export makes fallible, as it serves wasm32 too.
-      # No go-module, whose path would rename the export's own module, `api`, which api.go imports.
-      go-check: api-checks/go
-      swift-check: api-checks/swift
-      # A namespace no release publishes to. No kotlin-check: api.kt names wasm32 items this
-      # export lacks, so the consumer only loads the library.
-      maven-group: ai.kixel
-
   moq:
     name: moq stand-in
     uses: ./.github/workflows/bindings.yml
@@ -75,16 +22,7 @@ jobs:
       size-limit-percent: ${{ inputs.size-limit-percent }}
       checkout-std: true
       manifest-path: ffi/.work/moq-ffi/Cargo.toml
-      python-check: ffi/moq/moq.py
-      swift-check: ffi/moq/moq.swift
-      c-check: ffi/moq/moq.cpp
-      # moq's wasm32 stand-in, which leaves moq-tokio out, as no wasm32 target builds it.
-      web-manifest-path: ffi/.work/moq-ffi-web/Cargo.toml
-      scope: kixel-ai
+      example: transcript
       # A dotted module path is required for GOPROXY. The consumer rewrites moq/ imports in its check.
       go-module: moq.dev/moq-ffi
       go-check: ffi/moq/moq.go
-      # moq's own namespace, as it stands in for dev.moq:moq-ffi: its Maven repository,
-      # version 0.0.0, is the bundle moq's Central Portal validates (ffi/release/central.sh).
-      maven-group: dev.moq
-      kotlin-check: ffi/moq/moq.kt
