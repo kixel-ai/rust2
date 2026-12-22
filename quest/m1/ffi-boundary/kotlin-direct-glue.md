@@ -25,3 +25,8 @@ Implementation:
 - **Verification:**
   - Verify on both HotSpot and Android ART (API 24+ through API 35, `just ffi android`, `just ffi bench-android`), keeping `ffi/kt/surface/{api,moq}/kotlin.kt`, R8/ProGuard rules, and all Kotlin differential/shapes/protocol tests green.
   - Record before/after HotSpot and ART timings (including 16 KiB–1 MiB throughput and record returns) in `bench/ffi/README.md`.
+
+## Required
+
+- [Kotlin value-node borrows](/quest/m1/ffi-native-surfaces/kotlin-value-borrows.md) - lands value-node borrows before the direct-glue rewrite so only `std_ref` is implemented
+- [Kotlin std borrow types and surface cleanup](/quest/m1/ffi-native-surfaces/kotlin-std-borrows.md) - settles `rust2.std`'s shared borrow/handle runtime and public borrow surface before rewriting the JNI glue underneath
