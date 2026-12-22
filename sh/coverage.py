@@ -120,39 +120,47 @@ def events(lines):
     return out
 
 
-def resolve(traces, root):
+class Unresolved(Exception):
+    """A trace that leaves a path a process named unknown."""
+
+
+def resolve(traces):
     """Every absolute path the processes of `traces`, each pid's events, named, and whether
     any opened it.
 
-    A process starts in its parent's working directory as it was when the parent made it;
-    the first process, which no traced one made, starts in `root`. A process that named nothing
-    and made none, such as a thread whose making strace saw only as `???`, has nothing to resolve.
+    A process starts in its parent's working directory as it was when the parent made it. No
+    clone names the first process, nor one whose maker ended during the call, as when another
+    thread exits the program: strace then prints `= ?` for the child's pid. The child's own
+    trace still holds all it named, so it only needs a directory where it names a relative path
+    before strace decodes one.
     """
     traces = {pid: evs for pid, evs in traces.items() if evs}
-    children = {child for evs in traces.values() for ev in evs if ev[0] == "clone" for child in [ev[1]]}
-    first = [pid for pid in traces if pid not in children]
-    if len(first) != 1:
-        raise SystemExit(f"expected one first process in the trace, found {sorted(first)}")
+    if not traces:
+        raise Unresolved("no traced process named a path")
+    children = {ev[1] for evs in traces.values() for ev in evs if ev[0] == "clone"}
     paths = {}
-    start = {first[0]: root.as_posix()}
-    pending = [first[0]]
+    # An unknown directory is empty, which joins only with an absolute path.
+    start = {pid: "" for pid in traces if pid not in children}
+    pending = list(start)
     while pending:
         pid = pending.pop()
         cwd = start[pid]
         for ev in traces.get(pid, []):
             if ev[0] == "cwd":
                 cwd = ev[1]
-            elif ev[0] == "chdir":
-                cwd = posixpath.normpath(posixpath.join(cwd, ev[1]))
             elif ev[0] == "clone":
                 start[ev[1]] = cwd
                 pending.append(ev[1])
+            elif not cwd and not posixpath.isabs(ev[1]):
+                raise Unresolved(f"process {pid} named {ev[1]} in an unknown directory, and no traced process made it")
+            elif ev[0] == "chdir":
+                cwd = posixpath.normpath(posixpath.join(cwd, ev[1]))
             else:
                 path = posixpath.normpath(ev[1] if ev[2] else posixpath.join(cwd, ev[1]))
                 paths[path] = paths.get(path, False) or ev[3]
     unreached = set(traces) - set(start)
     if unreached:
-        raise SystemExit(f"no traced process made {sorted(unreached)}")
+        raise Unresolved(f"no traced process made {sorted(unreached)}")
     return paths
 
 
@@ -169,23 +177,26 @@ def trace(module, root, scratch):
     acceleration = [] if module == "vango" else ["--seccomp-bpf"]
     result = subprocess.run(
         ["strace", "-f", "-ff", "-qq", "-y", *acceleration, "-e", f"trace={SYSCALLS}", "-o", str(prefix),
-         "sh/dispatch.sh", "ci", f"--only={module}"],
+         str(root / "sh" / "dispatch.sh"), "ci", f"--only={module}"],
         cwd=root, env=env)
-    if result.returncode != 0:
-        # Each process's trace, named by its pid as strace's own error names it, outlives the
-        # scratch directory, and the nightly uploads it.
-        kept = root / ".tmp" / "coverage" / module
-        shutil.rmtree(kept, ignore_errors=True)
-        kept.mkdir(parents=True)
+    problem = "it failed under strace, so what it reads is unknown"
+    if result.returncode == 0:
+        traces = {}
         for file in scratch.glob("trace.*"):
-            shutil.move(file, kept / file.name)
-        raise SystemExit(f"{module} failed under strace, so what it reads is unknown; its traces are in {kept}")
-    traces = {}
+            with open(file, encoding="utf-8", errors="surrogateescape") as lines:
+                traces[int(file.suffix[1:])] = events(lines)
+        try:
+            return resolve(traces)
+        except Unresolved as error:
+            problem = str(error)
+    # Each process's trace, named by its pid as strace's own error names it, outlives the
+    # scratch directory, and the nightly uploads it.
+    kept = root / ".tmp" / "coverage" / module
+    shutil.rmtree(kept, ignore_errors=True)
+    kept.mkdir(parents=True)
     for file in scratch.glob("trace.*"):
-        with open(file, encoding="utf-8", errors="surrogateescape") as lines:
-            traces[int(file.suffix[1:])] = events(lines)
-        file.unlink()
-    return resolve(traces, root)
+        shutil.move(file, kept / file.name)
+    raise SystemExit(f"{module}: {problem}; its traces are in {kept}")
 
 
 def sources(paths, root):

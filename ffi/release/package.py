@@ -284,7 +284,7 @@ def licenses(info):
     workspace = Path(info["workspace"])
     repository = next((root for root in (workspace, *workspace.parents) if (root / ".git").exists()), workspace)
     for root in (Path(info["dir"]), workspace, repository):
-        found = sorted(p for p in root.iterdir() if p.is_file() and re.match(r"(LICEN[CS]E|COPYING)", p.name))
+        found = sorted(p for p in root.iterdir() if re.match(r"(LICEN[CS]E|COPYING)", p.name) and p.is_file())
         if found:
             return found
     return []

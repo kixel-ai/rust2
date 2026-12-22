@@ -608,6 +608,59 @@ fn abort_profile_reaches_tests_only_under_cargos_switch() {
 	assert!(release.len() > libs(&units("build", true, Switch::Off, true)).len());
 }
 
+/// `CI` or `TF_BUILD`, even empty, turns incremental compilation off over a profile's own setting, but
+/// not over `build.incremental` or its variables.
+#[test]
+fn ci_disables_incremental_as_cargo_does() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write_with(dir.path(), |root| {
+		let workspace = root.join("Cargo.toml");
+		let text = fs::read_to_string(&workspace).unwrap();
+		let text = text.replace("[profile.release]\n", "[profile.release]\nincremental = true\n");
+		fs::write(workspace, text).unwrap();
+	});
+	let config = root.join(".cargo/config.toml");
+	let check = |envs: &[(&str, &str)], release: bool, expected: bool| {
+		let mut cargo = fixture::cargo();
+		cargo
+			.args([
+				"build",
+				"--unit-graph",
+				"-Z",
+				"unstable-options",
+				"--locked",
+				"-p",
+				"app",
+			])
+			.env("RUSTC_BOOTSTRAP", "1");
+		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut vango);
+		vango.args(["units", "-p", "app"]);
+		for command in [&mut cargo, &mut vango] {
+			command.envs(envs.iter().copied()).current_dir(&root);
+			if release {
+				command.arg("--release");
+			}
+		}
+		let actual = normalize(&graph(vango));
+		assert_eq!(actual, normalize(&graph(cargo)), "{envs:?} release={release}");
+		let incremental = actual.0.keys().any(|key| key.5.contains("incr=true"));
+		assert_eq!(incremental, expected, "{envs:?} release={release}");
+	};
+	for release in [false, true] {
+		check(&[], release, true);
+		for ci in [("CI", "true"), ("CI", ""), ("TF_BUILD", "True")] {
+			check(&[ci], release, false);
+			check(&[ci, ("CARGO_INCREMENTAL", "1")], release, true);
+			check(&[ci, ("CARGO_BUILD_INCREMENTAL", "true")], release, true);
+		}
+	}
+	fs::create_dir_all(config.parent().unwrap()).unwrap();
+	fs::write(&config, "[build]\nincremental = true\n").unwrap();
+	check(&[("CI", "true")], false, true);
+	check(&[("CI", "true"), ("CARGO_INCREMENTAL", "0")], false, false);
+}
+
 /// A `package."*"` override reaches a non-member's target unit but not its host unit, which keeps
 /// the `build-override` profile.
 #[test]

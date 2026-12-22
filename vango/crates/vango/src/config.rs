@@ -217,6 +217,9 @@ impl Config {
 		}
 		if let Some(value) = var("CARGO_INCREMENTAL").or_else(|| var("CARGO_BUILD_INCREMENTAL")) {
 			self.incremental = Some(matches!(value.as_str(), "1" | "true"));
+		} else if self.incremental.is_none() && ["CI", "TF_BUILD"].iter().any(|name| env::var_os(name).is_some()) {
+			// Cargo's rule, whatever the variable holds: a CI machine rarely reuses the state.
+			self.incremental = Some(false);
 		}
 		if let Some(value) = var("CARGO_TARGET_DIR").or_else(|| var("CARGO_BUILD_TARGET_DIR")) {
 			self.target_dir = Some(env::current_dir()?.join(value));

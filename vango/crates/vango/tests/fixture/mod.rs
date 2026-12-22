@@ -414,6 +414,10 @@ pub fn scrub(command: &mut Command) {
 	// Resolve it under the child's temporary workspace so unrelated builds can't stall it.
 	command.env("CARGO_HOME", "target/cargo-home");
 	for name in [
+		"CI",
+		"TF_BUILD",
+		"CARGO_INCREMENTAL",
+		"CARGO_BUILD_INCREMENTAL",
 		"VANGO_SUMMARY_DIR",
 		"RUSTC_WRAPPER",
 		"RUSTC_WORKSPACE_WRAPPER",
