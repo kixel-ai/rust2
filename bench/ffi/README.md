@@ -1603,7 +1603,8 @@ behind it:
 - `track.info()` costs 1.16x, or 121 ns. It crosses between JavaScript and Rust seven
   times: three calls, and four back into `@rust2/std` for the private fields Node-API
   cannot reach. The previous addon did those four in generated JavaScript around each
-  call, which the direct exports leave out.
+  call, which the direct exports leave out. The maintainer accepted this cost on
+  2026-12-22 rather than generate those wrappers again.
 - A write alone costs 1.05x here, and 0.97x to 1.03x looped by itself. The read after it
   more than makes it up.
 - The field rows cost 1.07x to 1.46x, but time different work. The previous addon and Web
