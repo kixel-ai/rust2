@@ -20134,7 +20134,7 @@ namespace rs::detail {
 #else
 #define RUST2_FFI_LIFETIMEBOUND
 #endif
-#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1951
+#if defined(_MSC_VER) && !defined(__clang__)
 #define RUST2_FFI_CONSTEVAL constexpr
 #define RUST2_FFI_RUNTIME_LITERALS
 #else

@@ -1044,9 +1044,9 @@ operations carry what the executor needs of its library's threads.
   a call taking one checks nothing. Each is made by `try_from`, a `std::optional` that is
   empty for a value Rust cannot hold, or of a constant by an implicit constructor the
   compiler runs, so `api::same_string("é")` checks nothing at run time and an invalid
-  constant does not compile. MSVC before 14.51 (Visual Studio 2022 among them) cannot run
-  one inside a braced list, so there it aborts as it is made, as does an invalid value that
-  is no constant, which only `try_from` takes elsewhere. Text is a `str`, owning its bytes as a `buf` does, or a
+  constant does not compile. MSVC (`cl`, not `clang-cl`) refuses some valid constants
+  too, so there an invalid one aborts as it is made, as does an invalid value that is no
+  constant, which only `try_from` takes elsewhere. Text is a `str`, owning its bytes as a `buf` does, or a
   `str_view` lending them as a `view` does: `str_view::try_from(bytes)` copies nothing, and
   `str::try_from(std::move(buf))` keeps the `buf`'s. A path is a `path` or a `path_view`,
   any bytes on Unix and WTF-8 on Windows, which any text converts to. `str()` reads each. A

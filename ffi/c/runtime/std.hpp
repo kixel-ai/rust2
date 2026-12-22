@@ -81,10 +81,11 @@
 #endif
 
 // A checked type's constructor from a constant, which the compiler runs, refusing an invalid
-// one. MSVC before 14.51 refuses every such call inside a braced list or an aggregate, valid
-// or not (C7595, https://developercommunity.visualstudio.com/t/10188419), so there the
-// constructor runs as any other does, and an invalid value aborts as it is made.
-#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1951
+// one. MSVC refuses valid ones too (C7595): before 14.51 any inside a braced list or an
+// aggregate (https://developercommunity.visualstudio.com/t/10188419), and in 14.52 one that
+// makes a `std::optional`. So there the constructor runs as any other does, and an invalid
+// value aborts as it is made.
+#if defined(_MSC_VER) && !defined(__clang__)
 #define RUST2_FFI_CONSTEVAL constexpr
 #define RUST2_FFI_RUNTIME_LITERALS
 #else
