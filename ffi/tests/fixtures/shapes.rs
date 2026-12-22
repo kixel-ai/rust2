@@ -391,6 +391,11 @@ fn gate() -> Vec<Shape> {
 		Shape::Vec(Box::new(Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int(
 			"usize",
 		))))))),
+		// A native Swift dictionary, a list of arrays, and an optional `RustResult`, which a
+		// `digest_N` or `swap_N` borrows through a conversion named for the Rust type.
+		Shape::HashMap(Box::new(Shape::Char), Box::new(Shape::String)),
+		Shape::Deque(Box::new(Shape::Array(16))),
+		Shape::Option(Box::new(Shape::Result(Box::new(Shape::Bytes), Box::new(Shape::String)))),
 	]);
 	shapes
 }
@@ -2454,7 +2459,8 @@ def held(holder: typing.Any, make: typing.Any, digest: typing.Any, seed: int, ot
 /// function of its own, since type-checking them as one body of top-level code takes
 /// tens of gigabytes, and `lend`, which lends bytes or an array to a `digest_N` borrowing
 /// a slice as the span it takes.
-fn swift(calls: &[Call], source: &str) -> String {
+fn swift(built: &Built, calls: &[Call], source: &str) -> String {
+	let tagged = format!("RustValue_{}_", built.name());
 	// Whether the generated `func` throws, as one taking a checked handle does.
 	let throws = |function: &str| {
 		let at = source
@@ -2485,7 +2491,7 @@ fn swift(calls: &[Call], source: &str) -> String {
 		let Some((_, tag)) = signature(function).split_once(marker) else {
 			return value.to_string();
 		};
-		match tag.split_once('>').unwrap().0.strip_prefix("RustValue_shapes_") {
+		match tag.split_once('>').unwrap().0.strip_prefix(&tagged) {
 			Some(stem) => format!("{method}_{stem}({value})"),
 			None => format!("{value}.{method}()"),
 		}
@@ -3472,7 +3478,7 @@ fn round_trip(built: &Built, language: &str) {
 			let (generated, main) = (dir.join(format!("{name}.swift")), dir.join("main.swift"));
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
-			step::write(&main, swift(calls, &source));
+			step::write(&main, swift(built, calls, &source));
 			let collections = super::swift_libs();
 			let include = built.out().join("include");
 			let step = Step {
