@@ -12,6 +12,12 @@ Require exact per-case reached sets against a full SanCov relink across repeated
 
 Decided 2026-12-20 (maintainer, /quest-run): ✅ Keep ordinary selection and revisit the cost of running instrumented cases before another link optimization — skipping other roots saved under 1% of instructions (rejected: continuing selective relinking).
 
+## Waiting
+
+- Maintainer: choose the no-second-link design before this quest can complete. See the [instrumented case cost measurements](/bench/build/README.md#instrumented-case-cost).
+  - Implement and measure a no-second-link path for repeated edits (Recommended) - resolves the quest's remaining prerequisite.
+  - Keep ordinary selection and dirty verdict reuse disabled until that path exists - leaves this quest open.
+
 ## Hosts
 
 - linux - native GNU ELF and SanCov

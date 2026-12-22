@@ -1296,11 +1296,12 @@ dirty verdict reuse disabled.
 The 2026-12-22 core run on the shared ARM host measured the existing full SanCov
 producer at 289.45 CPU-s and 1.30 trillion retired instructions, after ordinary
 selection had spent 36.42 CPU-s and 212 billion instructions. Running all tests
-without indexing spent 60.95 CPU-s and 366 billion instructions. The second
-instrumented link therefore costs more than the test execution it enables, and
-the task's rejected selective relinking cannot recover that cost. Keep ordinary
+without indexing spent 60.95 CPU-s and 366 billion instructions. These totals
+combine ordinary build work, SanCov compilation and linking, and instrumented
+case execution, so they do not isolate the cost of any one phase. Keep ordinary
 selection and dirty verdict reuse disabled until a no-second-link design is
-measured. The async run still stops at the existing invalid SanCov guard dump.
+measured. This run also stopped during the async SanCov producer with `invalid
+guard dump` on the shared ARM host.
 
 ## Parallel test targets in vango
 
