@@ -485,6 +485,32 @@ fn tests_run_like_cargo() {
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
 }
 
+/// Cargo names its own executable in `CARGO`, so a nested build skips any wrapper on `PATH`.
+#[test]
+fn packages_see_the_toolchain_cargo() {
+	let h = Harness::small_app(
+		"[lib]\ndoctest=false\n",
+		r#"#[test]
+fn cargo() {
+	let run = std::env::var("CARGO").unwrap();
+	for cargo in [run.as_str(), env!("CARGO"), env!("SCRIPT_CARGO")] {
+		let path = std::path::Path::new(cargo);
+		assert!(path.is_absolute() && path.is_file(), "{cargo}");
+	}
+}"#,
+		|root| {
+			fs::write(
+				root.join("app/build.rs"),
+				r#"fn main() { println!("cargo::rustc-env=SCRIPT_CARGO={}", std::env::var("CARGO").unwrap()); }"#,
+			)
+			.unwrap();
+		},
+	);
+	let args = ["test", "-p", "app", "--lib"];
+	fixture::run(cargo().current_dir(&h.root).args(args));
+	fixture::run(h.command(&args).env_remove("CARGO"));
+}
+
 /// `sys`'s build script, reporting the platform it builds for through the value `app` prints.
 const PLATFORM_SCRIPT: &str = r#"fn main() {
 	println!("cargo::rerun-if-changed=build.rs");
@@ -3804,6 +3830,9 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
  assert_eq!(std::fs::read(link).unwrap(),b"pass");
  return;
  }
+ if env.contains_key(std::ffi::OsStr::new("MEMORY_INPUT")){
+ assert!(std::fs::read_to_string("/proc/meminfo").unwrap().contains("MemTotal"));
+ }
  if env.contains_key(std::ffi::OsStr::new("PROC_INPUT")){
  assert_eq!(std::fs::read("/proc/sys/vm/overcommit_memory").unwrap_err().kind(),std::io::ErrorKind::PermissionDenied);
  }
@@ -3846,6 +3875,7 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 			.env("GLIBC_TUNABLES", "glibc.malloc.arena_max=1")
 			.env_remove("VANGO_FIXTURE_CHILD")
 			.env_remove("PROC_INPUT")
+			.env_remove("MEMORY_INPUT")
 			.env_remove("LINK_INPUT")
 			.env("CI_STRICT", "1")
 			.env("KIO_LOCK_ORDER", "1")
@@ -3887,6 +3917,11 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 	let (ok, hit, log) = run(&other, "b", "PROC_INPUT");
 	assert!(
 		ok && !hit && log.contains("virtual filesystem read at /proc/sys/vm/overcommit_memory"),
+		"{log}"
+	);
+	let (ok, hit, log) = run(&other, "b", "MEMORY_INPUT");
+	assert!(
+		ok && !hit && log.contains("virtual filesystem read at /proc/meminfo"),
 		"{log}"
 	);
 	for _ in 0..2 {
@@ -4655,6 +4690,110 @@ unsafe extern "C" { fn answer() -> i32; }
 	answer_archive(&dir, 43);
 	let (ok, hit, log) = test();
 	assert!(!ok && !hit, "{log}");
+}
+
+/// A build script's archive, and a library only another library loads, reach a verdict two
+/// crates away while a sibling that links neither keeps its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn runner_verdict_tracks_transitive_native_inputs() {
+	let h = Harness::test_workspace(|_| {});
+	let dir = h.root.join("native");
+	fs::create_dir(&dir).unwrap();
+	let shared = |name: &str, body: &str, needs: &[&str]| {
+		let source = dir.join(format!("{name}.c"));
+		fs::write(&source, body).unwrap();
+		fixture::run(
+			Command::new("cc")
+				.args(["-shared", "-fPIC", "-Wl,-rpath,$ORIGIN", "-o"])
+				.arg(dir.join(format!("lib{name}.so")))
+				.arg(&source)
+				.arg("-L")
+				.arg(&dir)
+				.args(needs),
+		);
+	};
+	answer_archive(&dir, 42);
+	shared("inner", "int inner(void) { return 7; }", &[]);
+	shared(
+		"outer",
+		"int inner(void); int outer(void) { return inner(); }",
+		&["-linner"],
+	);
+	let package = |name: &str, deps: &str, lib: &str| {
+		let root = h.root.join(name);
+		fs::create_dir_all(root.join("src")).unwrap();
+		fs::write(
+			root.join("Cargo.toml"),
+			format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{deps}\n"),
+		)
+		.unwrap();
+		fs::write(root.join("src/lib.rs"), lib).unwrap();
+	};
+	package(
+		"leaf",
+		"",
+		r#"unsafe extern "C" { fn answer() -> i32; fn outer() -> i32; }
+pub fn value() -> i32 { unsafe { answer() + outer() } }
+"#,
+	);
+	fs::write(
+		h.root.join("leaf/build.rs"),
+		r#"fn main() {
+	let dir = std::path::absolute("../native").unwrap();
+	println!("cargo::rerun-if-changed=build.rs");
+	println!("cargo::rustc-link-search=native={}", dir.display());
+	println!("cargo::rustc-link-lib=static:-bundle=answer");
+	println!("cargo::rustc-link-lib=dylib=outer");
+}
+"#,
+	)
+	.unwrap();
+	package("middle", "leaf = { path = \"../leaf\" }", "pub use leaf::value;\n");
+	package(
+		"linked",
+		"middle = { path = \"../middle\" }",
+		"#[test] fn check() { ::std::assert_eq!(middle::value(), 49); }\n",
+	);
+	package("sibling", "", "#[test] fn check() { ::std::assert_eq!(1 + 1, 2); }\n");
+	let manifest = h.root.join("Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	let edited = text.replacen(
+		"members = [",
+		"members = [\"leaf\", \"middle\", \"linked\", \"sibling\", ",
+		1,
+	);
+	assert_ne!(text, edited);
+	fs::write(&manifest, edited).unwrap();
+	fixture::run(cargo().current_dir(&h.root).args(["generate-lockfile", "--offline"]));
+	let test = || {
+		let out = h
+			.command(&["test", "-p", "linked", "-p", "sibling", "-v", "check"])
+			.env("LD_LIBRARY_PATH", &dir)
+			.output()
+			.unwrap();
+		let log = String::from_utf8_lossy(&out.stderr).into_owned();
+		let hits = log.matches("Cached test verdict").count();
+		(out.status.success(), hits, log)
+	};
+	let (ok, hits, log) = test();
+	assert!(
+		ok && hits == 0 && log.matches("Stored test verdict").count() == 2,
+		"{log}"
+	);
+	let (ok, hits, log) = test();
+	assert!(ok && hits == 2, "{log}");
+	// Only the linker reads this archive.
+	answer_archive(&dir, 43);
+	let (ok, hits, log) = test();
+	assert!(!ok && hits == 1 && log.contains("test `linked` failed"), "{log}");
+	answer_archive(&dir, 42);
+	let (ok, hits, log) = test();
+	assert!(ok && hits == 2, "{log}");
+	// Only the loader reads this library, through another library.
+	shared("inner", "int inner(void) { return 8; }", &[]);
+	let (ok, hits, log) = test();
+	assert!(!ok && hits == 1 && log.contains("test `linked` failed"), "{log}");
 }
 
 #[test]

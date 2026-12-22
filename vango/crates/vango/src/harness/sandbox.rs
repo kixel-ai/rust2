@@ -203,6 +203,9 @@ fn filesystem(
 		"/etc/ssl/certs",
 		"/etc/pki/tls/certs",
 		"/proc/self/fd",
+		// Programs size caches by it, and a batch that reads it is never replayed.
+		// Leave out cgroup limits, which every `available_parallelism` call would read.
+		"/proc/meminfo",
 	] {
 		let dir = Path::new(dir);
 		if dir.try_exists()? {

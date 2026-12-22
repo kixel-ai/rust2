@@ -191,14 +191,14 @@ fn mounted(path: &std::path::Path) -> Result<()> {
 /// The owners this process cannot impersonate: host root, and in a user namespace any unmapped owner,
 /// which the kernel reports as the overflow UID.
 #[cfg(target_os = "linux")]
-pub(super) struct Owners {
+pub(crate) struct Owners {
 	root: bool,
 	overflow: Option<u32>,
 }
 
 #[cfg(target_os = "linux")]
 impl Owners {
-	fn current() -> Result<Self> {
+	pub(crate) fn current() -> Result<Self> {
 		let map = fs::read_to_string("/proc/self/uid_map")?;
 		let overflow = fs::read_to_string("/proc/sys/kernel/overflowuid")?;
 		let overflow = overflow
@@ -232,7 +232,7 @@ impl Owners {
 		})
 	}
 
-	pub(super) fn trusted(&self, uid: u32) -> bool {
+	pub(crate) fn trusted(&self, uid: u32) -> bool {
 		(uid == 0 && self.root) || Some(uid) == self.overflow
 	}
 }

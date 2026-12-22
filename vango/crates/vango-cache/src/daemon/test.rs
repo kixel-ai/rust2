@@ -875,6 +875,33 @@ async fn a_local_commit_winning_during_fetch_is_a_local_hit() {
 	hit.finish(true).await.unwrap();
 }
 
+/// Vango runs tests in a user namespace that reports the host root's directories as unmapped.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_store_opens_in_the_test_namespace() {
+	const CACHE: &str = "VANGO_TEST_NAMESPACE_CACHE";
+	if let Some(cache) = std::env::var_os(CACHE) {
+		let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata("/").unwrap());
+		assert_ne!(owner, 0, "the namespace maps root");
+		Store::open(cache.as_ref(), BUDGET).unwrap();
+		return;
+	}
+	let root = tempfile::tempdir().unwrap();
+	let work = root.path().canonicalize().unwrap();
+	let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+	command
+		.args([
+			"--exact",
+			"daemon::test::a_store_opens_in_the_test_namespace",
+			"--nocapture",
+		])
+		.env(CACHE, work.join("cache"));
+	let mounts = crate::Mounts::build(&work, &work).unwrap();
+	let (child, _) = mounts.spawn(command, false).unwrap();
+	assert!(child.wait().unwrap().0.success());
+	assert!(work.join("cache").is_dir());
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn commit_streams_more_files_than_the_descriptor_limit() {

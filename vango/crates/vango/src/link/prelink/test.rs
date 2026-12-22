@@ -1,6 +1,8 @@
 use std::{fs, path::Path};
 
-use super::{Crate, Driver, Group, Line, runtime_only};
+#[cfg(target_os = "linux")]
+use super::Driver;
+use super::{Crate, Group, Line, runtime_only};
 
 fn group(files: &[&str]) -> Group {
 	Group {

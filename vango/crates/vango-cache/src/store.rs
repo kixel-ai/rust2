@@ -1126,6 +1126,8 @@ fn checkpointer(index: &Path) -> Result<std::sync::mpsc::SyncSender<Checkpoint>>
 
 /// Refuse a cache below a directory another account could rename or replace, since the store opens its
 /// files by path: every ancestor belongs to root or this user, and none lets others replace its child.
+/// A user namespace, such as the one Vango runs tests in, reports root's directories as unmapped, just
+/// like another host account's, so there this cannot refuse a directory that account owns.
 #[cfg(unix)]
 fn anchored(root: &Path) -> Result<()> {
 	use std::os::unix::fs::MetadataExt;
@@ -1133,7 +1135,10 @@ fn anchored(root: &Path) -> Result<()> {
 	for ancestor in root.ancestors().skip(1) {
 		let metadata = ancestor.symlink_metadata()?;
 		let shared = metadata.mode() & 0o022 != 0 && metadata.mode() & 0o1000 == 0;
-		if ![0, user].contains(&metadata.uid()) || shared {
+		let owned = [0, user].contains(&metadata.uid());
+		#[cfg(target_os = "linux")]
+		let owned = owned || crate::ipc::Owners::current()?.trusted(metadata.uid());
+		if !owned || shared {
 			return Err(Error::Invalid(
 				"cache directory must not be below a directory another account can change",
 			));

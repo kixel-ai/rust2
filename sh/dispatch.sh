@@ -307,7 +307,7 @@ needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|nix/[^/]+\.nix|bench/build/n
 # it evaluates nixpkgs and asks GitHub for quest's release tag.
 needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|nix/[^/]+\.nix|nix/windows-overrides\.toml|xtask/.*)$'
 check_lint() {
-    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh vango/coverage-main.sh)
+    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh vango/coverage-main.sh vango/runners/*.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"
@@ -400,6 +400,7 @@ test_package_std() {
 }
 # vango's canonical mounts and test sandbox enter an unprivileged user namespace.
 needs test_vango:trace::test::mounted_reads_and_directory_descriptors_name_the_host userns
+needs test_vango:daemon::test::a_store_opens_in_the_test_namespace userns
 needs test_vango:compile::test::artifact_notices_translate_before_eof_even_across_reads userns
 needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
 needs test_vango:runner_traces_child_fixtures_and_enumerated_environment userns
@@ -408,6 +409,7 @@ needs test_vango:runner_replays_a_linked_fixture_only_at_its_real_path userns
 needs test_vango:runner_pins_clock_and_randomness_and_refuses_sleep userns
 needs test_vango:runner_reuses_only_the_unaffected_sibling_after_a_splice userns
 needs test_vango:runner_verdict_tracks_native_link_inputs userns
+needs test_vango:runner_verdict_tracks_transitive_native_inputs userns
 needs test_vango:affected_unified_tests userns
 needs test_vango:affected_scope_and_relinks userns
 needs test_vango:affected_after_main_advances userns

@@ -83,13 +83,13 @@ impl<'a> Target<'a> {
 		for i in std::iter::once(root).chain(link::linked(session, root, &outputs.built[root])) {
 			let built = &outputs.built[i];
 			patched |= matches!(built.origin, Origin::Kept | Origin::Spliced(_));
-			// A build script can link an archive outside its output tree. Until
-			// the linker reports that input, its directives alone are insufficient.
-			if built.script.as_ref().is_some_and(|s| {
-				!s.directives.link_args.is_empty()
-					|| !s.directives.link_libs.is_empty()
-					|| !s.directives.link_search.is_empty()
-			}) {
+			// The linker reports each archive and library a script's `-l` and `-L` select, but a
+			// raw argument can also name a file only the C driver reads, as `-specs=` does.
+			if built
+				.script
+				.as_ref()
+				.is_some_and(|s| !s.directives.link_args.is_empty())
+			{
 				return Ok(None);
 			}
 			hash.update(built.digest.as_bytes());

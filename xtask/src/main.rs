@@ -256,7 +256,7 @@ fn start() -> Result<()> {
 fn fix(repo: &Repo) -> Result<()> {
 	let root = repo.root();
 	let mut scripts = Vec::new();
-	for dir in ["sh", "ffi/release", "vango"]
+	for dir in ["sh", "ffi/release", "vango", "vango/runners"]
 		.map(|dir| root.join(dir))
 		.into_iter()
 		.chain(subdirs(&root.join("bench"))?)

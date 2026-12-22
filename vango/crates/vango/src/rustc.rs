@@ -540,7 +540,7 @@ pub fn package_env(session: &Session, package: &Package, unit: &Unit) -> Result<
 	let mut set = |name: &str, value: String| {
 		env.insert(name.to_owned(), value);
 	};
-	set("CARGO", utf8(&cargo_path())?.into());
+	set("CARGO", utf8(&cargo_path(session))?.into());
 	set("CARGO_MANIFEST_DIR", utf8(dir)?.into());
 	set("CARGO_MANIFEST_PATH", utf8(manifest)?.into());
 	set("CARGO_PKG_NAME", package.name.to_string());
@@ -570,9 +570,14 @@ pub fn package_env(session: &Session, package: &Package, unit: &Unit) -> Result<
 	Ok(env)
 }
 
-/// The `cargo` that read the workspace, which build scripts may run again.
-pub fn cargo_path() -> PathBuf {
-	std::env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from)
+/// The absolute `cargo` its packages see. A bare name would find whatever wrapper `PATH` puts first.
+fn cargo_path(session: &Session) -> PathBuf {
+	if let Some(cargo) = std::env::var_os("CARGO") {
+		return cargo.into();
+	}
+	let tools = &session.toolchain;
+	let cargo = tools.sysroot.join("bin").join(tools.host.exe("cargo"));
+	if cargo.is_file() { cargo } else { "cargo".into() }
 }
 
 /// The build-script run: its program, working directory, and Cargo's variables.

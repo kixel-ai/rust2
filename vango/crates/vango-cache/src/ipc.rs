@@ -12,6 +12,8 @@ mod unix;
 #[cfg(windows)]
 pub(crate) mod windows;
 
+#[cfg(target_os = "linux")]
+pub(crate) use unix::Owners;
 #[cfg(unix)]
 pub(crate) use unix::{Listener, Stream, receive_file, send_file};
 #[cfg(windows)]
