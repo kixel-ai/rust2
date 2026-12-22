@@ -10,15 +10,17 @@ use crate::toolchain::{Repo, Toolchain::Nightly, exe, find};
 use crate::{Error, Result, run, show, status};
 use sha2::{Digest, Sha256};
 
+#[cfg(test)]
+mod test;
+
 pub fn test(repo: &Repo) -> Result<()> {
 	let dir = repo.root().join("ffi");
 	// Exercise Kotlin glue, with c keeping the functions Kotlin leaves out.
 	let mut build = repo.cargo(Nightly)?;
-	// A --print in RUSTFLAGS bypasses mbx for every dependency. Only moq needs it.
 	build
 		.current_dir(&dir)
 		.env("CARGO_TARGET_DIR", dir.join("target/check/moq/target"))
-		.env("RUSTFLAGS", "-D recursion_depth_exceeding_limit")
+		.env("RUSTFLAGS", RUSTFLAGS)
 		.args([
 			"rustc",
 			"--color=never",
@@ -31,8 +33,6 @@ pub fn test(repo: &Repo) -> Result<()> {
 			"staticlib",
 			"--features",
 			"kotlin,c",
-			"--",
-			"--print=native-static-libs",
 		]);
 	let native = native(&mut build, None)?;
 	let (cc, lib) = if cfg!(windows) {
@@ -125,10 +125,12 @@ fn hash(digest: &mut Sha256, path: &Path) -> Result<()> {
 	}
 }
 
-pub const RUSTFLAGS: &str = "-D recursion_depth_exceeding_limit --print=native-static-libs";
+/// Flags every crate of a stand-in build takes. A `--print` here would bypass mbx for each dependency.
+pub const RUSTFLAGS: &str = "-D recursion_depth_exceeding_limit";
 
-/// Capture rustc's linker arguments for this build, including from a fresh Cargo replay.
+/// Run a `cargo rustc --lib` build and capture its linker arguments, including from a fresh Cargo replay.
 pub fn native(build: &mut Command, save: Option<&Path>) -> Result<String> {
+	build.args(["--", "--print=native-static-libs"]);
 	eprintln!("{}", show(build));
 	let result = build.output()?;
 	std::io::stderr().write_all(&result.stderr)?;

@@ -71,8 +71,9 @@ fn cargo(repo: &Repo, verb: &str) -> Result<Command> {
 pub fn build(repo: &Repo, features: &[Feature]) -> Result<()> {
 	let out = repo.root().join("ffi/target/export/moq");
 	for feature in features {
-		let mut cmd = cargo(repo, "build")?;
-		cmd.arg("--features");
+		// Only `cargo rustc` can pass the C build's link report to moq alone.
+		let mut cmd = cargo(repo, if *feature == Feature::C { "rustc" } else { "build" })?;
+		cmd.args(["--lib", "--features"]);
 		match feature {
 			// Cargo's target may be on a separate mbx volume. Preserve the
 			// extension before C builds without unresolved CPython imports.
