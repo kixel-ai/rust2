@@ -432,6 +432,7 @@ jobs:
       - name: Build
         id: build
         env:
+          CARGO_PROFILE_RELEASE_LTO: thin
           TARGETS: ${{ matrix.targets }}
           # Android's example only serves a kotlin-check's comparison in a consumer, and an iOS
           # slice's runs nowhere; the other Android legs build none.
