@@ -83,19 +83,18 @@ web() {
 }
 
 bench_android() (
-    checkout=${2-}
-    sdk=${ANDROID_HOME:?ANDROID_HOME names the Android SDK}
-    adb=$sdk/platform-tools/adb
-    newest() { find "$1" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1; }
-    abi=$("$adb" shell getprop ro.product.cpu.abi | tr -d '\r')
+    abi=${1:?Android device ABI}
     case "$abi" in
         arm64-v8a) target=aarch64-linux-android ;;
         x86_64) target=x86_64-linux-android ;;
         *)
-            echo "bench-android: the Android shell's toolchain has no target for the device's ABI $abi" >&2
+            echo "bench-android: unsupported Android ABI $abi" >&2
             exit 1
             ;;
     esac
+    checkout=${2-}
+    sdk=${ANDROID_HOME:?ANDROID_HOME names the Android SDK}
+    newest() { find "$1" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1; }
     # The export merges the device's API, so its Kotlin and libraries serve both; the API
     # stays staged in target/moq-api, as moq-api leaves it.
     ffi moq-api "$target" "$checkout"
@@ -116,9 +115,11 @@ bench_android() (
     java -cp "$(newest "$sdk/build-tools")/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 24 --lib "$(newest "$sdk/platforms")/android.jar" \
         --pg-conf "$out/kotlin/moq.pro" --pg-conf "$dir/META-INF/com.android.tools/r8/coroutines.pro" --pg-conf "$dir/app.pro" \
         --output "$dir/dex" "$dir/bench.jar" "$KOTLINX_COROUTINES"
-    device=/data/local/tmp/rust2-bench
-    "$adb" shell "rm -rf $device && mkdir -p $device/dalvik-cache"
-    "$adb" push --sync "$dir/dex/classes.dex" "$dir/lib/$abi/libmoq.so" "$device" >/dev/null
+    (
+        cd "$dir"
+        printf '%s\n' "$abi" >abi
+        sha256sum dex/classes.dex "lib/$abi/libmoq.so" >checksums
+    )
 )
 
 caller_size() (

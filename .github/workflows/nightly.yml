@@ -630,16 +630,19 @@ jobs:
       # The binding benchmark's Kotlin rows on ART beside HotSpot's, into the run's summary:
       # no threshold fails the step. Four cores, for its threaded cases. Last, so a failed
       # measurement can't skip a correctness gate above.
+      - name: Prepare the benchmark for both emulators
+        run: nix develop .#android --command just ffi bench-android --prepare x86_64
+
       - name: Bench on API 35
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
           arch: x86_64
           cores: 4
-          script: nix develop .#android --command just ffi bench-android
+          script: nix develop .#android --command just ffi bench-android 3 --reuse
 
       - name: Summarize the bench
-        run: cat ffi/target/bench-android/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat ffi/target/bench-android-api35/report.md >> "$GITHUB_STEP_SUMMARY"
 
       # The same on Android 9 with 2 GB, whose emulator has no swap: a bench that holds more
       # than the device's memory hangs it here, where API 35 swaps to zram and only slows.
@@ -651,10 +654,10 @@ jobs:
           arch: x86_64
           cores: 4
           ram-size: 2048M
-          script: nix develop .#android --command just ffi bench-android 1
+          script: nix develop .#android --command just ffi bench-android 1 --reuse
 
       - name: Summarize the bench on API 28
-        run: cat ffi/target/bench-android/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat ffi/target/bench-android-api28/report.md >> "$GITHUB_STEP_SUMMARY"
 
   ffi-bench:
     name: Bench the bindings

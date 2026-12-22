@@ -384,10 +384,12 @@ their 1.8 us. Every other case of both languages moved within 4% either way, Pyt
 
 `just ffi bench-android` runs `export.kt` on HotSpot on the host and, shrunk by R8 with the
 generated rules as an app is, on ART through `dalvikvm` on the Android device adb reaches,
-over a library cargo-ndk builds for it, round after round, into one report. Nightly runs it
-in the Android job, on its x86_64 API 35 emulator with 4 cores, into the run's summary; the
-other languages' rows run on arm64, so read Kotlin's on HotSpot beside ART's from this
-report alone. ART has no `java.lang.management`, so its CPU time is the kernel's tick count
+over a library cargo-ndk builds for it. Pass a round count and optional moq checkout to
+build for the attached device. Nightly runs `just ffi bench-android --prepare x86_64`
+before booting either benchmark emulator, then `just ffi bench-android 3 --reuse` on
+API 35 and `just ffi bench-android 1 --reuse` on API 28. Each four-core emulator gets
+its own report in the run summary. Compare HotSpot and ART within each report because
+the other languages run on arm64. ART has no `java.lang.management`, so its CPU time is the kernel's tick count
 in `/proc/self/stat`, at HotSpot's own 10 ms resolution on Linux.
 
 Measured 2026-11-20 on **fedora**, an AMD Ryzen 9 9950X, through `quest gate`, against moq

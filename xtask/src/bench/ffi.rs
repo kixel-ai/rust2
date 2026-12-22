@@ -40,10 +40,10 @@ pub(crate) fn execute(repo: &Repo, name: &std::ffi::OsStr, args: Vec<OsString>) 
 			}
 		}
 		Some("bench-run") => rounds(repo, if args.is_empty() { 3 } else { count(arg)? }, ALL, true),
+		Some("bench-android") if arg == "--prepare" && args.len() == 2 => compile(repo, "bench-android", &args[1..]),
 		Some("bench-android") => {
 			let n = if args.is_empty() { 3 } else { count(arg)? };
-			compile(repo, "bench-android", &args)?;
-			android(repo, n)
+			android(repo, n, args.get(1).map(String::as_str))
 		}
 		Some(task) => compile(repo, task, &args),
 		None => Err(Error::msg("invalid benchmark".into())),
@@ -380,12 +380,26 @@ fn program(repo: &Repo, lang: &str) -> Result<Command> {
 	Ok(cmd)
 }
 
-fn cases(file: &mut fs::File, lang: &str, r: usize, cmd: &mut Command) -> Result<()> {
+fn cases(file: &mut fs::File, lang: &str, r: usize, expected: Option<&[&str]>, cmd: &mut Command) -> Result<()> {
 	let before = load()?;
 	let output = text(cmd)?;
 	let avg = f64::midpoint(before, load()?);
 	if output.is_empty() {
 		return Err(Error::msg(format!("{lang}: no results")));
+	}
+	if let Some(expected) = expected {
+		let mut actual = output
+			.lines()
+			.filter_map(|line| line.split('\t').next())
+			.collect::<Vec<_>>();
+		actual.sort_unstable();
+		let mut expected = expected.to_vec();
+		expected.sort_unstable();
+		if actual != expected {
+			return Err(Error::msg(format!(
+				"{lang}: expected cases {expected:?}, got {actual:?}"
+			)));
+		}
 	}
 	for line in output.lines() {
 		if line.split('\t').count() != 3 {
@@ -411,16 +425,47 @@ fn rounds(repo: &Repo, n: usize, langs: &str, full: bool) -> Result<()> {
 			measure_builds(repo, exporter, &dir, &mut builds, round)?;
 		}
 		for lang in langs.split_whitespace() {
-			cases(&mut raw, lang, round, &mut program(repo, lang)?)?;
+			cases(&mut raw, lang, round, None, &mut program(repo, lang)?)?;
 		}
 	}
 	report::render(repo, &dir, String::new(), full)
 }
 
-fn android(repo: &Repo, n: usize) -> Result<()> {
-	let dir = repo.root().join("ffi/target/bench-android");
+fn android(repo: &Repo, n: usize, source: Option<&str>) -> Result<()> {
 	let adb = PathBuf::from(env("ANDROID_HOME")?).join("platform-tools/adb");
 	let shell = |s: &str| text(command(repo, &adb)?.args(["shell", s])).map(|s| s.trim().to_owned());
+	let abi = shell("getprop ro.product.cpu.abi")?;
+	match abi.as_str() {
+		"arm64-v8a" | "x86_64" => (),
+		_ => return Err(Error::msg(format!("unsupported Android ABI {abi}"))),
+	}
+	match source {
+		Some("--reuse") => (),
+		Some(flag) if flag.starts_with('-') => return Err(Error::msg(format!("unknown bench-android flag {flag}"))),
+		Some(checkout) => compile(repo, "bench-android", &[abi.clone(), checkout.into()])?,
+		None => compile(repo, "bench-android", std::slice::from_ref(&abi))?,
+	}
+	let bundle = repo.root().join("ffi/target/bench-android");
+	let bundled_abi = fs::read_to_string(bundle.join("abi"))?;
+	if bundled_abi.trim() != abi {
+		return Err(Error::msg(format!("Android benchmark bundle ABI does not match {abi}")));
+	}
+	run(command(repo, "sha256sum")?
+		.current_dir(&bundle)
+		.args(["-c", "checksums"]))?;
+	let device = "/data/local/tmp/rust2-bench";
+	run(command(repo, &adb)?.args(["shell", &format!("rm -rf {device} && mkdir -p {device}/dalvik-cache")]))?;
+	run(command(repo, &adb)?.args([
+		"push",
+		"--sync",
+		&bundle.join("dex/classes.dex").to_string_lossy(),
+		&bundle.join(format!("lib/{abi}/libmoq.so")).to_string_lossy(),
+		device,
+	]))?;
+	let sdk = shell("getprop ro.build.version.sdk")?;
+	let dir = repo.root().join(format!("ffi/target/bench-android-api{sdk}"));
+	clear(&dir)?;
+	fs::create_dir_all(&dir)?;
 	let mut md = String::from("## Kotlin on HotSpot and ART\n\n");
 	md += &format!(
 		"ART: Android {} (API {}), {}, {} cores.\n\n",
@@ -430,12 +475,35 @@ fn android(repo: &Repo, n: usize) -> Result<()> {
 		shell("grep -c ^processor /proc/cpuinfo")?
 	);
 	let mut raw = fs::File::create(dir.join("raw.tsv"))?;
-	let device = "/data/local/tmp/rust2-bench";
+	let expected = [
+		"call",
+		"getter",
+		"shared:call",
+		"own:call",
+		"shared:getter",
+		"own:getter",
+		"record",
+		"object",
+		"objects",
+		"field",
+		"write",
+		"stamped",
+		"ready",
+		"woken",
+		"loop",
+		"mbps:100",
+		"mbps:1024",
+		"mbps:16384",
+		"mbps:65536",
+		"mbps:1048576",
+		"payload-byte",
+	];
 	for round in 1..=n {
 		cases(
 			&mut raw,
 			"kotlin",
 			round,
+			Some(&expected),
 			command(repo, "java")?.args([
 				"-Djava.library.path=target/export/moq/target/android-host/release",
 				"-cp",
@@ -447,6 +515,7 @@ fn android(repo: &Repo, n: usize) -> Result<()> {
 			&mut raw,
 			"kotlin-art",
 			round,
+			Some(&expected),
 			command(repo, &adb)?.args([
 				"shell",
 				&format!(
