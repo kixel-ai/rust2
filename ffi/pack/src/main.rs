@@ -1,7 +1,7 @@
 //! `rust2-pack`: package and check rust2-ffi bindings and standard runtimes.
 
 use anyhow::{Context, Result, bail};
-use rust2_pack::{Repo, archive, checks, freeze, web, web_pack};
+use rust2_pack::{Repo, archive, checks, freeze, web};
 
 const USAGE: &str = "usage: rust2-pack std crate|web --release REF
        rust2-pack std crate --json
@@ -38,17 +38,17 @@ fn main() -> Result<()> {
 			let title = value(rest, "--title")?;
 			let registry = option(rest, "--registry");
 			let percent = option(rest, "--size-limit-percent").unwrap_or("100").parse()?;
-			let paths = rest
-				.iter()
-				.enumerate()
-				.filter(|(i, arg)| {
-					!arg.starts_with("--")
-						&& !(*i > 0 && rest[*i - 1].starts_with("--"))
-						&& arg.as_str() != title
-						&& Some(arg.as_str()) != registry
-				})
-				.map(|(_, arg)| std::path::PathBuf::from(arg))
-				.collect::<Vec<_>>();
+			let mut paths = Vec::new();
+			let mut args = rest.iter();
+			while let Some(arg) = args.next() {
+				if arg.starts_with("--") {
+					if !arg.contains('=') {
+						let _ = args.next();
+					}
+				} else {
+					paths.push(std::path::PathBuf::from(arg));
+				}
+			}
 			return checks::sizes(title, registry, percent, &paths);
 		}
 		if command == "changes" {
@@ -73,14 +73,6 @@ fn main() -> Result<()> {
 				std::path::Path::new(value(rest, "--out")?),
 			);
 		}
-		if command == "consume-web" {
-			return checks::consume_web(
-				std::path::Path::new(value(rest, "--dist")?),
-				option(rest, "--check").map(std::path::Path::new),
-				option(rest, "--native").map(std::path::Path::new),
-				option(rest, "--chrome"),
-			);
-		}
 		if command == "pack" {
 			let root = value(rest, "--root")?;
 			let output = value(rest, "--out")?;
@@ -96,12 +88,6 @@ fn main() -> Result<()> {
 				stamp,
 				&executable,
 			);
-		}
-		if command == "web" {
-			return web_pack::run(rest);
-		}
-		if command == "web-family" {
-			return web_pack::family(rest);
 		}
 		if command != "std" {
 			bail!("usage: rust2-pack std crate|web --release REF | surface ... | package ...");

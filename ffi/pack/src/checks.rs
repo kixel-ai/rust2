@@ -5,11 +5,10 @@ use serde_json::Value;
 use std::{
 	collections::BTreeMap,
 	fs,
+	io::{Read, Write},
 	path::{Path, PathBuf},
 	process::Command,
 };
-
-const WEB_CONSUMER: &str = include_str!("../../release/web-consumer.mjs");
 
 /// Print Cargo facts in the format consumed by GitHub Actions.
 pub fn facts(manifest: &Path, tag: Option<&str>) -> Result<()> {
@@ -141,7 +140,8 @@ fn relevant(path: &str) -> bool {
 		|| (under("sdist") && name.ends_with(".tar.gz"))
 		|| (under("static") && name.ends_with(".a"))
 		|| (under("go") && name.ends_with(".a"))
-		|| (nested("@v") && (matches!(name, "list" | "go.mod" | "go.sum" | "info") || name.ends_with(".zip")))
+		|| (nested("@v")
+			&& (matches!(name, "list") || name.ends_with(".mod") || name.ends_with(".info") || name.ends_with(".zip")))
 		|| (under("c") && matches!(extension, Some("gz" | "zip")))
 		|| (under("android") && name.ends_with(".so"))
 		|| (under("android-symbols") && name.ends_with(".so"))
@@ -171,11 +171,17 @@ pub fn sizes(title: &str, registry: Option<&str>, percent: u64, paths: &[PathBuf
 	for path in paths {
 		ensure!(path.exists(), "{} is no package to report the size of", path.display());
 		let (size, unpacked) = package_sizes(path)?;
-		rows.push((
-			path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-			size,
-			unpacked,
-		));
+		let mut name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+		if registry == Some("go")
+			&& path.extension().is_some_and(|e| e == "zip")
+			&& let Ok(file) = fs::File::open(path)
+			&& let Ok(mut zip) = zip::ZipArchive::new(file)
+			&& let Ok(entry) = zip.by_index(0)
+			&& let Some((module, version)) = entry.name().split_once("@v/")
+		{
+			name = format!("{module}@{}", version.trim_end_matches('/').trim_end_matches(".zip"));
+		}
+		rows.push((name, size, unpacked));
 	}
 	ensure!(!rows.is_empty(), "{title}: no package to report the size of");
 	if let Some(cap) = cap {
@@ -220,6 +226,20 @@ pub fn sizes(title: &str, registry: Option<&str>, percent: u64, paths: &[PathBuf
 			);
 		}
 	}
+	let libraries = paths
+		.iter()
+		.flat_map(|path| native_libraries(path).unwrap_or_default())
+		.collect::<Vec<_>>();
+	if !libraries.is_empty() {
+		println!("\n| Native library | Raw | Compressed |\n| --- | ---: | ---: |");
+		for (name, raw, compressed) in libraries {
+			println!(
+				"| `{name}` | {:.2} MiB | {:.2} MiB |",
+				raw as f64 / 1_048_576.0,
+				compressed as f64 / 1_048_576.0
+			);
+		}
+	}
 	if rows.len() > 1 {
 		println!(
 			"| **Total** | **{:.2} MiB** | **{:.2} MiB** |{}",
@@ -246,7 +266,7 @@ fn package_sizes(path: &Path) -> Result<(u64, u64)> {
 	let size = fs::metadata(path)?.len();
 	if path
 		.file_name()
-		.is_some_and(|name| name.to_string_lossy().ends_with(".tgz"))
+		.is_some_and(|name| name.to_string_lossy().ends_with(".tgz") || name.to_string_lossy().ends_with(".tar.gz"))
 	{
 		let file = fs::File::open(path)?;
 		let decoder = flate2::read::GzDecoder::new(file);
@@ -258,9 +278,101 @@ fn package_sizes(path: &Path) -> Result<(u64, u64)> {
 			.map(|entry| entry.header().size().unwrap_or(0))
 			.sum();
 		Ok((size, unpacked))
+	} else if path
+		.extension()
+		.is_some_and(|e| matches!(e.to_str(), Some("zip" | "whl" | "jar" | "aar")))
+	{
+		let file = fs::File::open(path)?;
+		let mut archive = zip::ZipArchive::new(file)?;
+		let mut unpacked = 0;
+		for i in 0..archive.len() {
+			unpacked += archive.by_index(i)?.size();
+		}
+		Ok((size, unpacked))
 	} else {
 		Ok((size, size))
 	}
+}
+
+fn native_libraries(path: &Path) -> Result<Vec<(String, u64, u64)>> {
+	let native = |name: &str| {
+		name.ends_with(".so")
+			|| name.contains(".so.")
+			|| name.ends_with(".dylib")
+			|| name.ends_with(".dll")
+			|| name.ends_with(".pyd")
+			|| name.ends_with(".lib")
+			|| name.ends_with(".a")
+			|| name.ends_with(".wasm")
+			|| name.ends_with(".node")
+			|| name.ends_with(".so.xz")
+	};
+	if path.is_dir() {
+		return Ok(Vec::new());
+	}
+	if path
+		.extension()
+		.is_some_and(|e| matches!(e.to_str(), Some("zip" | "whl" | "jar" | "aar")))
+	{
+		let file = fs::File::open(path)?;
+		let mut archive = zip::ZipArchive::new(file);
+		let mut out = Vec::new();
+		if let Ok(ref mut archive) = archive {
+			for i in 0..archive.len() {
+				let entry = archive.by_index(i)?;
+				if native(entry.name()) {
+					out.push((
+						format!("{}/{}", path.file_name().unwrap().to_string_lossy(), entry.name()),
+						entry.size(),
+						entry.compressed_size(),
+					));
+				}
+			}
+		}
+		return Ok(out);
+	}
+	if path
+		.file_name()
+		.is_some_and(|n| n.to_string_lossy().ends_with(".tgz") || n.to_string_lossy().ends_with(".tar.gz"))
+	{
+		let file = fs::File::open(path)?;
+		let decoder = flate2::read::GzDecoder::new(file);
+		let mut archive = tar::Archive::new(decoder);
+		let mut out = Vec::new();
+		for entry in archive.entries()? {
+			let mut entry = entry?;
+			if entry.header().entry_type().is_file() && native(&entry.path()?.to_string_lossy()) {
+				let mut data = Vec::new();
+				entry.read_to_end(&mut data)?;
+				let compressed = deflated_size(&data)?;
+				out.push((
+					format!(
+						"{}/{}",
+						path.file_name().unwrap().to_string_lossy(),
+						entry.path()?.to_string_lossy()
+					),
+					data.len() as u64,
+					compressed,
+				));
+			}
+		}
+		return Ok(out);
+	}
+	if native(&path.to_string_lossy()) {
+		let data = fs::read(path)?;
+		return Ok(vec![(
+			path.file_name().unwrap().to_string_lossy().into_owned(),
+			data.len() as u64,
+			deflated_size(&data)?,
+		)]);
+	}
+	Ok(Vec::new())
+}
+
+fn deflated_size(data: &[u8]) -> Result<u64> {
+	let mut out = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+	out.write_all(data)?;
+	Ok(out.finish()?.len() as u64)
 }
 
 fn all_files(dir: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
@@ -440,245 +552,11 @@ fn compatible_version(old: &str, new: &str) -> bool {
 			.unwrap_or(true)
 }
 
-/// Install packed Web tarballs and run a supplied TypeScript check as a consumer would.
-pub fn consume_web(dist: &Path, check: Option<&Path>, native: Option<&Path>, chrome: Option<&str>) -> Result<()> {
-	let chrome = chrome.context("consume-web requires --chrome")?;
-	ensure!(
-		Path::new(chrome).is_file(),
-		"Chrome executable {chrome:?} not found; pass --chrome with its path"
-	);
-	let dist = dist
-		.canonicalize()
-		.with_context(|| format!("reading {}", dist.display()))?;
-	let dir = tempfile::tempdir()?;
-	let mut dependencies = serde_json::Map::new();
-	for folder in [dist.clone(), dist.join("std")] {
-		if !folder.is_dir() {
-			continue;
-		}
-		for entry in fs::read_dir(folder)? {
-			let path = entry?.path();
-			if path.extension().is_some_and(|x| x == "tgz") {
-				let package = Command::new("tar")
-					.args(["-xOf"])
-					.arg(&path)
-					.arg("package/package.json")
-					.output()?;
-				ensure!(package.status.success(), "cannot read {}", path.display());
-				let json: Value = serde_json::from_slice(&package.stdout)?;
-				dependencies.insert(
-					json["name"].as_str().context("tarball has no package name")?.into(),
-					Value::String(format!("file:{}", path.display())),
-				);
-			}
-		}
-	}
-	ensure!(!dependencies.is_empty(), "{} holds no npm tarballs", dist.display());
-	let package_name: String = serde_json::from_slice::<Value>(&fs::read(dist.join("npm/package.json"))?)?["name"]
-		.as_str()
-		.context("npm/package.json has no package name")?
-		.into();
-	if let Some(check) = check {
-		ensure!(
-			check.join("check.ts").is_file(),
-			"{}/check.ts is missing",
-			check.display()
-		);
-		copy_tree(check, dir.path())?;
-		for entry in walk_files(dir.path())? {
-			if entry.extension().is_some_and(|x| x == "ts") {
-				let source = fs::read_to_string(&entry)?;
-				fs::write(&entry, rewrite_web_imports(&source, &package_name))?;
-			}
-		}
-	} else {
-		fs::write(
-			dir.path().join("check.ts"),
-			format!(
-				"import * as binding from {}; await binding.load();",
-				serde_json::to_string(&package_name)?
-			),
-		)?;
-	}
-	fs::write(
-		dir.path().join("package.json"),
-		serde_json::to_vec_pretty(&serde_json::json!({
-			"private": true,
-			"type": "module",
-			"dependencies": dependencies,
-			"devDependencies": {
-				"vite": "8.3.8",
-				"webpack": "5.112.2",
-				"webpack-cli": "7.3.1",
-				"playwright-core": "1.65.2"
-			}
-		}))?,
-	)?;
-	let install = Command::new("npm")
-		.args(["install", "--no-audit", "--no-fund", "--ignore-scripts"])
-		.current_dir(dir.path())
-		.output()?;
-	ensure!(
-		install.status.success(),
-		"npm install failed: {}",
-		String::from_utf8_lossy(&install.stderr)
-	);
-	let run = Command::new("node").arg("check.ts").current_dir(dir.path()).output()?;
-	ensure!(
-		run.status.success(),
-		"Node failed on the installed package: {}",
-		String::from_utf8_lossy(&run.stderr)
-	);
-	if check.is_some()
-		&& let Some(native) = native
-	{
-		ensure!(
-			fs::read(native)? == run.stdout,
-			"installed package differs from native output"
-		);
-	}
-	for (name, command) in [
-		("Deno", vec!["deno", "run", "--allow-read", "--allow-env", "check.ts"]),
-		("Bun", vec!["bun", "check.ts"]),
-	] {
-		let result = Command::new(command[0])
-			.args(&command[1..])
-			.current_dir(dir.path())
-			.output()
-			.with_context(|| format!("running {name}"))?;
-		ensure!(
-			result.status.success(),
-			"{name} failed on the installed package: {}",
-			String::from_utf8_lossy(&result.stderr)
-		);
-		if check.is_some()
-			&& let Some(native) = native
-		{
-			ensure!(
-				fs::read(native)? == result.stdout,
-				"{name}'s installed package differs from native output"
-			);
-		}
-	}
-	fs::write(
-		dir.path().join("browser.js"),
-		format!(
-			"import {{ load }} from {};\ntry {{\n    if (\"process\" in globalThis) throw new Error(\"the browser page has a process shim\");\n    if (new URLSearchParams(location.search).has(\"check\")) await import(\"./check.ts\");\n    else await load();\n    globalThis.rust2ConsumerResult = {{ error: null }};\n}} catch (error) {{\n    globalThis.rust2ConsumerResult = {{ error: error?.stack ?? String(error) }};\n}}\n",
-			serde_json::to_string(&package_name)?
-		),
-	)?;
-	fs::write(
-		dir.path().join("index.html"),
-		"<!doctype html><meta charset=\"utf-8\"><script type=\"module\" src=\"./browser.js\"></script>\n",
-	)?;
-	fs::write(
-		dir.path().join("vite.config.js"),
-		"export default { base: \"./\", build: { target: \"es2024\", assetsInlineLimit: 0 } };\n",
-	)?;
-	fs::write(
-		dir.path().join("strip-types.cjs"),
-		"module.exports = (source) => require(\"node:module\").stripTypeScriptTypes(source);\n",
-	)?;
-	fs::write(
-		dir.path().join("webpack.config.js"),
-		"import { fileURLToPath } from \"node:url\";\nexport default { mode: \"production\", entry: \"./browser.js\", target: [\"web\", \"es2024\"], module: { rules: [{ test: /\\.ts$/, exclude: /node_modules/, loader: fileURLToPath(new URL(\"./strip-types.cjs\", import.meta.url)) }] }, experiments: { outputModule: true }, output: { module: true, path: fileURLToPath(new URL(\"./webpack\", import.meta.url)), filename: \"browser.js\" } };\n",
-	)?;
-	fs::write(dir.path().join("web-consumer.mjs"), WEB_CONSUMER)?;
-	command(
-		"npx",
-		&["--no-install", "vite", "build", "--logLevel", "warn"],
-		Some(dir.path()),
-	)?;
-	command("npx", &["--no-install", "webpack", "--no-stats"], Some(dir.path()))?;
-	fs::write(
-		dir.path().join("webpack/index.html"),
-		"<!doctype html><meta charset=\"utf-8\"><script type=\"module\" src=\"./browser.js\"></script>\n",
-	)?;
-	let mut browser = Command::new("node");
-	browser.current_dir(dir.path()).arg("web-consumer.mjs").arg(chrome);
-	if check.is_some() {
-		browser.arg("--check");
-	}
-	let output = browser.output().context("running the Web browser consumer")?;
-	ensure!(
-		output.status.success(),
-		"browser consumer failed: {}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	if check.is_some()
-		&& let Some(native) = native
-	{
-		let expected = fs::read(native)?;
-		let transcripts: Value = serde_json::from_slice(&output.stdout)?;
-		if let Some(object) = transcripts.as_object() {
-			for (name, transcript) in object {
-				ensure!(
-					expected == transcript.as_str().unwrap_or("").as_bytes(),
-					"{name}'s browser output differs from native output"
-				);
-			}
-		}
-	}
-	Ok(())
-}
-
-fn rewrite_web_imports(source: &str, package: &str) -> String {
-	let mut out = String::with_capacity(source.len());
-	let mut rest = source;
-	while let Some(start) = rest.find("./web/") {
-		out.push_str(&rest[..start]);
-		rest = &rest[start + 6..];
-		let end = rest.find(".ts").unwrap_or(rest.len());
-		let module = &rest[..end];
-		out.push_str(package);
-		if module != "index" {
-			out.push('/');
-			out.push_str(module);
-		}
-		if end < rest.len() {
-			out.push_str(&rest[end + 3..end + 3]);
-			rest = &rest[end + 3..];
-		} else {
-			rest = "";
-		}
-	}
-	out.push_str(rest);
-	out
-}
-
-fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-	for entry in fs::read_dir(from)? {
-		let entry = entry?;
-		let source = entry.path();
-		let target = to.join(entry.file_name());
-		if source.is_dir() {
-			fs::create_dir_all(&target)?;
-			copy_tree(&source, &target)?;
-		} else {
-			fs::copy(source, target)?;
-		}
-	}
-	Ok(())
-}
-
-fn walk_files(root: &Path) -> Result<Vec<PathBuf>> {
-	let mut files = Vec::new();
-	for entry in fs::read_dir(root)? {
-		let path = entry?.path();
-		if path.is_dir() {
-			files.extend(walk_files(&path)?);
-		} else {
-			files.push(path);
-		}
-	}
-	Ok(files)
-}
-
 /// Print an API changelog, retaining the stable headings used by release workflows.
 pub fn changes(old: Option<&Path>, new: &Path, since: &str) -> Result<()> {
 	let current: Value = serde_json::from_slice(&fs::read(new)?)?;
 	if old.is_none() {
-		println!("## API\n\nThe first release.\n");
+		println!("## API changes since {since}\n\nThe first release.\n");
 		return Ok(());
 	}
 	let previous: Value = serde_json::from_slice(&fs::read(old.unwrap())?)?;
@@ -699,40 +577,81 @@ pub fn changes(old: Option<&Path>, new: &Path, since: &str) -> Result<()> {
 		.filter(|k| old_items.get(*k).is_some_and(|old| old != &new_items[*k]))
 		.cloned()
 		.collect::<Vec<_>>();
-	println!("## API\n");
-	if !since.is_empty() {
-		println!("Changes since {since}.\n");
+	println!("## API changes since {since}");
+	let old_targets = previous["api"]["targets"].as_array().cloned().unwrap_or_default();
+	let new_targets = current["api"]["targets"].as_array().cloned().unwrap_or_default();
+	let lost = old_targets
+		.iter()
+		.filter(|t| !new_targets.contains(t))
+		.filter_map(Value::as_str)
+		.collect::<Vec<_>>();
+	let gained = new_targets
+		.iter()
+		.filter(|t| !old_targets.contains(t))
+		.filter_map(Value::as_str)
+		.collect::<Vec<_>>();
+	if !lost.is_empty() || !gained.is_empty() {
+		println!("\n### Targets\n");
+		for target in &lost {
+			println!("- Removed `{target}`");
+		}
+		for target in &gained {
+			println!("- Added `{target}`");
+		}
 	}
-	if !added.is_empty() {
+	for (label, values) in [("Removed", &removed), ("Changed", &changed), ("Added", &added)] {
+		if !values.is_empty() {
+			println!(
+				"\n### {label}\n\n{}",
+				values.iter().map(|x| format!("- {x}")).collect::<Vec<_>>().join("\n")
+			);
+		}
+	}
+	let renames = binding_renames(&previous, &current);
+	if !renames.is_empty() {
 		println!(
-			"### Added\n\n{}\n",
-			added.iter().map(|x| format!("- `{x}`")).collect::<Vec<_>>().join("\n")
+			"\n### Renamed\n\n{}",
+			renames.iter().map(|x| format!("- {x}")).collect::<Vec<_>>().join("\n")
 		);
 	}
-	if !removed.is_empty() {
-		println!(
-			"### Removed\n\n{}\n",
-			removed
-				.iter()
-				.map(|x| format!("- `{x}`"))
-				.collect::<Vec<_>>()
-				.join("\n")
-		);
-	}
-	if !changed.is_empty() {
-		println!(
-			"### Changed\n\n{}\n",
-			changed
-				.iter()
-				.map(|x| format!("- `{x}`"))
-				.collect::<Vec<_>>()
-				.join("\n")
-		);
-	}
-	if added.is_empty() && removed.is_empty() && changed.is_empty() {
-		println!("No API changes.\n");
+	if added.is_empty()
+		&& removed.is_empty()
+		&& changed.is_empty()
+		&& renames.is_empty()
+		&& lost.is_empty()
+		&& gained.is_empty()
+	{
+		println!("\nNone.");
 	}
 	Ok(())
+}
+
+fn binding_renames(old: &Value, new: &Value) -> Vec<String> {
+	let (Some(before), Some(after)) = (
+		old.get("names").and_then(Value::as_object),
+		new.get("names").and_then(Value::as_object),
+	) else {
+		return Vec::new();
+	};
+	let mut out = Vec::new();
+	for (language, old_names) in before {
+		let Some(old_names) = old_names.as_object() else {
+			continue;
+		};
+		let Some(new_names) = after.get(language).and_then(Value::as_object) else {
+			continue;
+		};
+		for (key, old_name) in old_names {
+			let Some(new_name) = new_names.get(key).and_then(Value::as_str) else {
+				continue;
+			};
+			let Some(old_name) = old_name.as_str() else { continue };
+			if old_name != new_name {
+				out.push(format!("{language} {key} from `{old_name}` to `{new_name}`"));
+			}
+		}
+	}
+	out
 }
 fn flatten_api(api: &Value) -> BTreeMap<String, String> {
 	let mut out = BTreeMap::new();
@@ -867,31 +786,37 @@ fn normalize_api(value: &Value, targets: &[Value], names: &impl Fn(&str, usize) 
 					);
 					return serde_json::json!({"Made": made});
 				}
-				Value::Object(
-					object
-						.iter()
-						.filter(|(key, _)| {
-							!matches!(
-								key.as_str(),
-								"docs"
-									| "span"
-									| "methods"
-									| "leaf"
-									| "leaf_eq"
-									| "leaf_hash"
-									| "leaf_sized"
-									| "sizes"
-									| "no_block"
-									| "no_foreign_callback"
-									| "trivial_drop"
-									| "read"
-									| "unfrozen"
-									| "copy"
-							)
-						})
-						.map(|(key, value)| (key.clone(), resolve(value, targets, names)))
-						.collect(),
-				)
+				let mut result: serde_json::Map<String, Value> = object
+					.iter()
+					.filter(|(key, _)| {
+						!matches!(
+							key.as_str(),
+							"docs"
+								| "span"
+								| "methods"
+								| "leaf"
+								| "leaf_eq"
+								| "leaf_hash"
+								| "leaf_sized"
+								| "sizes"
+								| "no_block"
+								| "no_foreign_callback"
+								| "trivial_drop"
+						)
+					})
+					.map(|(key, value)| (key.clone(), resolve(value, targets, names)))
+					.collect();
+				if let Some(field) = result.get_mut("Field").and_then(Value::as_object_mut) {
+					field.remove("read");
+					field.remove("unfrozen");
+					field.remove("copy");
+				}
+				if let Some(opaque) = result.get_mut("opaque").and_then(Value::as_object_mut)
+					&& opaque.get("size").and_then(Value::as_u64).is_some_and(|size| size > 8)
+				{
+					opaque.remove("dense");
+				}
+				Value::Object(result)
 			}
 			Value::Array(values) => Value::Array(values.iter().map(|value| resolve(value, targets, names)).collect()),
 			value => value.clone(),
@@ -914,3 +839,6 @@ fn command(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<Vec<u8>> 
 	);
 	Ok(output.stdout)
 }
+
+#[cfg(test)]
+mod test;

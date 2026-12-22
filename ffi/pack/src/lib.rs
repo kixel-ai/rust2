@@ -6,7 +6,6 @@ pub mod checks;
 pub mod freeze;
 pub mod git;
 pub mod web;
-pub mod web_pack;
 
 pub use git::Repo;
 #[cfg(test)]
