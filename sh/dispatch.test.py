@@ -383,6 +383,7 @@ class SelectTests(unittest.TestCase):
             ".miserc.toml",
             ".mise/locks/mise.windows/npm-typescript/7.0.2/package.json",
             "README.md",
+            "site/public/index.html",
             ".claude/settings.json",
             # actionlint checks every workflow, which no module but package reads.
             ".github/workflows/nightly.yml",

@@ -86,6 +86,10 @@ bench-nix *args:
 standin-web-package out="ffi/.work/standin-web":
     @{{ xtask }} standin-web-package "$@"
 
+# Publish site/public to its Cloudflare custom domain, rust2.kixel.me.
+deploy-site:
+    nix shell --inputs-from . nixpkgs#wrangler -c wrangler deploy --config site/wrangler.jsonc
+
 # Apply formatters without changing program behavior.
 fix:
     @{{ xtask }} fix

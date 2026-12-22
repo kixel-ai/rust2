@@ -19,4 +19,5 @@ rustc-ice-*.txt
 target
 result
 .direnv
+.wrangler/
 __pycache__/

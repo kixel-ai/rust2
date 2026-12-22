@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>rust2 · Write Rust. Call it natively.</title>
+	<meta name="description" content="One Rust crate, native bindings for TypeScript, Swift, Kotlin, Python, C++, Go and Node. No attributes.">
+	<meta name="theme-color" content="#07090d">
+	<link rel="canonical" href="https://rust2.kixel.me/">
+	<link rel="icon" href="favicon.svg">
+	<meta property="og:title" content="rust2 · Write Rust. Call it natively.">
+	<meta property="og:description" content="One Rust crate, native bindings for TypeScript, Swift, Kotlin, Python, C++, Go and Node. No attributes.">
+	<meta property="og:url" content="https://rust2.kixel.me/">
+	<meta property="og:image" content="https://rust2.kixel.me/og.png">
+	<meta property="og:image:alt" content="One Rust async fn fans out to each language's own async: await, try await, suspend, async def, co_await, ctx and Promise.">
+	<meta name="twitter:card" content="summary_large_image">
+	<link rel="preload" href="fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="preload" href="fonts/JetBrainsMono.woff2" as="font" type="font/woff2" crossorigin>
+	<style>
+		@font-face { font-family: Space; src: url(fonts/SpaceGrotesk.woff2) format("woff2"); font-weight: 300 700; font-display: swap }
+		@font-face { font-family: Jet; src: url(fonts/JetBrainsMono.woff2) format("woff2"); font-weight: 100 800; font-display: swap }
+		:root {
+			color-scheme: dark;
+			--bg: #07090d; --card: #10131b; --line: #2b3040; --idle: #343a4d;
+			--text: #fff6ec; --dim: #a9aec0;
+			--orange: #ff6426; --mint: #5cebc6; --red: #ff3d62;
+			--mono: Jet, monospace;
+			background: var(--bg); color: var(--text);
+			font: 500 1.1rem/1.5 Space, system-ui, sans-serif;
+			-webkit-font-smoothing: antialiased;
+		}
+		* { box-sizing: border-box; margin: 0 }
+		a { color: inherit; text-decoration: none }
+		a:hover { color: var(--mint) }
+		:focus-visible { outline: 3px solid var(--mint); outline-offset: 5px }
+
+		/* One idea per screen, so Page Down (or a clicker) steps through a talk. */
+		.scene {
+			position: relative; min-height: 100svh; padding: 5.5rem max(6vw, 1.5rem) 4rem;
+			display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(2rem, 5vh, 3.5rem);
+		}
+		@media (min-width: 900px) and (min-height: 640px) {
+			/* Scale with the height too, so a scene fits a 720p projector. */
+			html { scroll-snap-type: y mandatory; font-size: clamp(11px, 1.75vh, 19px) }
+			.scene { scroll-snap-align: start; padding-block: 4.2rem 2.8rem }
+		}
+		header, footer { position: absolute; inset-inline: max(6vw, 1.5rem); display: flex; align-items: center; gap: 2rem; font-weight: 600 }
+		header { top: 1.6rem }
+		footer { bottom: 1.4rem; justify-content: center; color: var(--dim) }
+		.brand { display: flex; align-items: center; gap: .3rem; margin-right: auto; font-size: 1.9rem; font-weight: 700; letter-spacing: -.06em }
+		.brand img { width: 2.6rem; height: 2.6rem }
+		h1, h2 { font-weight: 700; letter-spacing: -.055em; line-height: 1.02; text-wrap: balance }
+		h1, h2 { font-size: clamp(2.8rem, min(6.4vw, 9.4vh), 6.6rem); text-align: center }
+		h1 span { color: var(--orange) }
+		h2 span { color: var(--mint) }
+		.chip { border: 2px solid; border-radius: 99px; padding: .3rem 1rem; color: var(--mint); font: 700 1rem/1.4 var(--mono) }
+		.title { display: flex; flex-direction: column; align-items: center; gap: 1.2rem }
+		svg { display: block; width: 100%; height: auto }
+		svg text { font: 600 25px var(--mono); text-anchor: middle; dominant-baseline: central; fill: var(--text) }
+
+		/* A call's MIR as a graph. */
+		.graph rect { fill: var(--card); stroke: var(--idle); stroke-width: 3 }
+		.graph path { fill: none; stroke: var(--idle); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
+
+		/* Two real listings side by side: a compiler's output under what it came from. */
+		.mir { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 2rem 5vw; font: 600 clamp(.75rem, min(1.35vw, 2.3vh), 1.6rem)/1.6 var(--mono) }
+		.mir pre { font: inherit; color: var(--dim) }
+		.mir b { display: block; margin-bottom: 1em; color: var(--text); font-size: 1.35em }
+		.mir span { display: block; border-left: 4px solid var(--mint); padding: .4em 0 .4em 1.2em }
+		.mir em { color: var(--mint); font-style: normal; animation: glow 2.6s ease-in-out infinite }
+		.vs pre + pre span { border-color: var(--red) }
+		.vs pre + pre em { color: var(--red) }
+		.ts .chip, .ts h2 span, .ts em { color: var(--orange) }
+		.ts .mir span { border-color: var(--orange) }
+		@keyframes glow { 50% { opacity: .75 } }
+
+		.note { text-align: center; color: var(--dim); font-size: 1rem }
+
+		/* Ship: one crate fans out to every language. */
+		.ship { width: min(100%, 1120px) }
+		.ship .crate { width: clamp(4.5rem, min(7.5vw, 12vh), 8rem); margin: auto; color: var(--orange) }
+		.fan { height: clamp(5rem, 17vh, 12rem); margin-block: .8rem }
+		.fan path { fill: none; stroke: var(--idle); stroke-width: 3; vector-effect: non-scaling-stroke }
+		.fan .pulse { stroke: var(--orange); stroke-width: 5; stroke-dasharray: .22 2; stroke-dashoffset: .23; animation: pulse 3s calc(var(--i) * .12s) infinite backwards }
+		@keyframes pulse { 0% { stroke-dashoffset: .23 } 45%, 100% { stroke-dashoffset: -1.01 } }
+		.ship ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 600 }
+		.ship li svg { width: clamp(2.8rem, min(5vw, 8vh), 4.4rem); margin: 0 auto .8rem; animation: arrive 3s calc(var(--i) * .12s) infinite backwards }
+		.ship svg { fill: currentColor }
+		.ship code { display: block; color: var(--orange); font: 600 .95em/1.6 var(--mono) }
+		.ship > code { margin-top: .6rem; text-align: center; font-size: 1.5rem }
+		@keyframes arrive { 0%, 32% { color: var(--text); transform: none } 42% { color: var(--orange); transform: scale(1.14) } 75%, 100% { color: var(--text); transform: none } }
+
+		/* Can't block: a call that can only return, beside one that can circle forever. */
+		.flows { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 8vw; width: min(100%, 1180px, 118svh); text-align: center; font: 700 clamp(1.2rem, 1.9vw, 1.9rem) var(--mono) }
+		.flows figure { color: var(--mint) }
+		.flows figure + figure { color: var(--red) }
+		.flows code { color: var(--text); font: inherit }
+		.flows svg { margin-block: 1rem }
+		.flows .live path, .flows .live rect { stroke: currentColor }
+		.flows .end rect { fill: currentColor; stroke: currentColor }
+		.flows .end text { fill: var(--bg) }
+		.graph .run { stroke: var(--text); stroke-width: 9; stroke-dasharray: .09 .91; animation: run 2.6s linear infinite }
+		@keyframes run { from { stroke-dashoffset: .09 } to { stroke-dashoffset: -.91 } }
+
+		/* Skip: a fixed window of time, to scale: 27 ns calls and the 38 ns GIL handoffs between them.
+		   As the handoffs vanish, the calls waiting past the edge slide in. */
+		.gil { width: min(100%, 1240px); display: grid; gap: clamp(2rem, 6vh, 4rem) }
+		.timeline { --n: 8; display: flex; overflow: hidden; border-radius: 8px; height: clamp(5rem, 15vh, 8.5rem); font: 700 clamp(.8rem, 1.35vw, 1.3rem) var(--mono) }
+		.timeline > * { height: 100%; overflow: hidden; display: grid; place-items: center; border: solid var(--bg); border-width: 0 2px; border-radius: 8px; font: inherit }
+		.timeline i { flex: 0 0 calc(27% / 65 * 100 / var(--n)); background: var(--mint); color: var(--bg); animation: pack 7s ease-in-out infinite }
+		.timeline b { transform-origin: left; flex: 0 0 calc(38% / 65 * 100 / var(--n)); background: #2b0d16; color: var(--red); animation: handoff 7s ease-in-out infinite }
+		@keyframes pack { 0%, 28%, 100% { transform: none } 46%, 90% { transform: translateX(calc(var(--i) * -38 / 27 * 100%)) } }
+		@keyframes handoff { 0%, 28%, 100% { transform: none; opacity: 1 } 46%, 90% { transform: translateX(calc(var(--i) * -100%)) scaleX(0); opacity: 0 } }
+		.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; text-align: center; font-size: 1.3rem }
+		.stats dt { color: var(--dim) }
+		.stats dd { font: 700 clamp(1.3rem, 3.3vw, 3.2rem)/1.3 var(--mono); letter-spacing: -.04em; color: var(--dim); white-space: nowrap }
+		.stats dd b { color: var(--mint) }
+
+		@media (max-width: 899px) {
+			.mir { grid-template-columns: minmax(0, 1fr); font-size: min(3.1vw, 1rem); width: 100% }
+			.mir pre { overflow-x: auto }
+			.mir span { width: max-content; min-width: 100% }
+			.hero { padding-top: 7rem }
+			.fan { display: none }
+			.flows { grid-template-columns: minmax(0, 17rem); justify-content: center }
+			.ship ul { grid-template-columns: repeat(4, 1fr); gap: 2rem .5rem; margin-top: 3rem; font-size: 1rem }
+			.timeline { --n: 4; font-size: .7rem }
+			.stats { gap: 1rem }
+			.ship li code { font-size: .72em; white-space: nowrap }
+		}
+		@media (prefers-reduced-motion: reduce) {
+			*, *::before { animation: none !important }
+			.run { opacity: 0 }
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<section class="scene hero">
+			<header>
+				<a class="brand" href="/" aria-label="rust2 home"><img src="favicon.svg" width="42" height="42" alt="">rust2</a>
+				<a href="https://github.com/kixel-ai/rust2">GitHub</a>
+			</header>
+			<h1>Write Rust. <span>Call it natively.</span></h1>
+			<div class="ship">
+				<svg class="crate" viewBox="0 0 24 24" role="img" aria-label="One Rust crate"><path d="M23.8346 11.7033l-1.0073-.6236a13.7268 13.7268 0 00-.0283-.2936l.8656-.8069a.3483.3483 0 00-.1154-.578l-1.1066-.414a8.4958 8.4958 0 00-.087-.2856l.6904-.9587a.3462.3462 0 00-.2257-.5446l-1.1663-.1894a9.3574 9.3574 0 00-.1407-.2622l.49-1.0761a.3437.3437 0 00-.0274-.3361.3486.3486 0 00-.3006-.154l-1.1845.0416a6.7444 6.7444 0 00-.1873-.2268l.2723-1.153a.3472.3472 0 00-.417-.4172l-1.1532.2724a14.0183 14.0183 0 00-.2278-.1873l.0415-1.1845a.3442.3442 0 00-.49-.328l-1.076.491c-.0872-.0476-.1742-.0952-.2623-.1407l-.1903-1.1673A.3483.3483 0 0016.256.955l-.9597.6905a8.4867 8.4867 0 00-.2855-.086l-.414-1.1066a.3483.3483 0 00-.5781-.1154l-.8069.8666a9.2936 9.2936 0 00-.2936-.0284L12.2946.1683a.3462.3462 0 00-.5892 0l-.6236 1.0073a13.7383 13.7383 0 00-.2936.0284L9.9803.3374a.3462.3462 0 00-.578.1154l-.4141 1.1065c-.0962.0274-.1903.0567-.2855.086L7.744.955a.3483.3483 0 00-.5447.2258L7.009 2.348a9.3574 9.3574 0 00-.2622.1407l-1.0762-.491a.3462.3462 0 00-.49.328l.0416 1.1845a7.9826 7.9826 0 00-.2278.1873L3.8413 3.425a.3472.3472 0 00-.4171.4171l.2713 1.1531c-.0628.075-.1255.1509-.1863.2268l-1.1845-.0415a.3462.3462 0 00-.328.49l.491 1.0761a9.167 9.167 0 00-.1407.2622l-1.1662.1894a.3483.3483 0 00-.2258.5446l.6904.9587a13.303 13.303 0 00-.087.2855l-1.1065.414a.3483.3483 0 00-.1155.5781l.8656.807a9.2936 9.2936 0 00-.0283.2935l-1.0073.6236a.3442.3442 0 000 .5892l1.0073.6236c.008.0982.0182.1964.0283.2936l-.8656.8079a.3462.3462 0 00.1155.578l1.1065.4141c.0273.0962.0567.1914.087.2855l-.6904.9587a.3452.3452 0 00.2268.5447l1.1662.1893c.0456.088.0922.1751.1408.2622l-.491 1.0762a.3462.3462 0 00.328.49l1.1834-.0415c.0618.0769.1235.1528.1873.2277l-.2713 1.1541a.3462.3462 0 00.4171.4161l1.153-.2713c.075.0638.151.1255.2279.1863l-.0415 1.1845a.3442.3442 0 00.49.327l1.0761-.49c.087.0486.1741.0951.2622.1407l.1903 1.1662a.3483.3483 0 00.5447.2268l.9587-.6904a9.299 9.299 0 00.2855.087l.414 1.1066a.3452.3452 0 00.5781.1154l.8079-.8656c.0972.0111.1954.0203.2936.0294l.6236 1.0073a.3472.3472 0 00.5892 0l.6236-1.0073c.0982-.0091.1964-.0183.2936-.0294l.8069.8656a.3483.3483 0 00.578-.1154l.4141-1.1066a8.4626 8.4626 0 00.2855-.087l.9587.6904a.3452.3452 0 00.5447-.2268l.1903-1.1662c.088-.0456.1751-.0931.2622-.1407l1.0762.49a.3472.3472 0 00.49-.327l-.0415-1.1845a6.7267 6.7267 0 00.2267-.1863l1.1531.2713a.3472.3472 0 00.4171-.416l-.2713-1.1542c.0628-.0749.1255-.1508.1863-.2278l1.1845.0415a.3442.3442 0 00.328-.49l-.49-1.076c.0475-.0872.0951-.1742.1407-.2623l1.1662-.1893a.3483.3483 0 00.2258-.5447l-.6904-.9587.087-.2855 1.1066-.414a.3462.3462 0 00.1154-.5781l-.8656-.8079c.0101-.0972.0202-.1954.0283-.2936l1.0073-.6236a.3442.3442 0 000-.5892zm-6.7413 8.3551a.7138.7138 0 01.2986-1.396.714.714 0 11-.2997 1.396zm-.3422-2.3142a.649.649 0 00-.7715.5l-.3573 1.6685c-1.1035.501-2.3285.7795-3.6193.7795a8.7368 8.7368 0 01-3.6951-.814l-.3574-1.6684a.648.648 0 00-.7714-.499l-1.473.3158a8.7216 8.7216 0 01-.7613-.898h7.1676c.081 0 .1356-.0141.1356-.088v-2.536c0-.074-.0536-.0881-.1356-.0881h-2.0966v-1.6077h2.2677c.2065 0 1.1065.0587 1.394 1.2088.0901.3533.2875 1.5044.4232 1.8729.1346.413.6833 1.2381 1.2685 1.2381h3.5716a.7492.7492 0 00.1296-.0131 8.7874 8.7874 0 01-.8119.9526zM6.8369 20.024a.714.714 0 11-.2997-1.396.714.714 0 01.2997 1.396zM4.1177 8.9972a.7137.7137 0 11-1.304.5791.7137.7137 0 011.304-.579zm-.8352 1.9813l1.5347-.6824a.65.65 0 00.33-.8585l-.3158-.7147h1.2432v5.6025H3.5669a8.7753 8.7753 0 01-.2834-3.348zm6.7343-.5437V8.7836h2.9601c.153 0 1.0792.1772 1.0792.8697 0 .575-.7107.7815-1.2948.7815zm10.7574 1.4862c0 .2187-.008.4363-.0243.651h-.9c-.09 0-.1265.0586-.1265.1477v.413c0 .973-.5487 1.1846-1.0296 1.2382-.4576.0517-.9648-.1913-1.0275-.4717-.2704-1.5186-.7198-1.8436-1.4305-2.4034.8817-.5599 1.799-1.386 1.799-2.4915 0-1.1936-.819-1.9458-1.3769-2.3153-.7825-.5163-1.6491-.6195-1.883-.6195H5.4682a8.7651 8.7651 0 014.907-2.7699l1.0974 1.151a.648.648 0 00.9182.0213l1.227-1.1743a8.7753 8.7753 0 016.0044 4.2762l-.8403 1.8982a.652.652 0 00.33.8585l1.6178.7188c.0283.2875.0425.577.0425.8717zm-9.3006-9.5993a.7128.7128 0 11.984 1.0316.7137.7137 0 01-.984-1.0316zm8.3389 6.71a.7107.7107 0 01.9395-.3625.7137.7137 0 11-.9405.3635z"/></svg>
+				<code>async fn</code>
+				<svg class="fan" viewBox="0 0 700 160" preserveAspectRatio="none" aria-hidden="true"></svg>
+				<ul>
+					<li style="--i:0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.125 0C.502 0 0 .502 0 1.125v21.75C0 23.498.502 24 1.125 24h21.75c.623 0 1.125-.502 1.125-1.125V1.125C24 .502 23.498 0 22.875 0zm17.363 9.75c.612 0 1.154.037 1.627.111a6.38 6.38 0 0 1 1.306.34v2.458a3.95 3.95 0 0 0-.643-.361 5.093 5.093 0 0 0-.717-.26 5.453 5.453 0 0 0-1.426-.2c-.3 0-.573.028-.819.086a2.1 2.1 0 0 0-.623.242c-.17.104-.3.229-.393.374a.888.888 0 0 0-.14.49c0 .196.053.373.156.529.104.156.252.304.443.444s.423.276.696.41c.273.135.582.274.926.416.47.197.892.407 1.266.628.374.222.695.473.963.753.268.279.472.598.614.957.142.359.214.776.214 1.253 0 .657-.125 1.21-.373 1.656a3.033 3.033 0 0 1-1.012 1.085 4.38 4.38 0 0 1-1.487.596c-.566.12-1.163.18-1.79.18a9.916 9.916 0 0 1-1.84-.164 5.544 5.544 0 0 1-1.512-.493v-2.63a5.033 5.033 0 0 0 3.237 1.2c.333 0 .624-.03.872-.09.249-.06.456-.144.623-.25.166-.108.29-.234.373-.38a1.023 1.023 0 0 0-.074-1.089 2.12 2.12 0 0 0-.537-.5 5.597 5.597 0 0 0-.807-.444 27.72 27.72 0 0 0-1.007-.436c-.918-.383-1.602-.852-2.053-1.405-.45-.553-.676-1.222-.676-2.005 0-.614.123-1.141.369-1.582.246-.441.58-.804 1.004-1.089a4.494 4.494 0 0 1 1.47-.629 7.536 7.536 0 0 1 1.77-.201zm-15.113.188h9.563v2.166H9.506v9.646H6.789v-9.646H3.375z"/></svg>TypeScript<code>await</code></li>
+					<li style="--i:1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.508 0c-.287 0-.573 0-.86.002-.241.002-.483.003-.724.01-.132.003-.263.009-.395.015A9.154 9.154 0 0 0 4.348.15 5.492 5.492 0 0 0 2.85.645 5.04 5.04 0 0 0 .645 2.848c-.245.48-.4.972-.495 1.5-.093.52-.122 1.05-.136 1.576a35.2 35.2 0 0 0-.012.724C0 6.935 0 7.221 0 7.508v8.984c0 .287 0 .575.002.862.002.24.005.481.012.722.014.526.043 1.057.136 1.576.095.528.25 1.02.495 1.5a5.03 5.03 0 0 0 2.205 2.203c.48.244.97.4 1.498.495.52.093 1.05.124 1.576.138.241.007.483.009.724.01.287.002.573.002.86.002h8.984c.287 0 .573 0 .86-.002.241-.001.483-.003.724-.01a10.523 10.523 0 0 0 1.578-.138 5.322 5.322 0 0 0 1.498-.495 5.035 5.035 0 0 0 2.203-2.203c.245-.48.4-.972.495-1.5.093-.52.124-1.05.138-1.576.007-.241.009-.481.01-.722.002-.287.002-.575.002-.862V7.508c0-.287 0-.573-.002-.86a33.662 33.662 0 0 0-.01-.724 10.5 10.5 0 0 0-.138-1.576 5.328 5.328 0 0 0-.495-1.5A5.039 5.039 0 0 0 21.152.645 5.32 5.32 0 0 0 19.654.15a10.493 10.493 0 0 0-1.578-.138 34.98 34.98 0 0 0-.722-.01C17.067 0 16.779 0 16.492 0H7.508zm6.035 3.41c4.114 2.47 6.545 7.162 5.549 11.131-.024.093-.05.181-.076.272l.002.001c2.062 2.538 1.5 5.258 1.236 4.745-1.072-2.086-3.066-1.568-4.088-1.043a6.803 6.803 0 0 1-.281.158l-.02.012-.002.002c-2.115 1.123-4.957 1.205-7.812-.022a12.568 12.568 0 0 1-5.64-4.838c.649.48 1.35.902 2.097 1.252 3.019 1.414 6.051 1.311 8.197-.002C9.651 12.73 7.101 9.67 5.146 7.191a10.628 10.628 0 0 1-1.005-1.384c2.34 2.142 6.038 4.83 7.365 5.576C8.69 8.408 6.208 4.743 6.324 4.86c4.436 4.47 8.528 6.996 8.528 6.996.154.085.27.154.36.213.085-.215.16-.437.224-.668.708-2.588-.09-5.548-1.893-7.992z"/></svg>Swift<code>try await</code></li>
+					<li style="--i:2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M24 24H0V0h24L12 12Z"/></svg>Kotlin<code>suspend</code></li>
+					<li style="--i:3"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.858 0c-.978.005-1.913.088-2.736.234C6.7.662 6.26 1.558 6.26 3.21v2.182h5.725v.727H4.111c-1.664 0-3.121 1-3.577 2.903-.526 2.181-.549 3.542 0 5.82.407 1.694 1.379 2.902 3.043 2.902h1.969v-2.616c0-1.89 1.635-3.557 3.576-3.557h5.72c1.591 0 2.862-1.31 2.862-2.91v-5.45c0-1.553-1.309-2.718-2.863-2.977A18 18 0 0 0 11.858 0M8.762 1.755c.591 0 1.074.491 1.074 1.095 0 .601-.483 1.087-1.074 1.087A1.08 1.08 0 0 1 7.688 2.85c0-.604.48-1.095 1.074-1.095m9.656 4.364v2.543c0 1.971-1.671 3.63-3.577 3.63H9.122c-1.566 0-2.862 1.34-2.862 2.91v5.452c0 1.551 1.349 2.464 2.862 2.91 1.813.532 3.55.628 5.72 0 1.44-.418 2.862-1.258 2.862-2.91V18.47h-5.719v-.727h8.582c1.664 0 2.284-1.16 2.862-2.903.598-1.793.573-3.518 0-5.819-.41-1.656-1.196-2.903-2.862-2.903zm-3.216 13.807a1.08 1.08 0 0 1 1.074 1.088c0 .604-.48 1.094-1.074 1.094-.592 0-1.075-.49-1.075-1.094 0-.601.483-1.088 1.075-1.088"/></svg>Python<code>async def</code></li>
+					<li style="--i:4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.394 6c-.167-.29-.398-.543-.652-.69L12.926.22c-.509-.294-1.34-.294-1.848 0L2.26 5.31c-.508.293-.923 1.013-.923 1.6v10.18c0 .294.104.62.271.91.167.29.398.543.652.69l8.816 5.09c.508.293 1.34.293 1.848 0l8.816-5.09c.254-.147.485-.4.652-.69.167-.29.27-.616.27-.91V6.91c.003-.294-.1-.62-.268-.91zM12 19.11c-3.92 0-7.109-3.19-7.109-7.11 0-3.92 3.19-7.11 7.11-7.11a7.133 7.133 0 016.156 3.553l-3.076 1.78a3.567 3.567 0 00-3.08-1.78A3.56 3.56 0 008.444 12 3.56 3.56 0 0012 15.555a3.57 3.57 0 003.08-1.778l3.078 1.78A7.135 7.135 0 0112 19.11zm7.11-6.715h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79zm2.962 0h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79z"/></svg>C++<code>co_await</code></li>
+					<li style="--i:5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.811 10.231c-.047 0-.058-.023-.035-.059l.246-.315c.023-.035.081-.058.128-.058h4.172c.046 0 .058.035.035.07l-.199.303c-.023.036-.082.07-.117.07zM.047 11.306c-.047 0-.059-.023-.035-.058l.245-.316c.023-.035.082-.058.129-.058h5.328c.047 0 .07.035.058.07l-.093.28c-.012.047-.058.07-.105.07zm2.828 1.075c-.047 0-.059-.035-.035-.07l.163-.292c.023-.035.07-.07.117-.07h2.337c.047 0 .07.035.07.082l-.023.28c0 .047-.047.082-.082.082zm12.129-2.36c-.736.187-1.239.327-1.963.514-.176.046-.187.058-.34-.117-.174-.199-.303-.327-.548-.444-.737-.362-1.45-.257-2.115.175-.795.514-1.204 1.274-1.192 2.22.011.935.654 1.706 1.577 1.835.795.105 1.46-.175 1.987-.77.105-.13.198-.27.315-.434H10.47c-.245 0-.304-.152-.222-.35.152-.362.432-.97.596-1.274a.315.315 0 01.292-.187h4.253c-.023.316-.023.631-.07.947a4.983 4.983 0 01-.958 2.29c-.841 1.11-1.94 1.8-3.33 1.986-1.145.152-2.209-.07-3.143-.77-.865-.655-1.356-1.52-1.484-2.595-.152-1.274.222-2.419.993-3.424.83-1.086 1.928-1.776 3.272-2.02 1.098-.2 2.15-.07 3.096.571.62.41 1.063.97 1.356 1.648.07.105.023.164-.117.2m3.868 6.461c-1.064-.024-2.034-.328-2.852-1.029a3.665 3.665 0 01-1.262-2.255c-.21-1.32.152-2.489.947-3.529.853-1.122 1.881-1.706 3.272-1.95 1.192-.21 2.314-.095 3.33.595.923.63 1.496 1.484 1.648 2.605.198 1.578-.257 2.863-1.344 3.962-.771.783-1.718 1.273-2.805 1.495-.315.06-.63.07-.934.106zm2.78-4.72c-.011-.153-.011-.27-.034-.387-.21-1.157-1.274-1.81-2.384-1.554-1.087.245-1.788.935-2.045 2.033-.21.912.234 1.835 1.075 2.21.643.28 1.285.244 1.905-.07.923-.48 1.425-1.228 1.484-2.233z"/></svg>Go<code>ctx</code></li>
+					<li style="--i:6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.998,24c-0.321,0-0.641-0.084-0.922-0.247l-2.936-1.737c-0.438-0.245-0.224-0.332-0.08-0.383 c0.585-0.203,0.703-0.25,1.328-0.604c0.065-0.037,0.151-0.023,0.218,0.017l2.256,1.339c0.082,0.045,0.197,0.045,0.272,0l8.795-5.076 c0.082-0.047,0.134-0.141,0.134-0.238V6.921c0-0.099-0.053-0.192-0.137-0.242l-8.791-5.072c-0.081-0.047-0.189-0.047-0.271,0 L3.075,6.68C2.99,6.729,2.936,6.825,2.936,6.921v10.15c0,0.097,0.054,0.189,0.139,0.235l2.409,1.392 c1.307,0.654,2.108-0.116,2.108-0.89V7.787c0-0.142,0.114-0.253,0.256-0.253h1.115c0.139,0,0.255,0.112,0.255,0.253v10.021 c0,1.745-0.95,2.745-2.604,2.745c-0.508,0-0.909,0-2.026-0.551L2.28,18.675c-0.57-0.329-0.922-0.945-0.922-1.604V6.921 c0-0.659,0.353-1.275,0.922-1.603l8.795-5.082c0.557-0.315,1.296-0.315,1.848,0l8.794,5.082c0.57,0.329,0.924,0.944,0.924,1.603 v10.15c0,0.659-0.354,1.273-0.924,1.604l-8.794,5.078C12.643,23.916,12.324,24,11.998,24z M19.099,13.993 c0-1.9-1.284-2.406-3.987-2.763c-2.731-0.361-3.009-0.548-3.009-1.187c0-0.528,0.235-1.233,2.258-1.233 c1.807,0,2.473,0.389,2.747,1.607c0.024,0.115,0.129,0.199,0.247,0.199h1.141c0.071,0,0.138-0.031,0.186-0.081 c0.048-0.054,0.074-0.123,0.067-0.196c-0.177-2.098-1.571-3.076-4.388-3.076c-2.508,0-4.004,1.058-4.004,2.833 c0,1.925,1.488,2.457,3.895,2.695c2.88,0.282,3.103,0.703,3.103,1.269c0,0.983-0.789,1.402-2.642,1.402 c-2.327,0-2.839-0.584-3.011-1.742c-0.02-0.124-0.126-0.215-0.253-0.215h-1.137c-0.141,0-0.254,0.112-0.254,0.253 c0,1.482,0.806,3.248,4.655,3.248C17.501,17.007,19.099,15.91,19.099,13.993z"/></svg>Node<code>Promise</code></li>
+				</ul>
+			</div>
+		</section>
+
+		<section class="scene">
+			<h2>Same signature. <span>Different&nbsp;MIR.</span></h2>
+			<div class="mir vs">
+				<pre><code><b>fn width(&amp;self) -> u32</b><span>bb0: {
+    _0 = copy ((*_1).0: u32);
+    <em>return</em>;
+}</span></code></pre>
+				<pre><code><b>fn frames(&amp;self) -> u32</b><span>bb0: {
+    _6 = &amp;((*_1).1: Mutex&lt;u32>);
+    _5 = <em>Mutex::&lt;u32>::lock</em>(move _6)
+        -> [return: bb1, unwind continue];
+} …</span></code></pre>
+			</div>
+			<p class="note">Bindings usually see only the first line. rust2 reads what <code>rustc</code> compiled it to.</p>
+		</section>
+
+		<section class="scene">
+			<div class="title">
+				<a class="chip" href="https://github.com/kixel-ai/rust2/blob/main/nightly/extract/src/leaf.rs">today</a>
+				<h2>Prove it <span>can’t block.</span></h2>
+			</div>
+			<div class="flows">
+				<figure>
+					<code>video.width()</code>
+					<svg class="graph" viewBox="0 0 540 370" role="img" aria-label="A getter's MIR reads a field, then returns.">
+						<g class="live"><path d="M270 4V84M270 158V286M260 74l10 12 10-12M260 276l10 12 10-12"/></g>
+						<path class="run" pathLength="1" d="M270 4V290"/>
+						<g class="live"><rect x="155" y="88" width="230" height="74" rx="10"/><text x="270" y="125">self.width</text></g>
+						<g class="end"><rect x="155" y="290" width="230" height="74" rx="10"/><text x="270" y="327">return</text></g>
+					</svg>
+					<figcaption>keeps the GIL</figcaption>
+				</figure>
+				<figure>
+					<code>video.frames()</code>
+					<svg class="graph" viewBox="0 0 540 370" role="img" aria-label="A lock's code can loop through futex_wait forever.">
+						<path d="M135 4V84M135 158V286M125 74l10 12 10-12M125 276l10 12 10-12"/>
+						<g class="live"><path d="M250 108H450V286M350 290V142H254M440 276l10 12 10-12M264 132l-12 10 12 10"/></g>
+						<path class="run" pathLength="1" d="M250 108H450V327H350V142H250V108"/>
+						<g class="live"><rect x="20" y="88" width="230" height="74" rx="10"/><text x="135" y="125">locked ?</text></g>
+						<g><rect x="20" y="290" width="230" height="74" rx="10"/><text x="135" y="327">return</text></g>
+						<g class="live"><rect x="290" y="290" width="230" height="74" rx="10"/><text x="405" y="327">futex_wait</text></g>
+					</svg>
+					<figcaption>hands it over</figcaption>
+				</figure>
+			</div>
+			<p class="note">No loops, no panics, no unknown calls in its MIR: it can only return.</p>
+		</section>
+
+		<section class="scene">
+			<div class="title">
+				<a class="chip" href="https://github.com/kixel-ai/rust2/blob/main/bench/ffi/README.md#leaf-bodies">today in Python</a>
+				<h2>So skip <span>the GIL handoff.</span></h2>
+			</div>
+			<div class="gil">
+				<div class="timeline" role="img" aria-label="Python calling Rust. Without the GIL handoffs between calls, more than twice as many fit in the same time."></div>
+				<dl class="stats">
+					<div><dt>1 thread</dt><dd>65 → <b>27 ns</b></dd></div>
+					<div><dt>4 threads</dt><dd>1,790 → <b>119 ns</b></dd></div>
+				</dl>
+				<p class="note">Python keeps its lock across the call.</p>
+			</div>
+		</section>
+
+		<section class="scene ts">
+			<div class="title">
+				<a class="chip" href="https://github.com/kixel-ai/rust2/tree/main/nightly/ts#readme">experiment: Rust → TypeScript</a>
+				<h2>Rust hides the drop. <span>MIR&nbsp;shows&nbsp;it.</span></h2>
+			</div>
+			<div class="mir">
+				<pre><code><b>Rust</b><span>fn route(lease: Lease, keep: bool,
+         kept: &amp;mut Vec&lt;Lease>) {
+    if keep {
+        kept.push(lease);
+    }
+}   <em>// is lease dropped here?</em></span></code></pre>
+				<pre><code><b>MIR, trimmed</b><span>bb0: { <em>_6 = const true;</em>
+       switchInt(copy _2) -> [0: bb2, otherwise: bb1]; }
+bb1: { <em>_6 = const false;</em> _5 = move _1;
+       Vec::&lt;Lease>::push(copy _3, move _5) -> bb2; }
+bb2: { switchInt(<em>copy _6</em>) -> [0: bb3, otherwise: bb4]; }
+bb4: { <em>drop(_1)</em> -> bb3; }</span></code></pre>
+			</div>
+			<p class="note">Only if it wasn’t kept. <code>rustc</code> already tracks that, in <code>_6</code>.</p>
+		</section>
+
+		<section class="scene ts">
+			<div class="title">
+				<a class="chip" href="https://github.com/kixel-ai/rust2/tree/main/nightly/ts#readme">experiment: Rust → TypeScript</a>
+				<h2>So TypeScript <span>drops it too.</span></h2>
+			</div>
+			<div class="mir">
+				<pre><code><b>Given away? Left alone.</b><span><em>_6 = true;</em>
+if (keep) {
+    <em>_6 = false;</em>
+    kept.items.push(lease);
+}
+if (<em>_6</em>) {
+    <em>lease[Symbol.dispose]();</em>
+}</span></code></pre>
+				<pre><code><b>Cancelled mid-await? Cleaned up.</b><span>class holdFuture {
+    [Symbol.dispose]() {
+        … else if (<em>this.#state === 3</em>) {
+            this.#awaitee[Symbol.dispose]();
+            <em>this.#lease[Symbol.dispose]();</em>
+        }
+    }
+    poll(cx) { … }
+}</span></code></pre>
+			</div>
+			<p class="note">Real output, trimmed, and no WASM. JavaScript’s own <code>using</code> would drop the lease even after giving it away.</p>
+			<footer>
+				<a href="https://klaw.kixel.me/">klaw</a>
+				<a href="https://rind.kixel.me/">rind</a>
+				<a href="https://github.com/kixel-ai/rust2">GitHub</a>
+			</footer>
+		</section>
+	</main>
+	<script>
+		// More calls than fit, each knowing how many handoffs come before it.
+		document.querySelector(".timeline").innerHTML = Array.from({ length: 20 }, (_, i) =>
+			`<i style="--i:${i}">call</i><b style="--i:${i}">GIL</b>`).join("");
+
+		// One line per language, each with a pulse running down it.
+		document.querySelector(".fan").innerHTML = [...document.querySelectorAll(".ship li")].map((_, i) => {
+			const d = `M350 0C350 90 ${i * 100 + 50} 60 ${i * 100 + 50} 160`;
+			return `<path d="${d}"/><path class="pulse" pathLength="1" style="--i:${i}" d="${d}"/>`;
+		}).join("");
+	</script>
+</body>
+</html>

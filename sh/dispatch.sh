@@ -140,11 +140,11 @@ stable_modules=' package release vango ir c cpp swift go kt py js wasm node canc
 nightly_modules=' vango driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
-# checks, but for one a module's pattern claims too: among them the quests, and prose no build
-# or test reads. A crate's README is not, since cargo looks for one, and neither are .gitignore
+# checks, but for one a module's pattern claims too: among them the quests, the website, and
+# prose no build or test reads. A crate's README is not, since cargo looks for one, and neither are .gitignore
 # and .gitattributes, which git reads. The Windows tool pins are among them: only the lint reads
 # them where Nix is. So is .github, which actionlint checks, but for the workflows package claims.
-lints='^(quest/|nix/windows-overrides\.toml$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation|lint)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|site/|nix/windows-overrides\.toml$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation|lint)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 # The pattern of every path some module claims.
 claimed=''
 for module in "${modules[@]}"; do

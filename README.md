@@ -10,6 +10,8 @@ New Rust projects, each until it earns its own repository, as swole, crabx, and 
 - **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, [`vango`](vango/README.md), which builds Cargo workspaces over stock `rustc` and a shared action cache, and [checked MIR library tests](vango/README.md#mir-library-tests).
 - **Benchmarks**: [swole](https://github.com/kixel-ai/swole), which counts the [binding benchmark](bench/ffi/README.md)'s instructions, lives in its own repository; `just ffi bench` times it.
 
+[rust2.kixel.me](https://rust2.kixel.me/) shows the bindings, and what MIR adds to them, at a glance. Its page is [`site/public`](site/public/index.html), which `just deploy-site` publishes.
+
 Everything here is early; the [quest tree](quest/README.md) holds the plan.
 
 ## Development
