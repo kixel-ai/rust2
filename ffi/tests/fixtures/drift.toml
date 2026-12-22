@@ -1,0 +1,65 @@
+# What drift.rs finds different between the pinned nightly's std and stable's, though the facts
+# the export proves hold on both. Bumping either toolchain changes this file: drop what no longer
+# differs, and review what does.
+
+# Files stable has at another path.
+[moved]
+"alloc/src/rcs/arc.rs" = "alloc/src/sync.rs"
+"alloc/src/rcs/rc.rs" = "alloc/src/rc.rs"
+
+# Each holds for its two texts alone, by the first 8 bytes of their SHA-256, which the failure
+# prints. Name what stable's text runs, not only what changed.
+
+[[reviewed]]
+item = "std::intrinsics::rotate_left"
+nightly = "9d4ca27f22077ed9"
+stable = "e31dc80f5203016d"
+why = "The bound alone changed, to a const one. The same intrinsic computes it."
+
+[[reviewed]]
+item = "std::iter::range::<impl std::iter::Iterator for std::ops::Range<A>>"
+nightly = "58137b23fda31bce"
+stable = "56e9adf3836e9cb9"
+why = "Only the impl's head changed: it is not const yet. Each method walked compares apart."
+
+[[reviewed]]
+item = "<std::str::pattern::MultiCharEqPattern<C> as std::str::pattern::Pattern>"
+nightly = "b94836019f2e4183"
+stable = "ec559b8491b22489"
+why = "Only the impl's head changed: the trait is not unsafe yet. Each method walked compares apart."
+
+[[reviewed]]
+item = "<F as std::str::pattern::Pattern>"
+nightly = "531d5940ba16061b"
+stable = "7e66fdedaf8d0bd3"
+why = "Only the impl's head changed: the trait is not unsafe yet. Each method walked compares apart."
+
+[[reviewed]]
+item = "std::cell::UnsafeCell"
+nightly = "79e380c6fae88fcf"
+stable = "462b7b878e8754f8"
+why = "Only an attribute on the parameter changed, which asserts its variance. The one field is the same."
+
+[[reviewed]]
+item = "core::f64::math::round"
+nightly = "596b25dffd39a18f"
+stable = "c448a2f38c059db8"
+why = "Stable calls the intrinsic roundf64, which only computes: an instruction, or libm's round."
+
+[[reviewed]]
+item = "std::intrinsics::round, its declaration"
+nightly = "aac06331966b0c33"
+stable = "19b262d0900d379f"
+why = "Stable declares an intrinsic for each float type rather than one over them. Each only computes."
+
+[[reviewed]]
+item = "std::intrinsics::round, the head its macro writes"
+nightly = "9121a723b661a9b3"
+stable = "45ffd58d66032719"
+why = "The nightly's is const too. Stable's round does not come from this macro."
+
+[[reviewed]]
+item = "std::intrinsics::round, its macro's const arm"
+nightly = "59a4869c503f4881"
+stable = "e3b0c44298fc1c14"
+why = "Stable's macro has no such arm, and its round does not come from the macro."

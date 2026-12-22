@@ -32,6 +32,7 @@ mod doc;
 mod driver;
 mod leaf;
 mod span;
+mod walked;
 mod wasm;
 
 pub use driver::run;

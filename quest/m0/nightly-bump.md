@@ -23,6 +23,9 @@ links `rustc_private`. The period is the maintainer's to change.
 - `rustc-dev` ships the compiler's source under `lib/rustlib/rustc-src`, and `rust-src`
   ships std's; diff the old and new toolchains' trees to find what moved. `cargo fix
   --broken-code` applies most mechanical renames.
+- `just ffi test drift` and `just ffi drift` name each std function the export's proofs rest on
+  that stable now has otherwise. Review each into `ffi/tests/fixtures/drift.toml`, and drop the
+  entries that no longer differ.
 - The benchmark's own nightly in `flake.nix` is a corpus change that lands on its own
   (`bench/build/corpus.toml`); it is [TPDE](/quest/m3/tpde.md)'s to bump, not this
   quest's.

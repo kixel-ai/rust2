@@ -27,6 +27,7 @@ pub enum Task {
 	Transcripts(PathBuf),
 	Macros,
 	Census(Option<PathBuf>),
+	Drift(Option<PathBuf>),
 	Api(String, Option<PathBuf>),
 	Native(Caller, Option<PathBuf>),
 	Link(Program, PathBuf),
@@ -87,6 +88,7 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 		(Some("transcripts"), [dir]) if !dir.is_empty() => Ok(Task::Transcripts(dir.into())),
 		(Some("macros"), []) => Ok(Task::Macros),
 		(Some("census"), [] | [_]) => Ok(Task::Census(checkout)),
+		(Some("drift"), [] | [_]) => Ok(Task::Drift(checkout)),
 		(Some("moq-api"), [target] | [target, _]) => {
 			let target = target
 				.to_str()
@@ -169,6 +171,20 @@ impl Task {
 					"--census",
 					"target/census",
 				]))
+			}
+			Self::Drift(path) => {
+				Facade::Native.write(repo, path.as_deref())?;
+				let walked = repo.root().join("ffi/target/moq-walked");
+				clear(&walked)?;
+				run(export(repo, &exporter(repo)?)?
+					.env("RUST2_FFI_WALKED", &walked)
+					.args(["--manifest-path", ".work/moq-ffi/Cargo.toml", "--api"])
+					.arg(walked.with_extension("json")))?;
+				let mut test = fixtures(repo)?;
+				let _slot = rust2_step::fixture_run(repo.root(), &mut test)?;
+				run(test
+					.env("RUST2_FFI_WALKED", &walked)
+					.args(["--", "--exact", "drift::moq"]))
 			}
 			Self::Api(target, path) => stage(repo, &target, path.as_deref()),
 			Self::Native(caller, path) => {

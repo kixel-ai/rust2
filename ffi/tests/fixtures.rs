@@ -7,6 +7,8 @@
 
 #[path = "fixtures/corpus.rs"]
 mod corpus;
+#[path = "fixtures/drift.rs"]
+mod drift;
 #[path = "fixtures/oracle.rs"]
 mod oracle;
 #[path = "fixtures/protocol.rs"]
@@ -513,7 +515,16 @@ fn api_export() -> &'static Path {
 	static OUT: OnceLock<PathBuf> = OnceLock::new();
 	TESTS.once(&OUT, "api-export", || {
 		let out = scratch().join("api").join("out");
-		export("api", &out, &binding_targets(), &API_CARGO);
+		let walked = drift::api_walked();
+		let mut cmd = exporter("api", &out, &binding_targets(), &[], &API_CARGO);
+		let reads = export_reads(&out, &[]);
+		Step {
+			tests: &TESTS,
+			stamp: &step::stamp(&out),
+			reads: &reads.iter().map(PathBuf::as_path).collect::<Vec<_>>(),
+			writes: &[&out, &walked],
+		}
+		.update(cmd.env(drift::WALKED, &walked));
 		out
 	})
 }

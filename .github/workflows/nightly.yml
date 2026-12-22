@@ -358,6 +358,11 @@ jobs:
       - name: Protocol
         run: nix develop --command just ffi protocol
 
+      # The std source moq's proofs rest on, against stable's, whose std a library builds with.
+      # The gate compares the api fixture's.
+      - name: Std drift
+        run: nix develop --command just ffi drift
+
       # What exports, and every refusal, ranked.
       - name: Census
         run: nix develop --command just ffi census

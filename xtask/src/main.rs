@@ -58,6 +58,7 @@ recipes:
   moq [CHECKOUT]            (ffi) run all native callers
   moq-cpp, moq-swift, moq-node [CHECKOUT]  run one native binding
   census [CHECKOUT]         (ffi) write export reports
+  drift [CHECKOUT]          (ffi) compare the std moq's proofs walked with stable's
   shapes, oracle, protocol, corpus, corpus-update, browsers, sanitize, android  run nightly fixtures
   transcripts DIR           write binding checks relative to the caller
   macros                    update the C macro list

@@ -277,6 +277,15 @@ impl<'tcx> Leaves<'tcx> {
 		let glue = tcx.require_lang_item(LangItem::DropGlue, DUMMY_SP);
 		self.call(glue, tcx.mk_args(&[ty.into()]))
 	}
+
+	/// Every body a proof held on, which one that failed says nothing of.
+	pub(crate) fn proven(&self) -> Vec<Instance<'tcx>> {
+		let seen = self.seen.borrow();
+		(seen.iter())
+			.filter(|(_, effects)| effects.is_some_and(|effects| effects.no_foreign_callback))
+			.map(|(&instance, _)| instance)
+			.collect()
+	}
 }
 
 /// Finds a use of a static, or of a thread local.

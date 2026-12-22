@@ -685,6 +685,9 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			.filter(|&did| !c.foreign.iter().any(|&(other, _)| other == did))
 			.collect();
 		if more.is_empty() && unreached.is_empty() {
+			if let Some(path) = std::env::var_os(crate::config::env::WALKED) {
+				crate::walked::write(tcx, &c.leaves.proven(), path.as_ref());
+			}
 			return Collected {
 				api: c.api,
 				report: c.report,

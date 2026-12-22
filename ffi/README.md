@@ -317,9 +317,12 @@ build unproven. So does any `CARGO_PROFILE_<NAME>_OPT_LEVEL`, `_DEBUG`, `_DEBUG_
 check's environment, which would change another crate's build, or of another profile that
 shares its directory (`bench` beside `release`, `test` and `debug` beside `dev`) set at all. The crate's `PROVEN` also needs the check's panic
 strategy, which a build script cannot see, and its debug assertions, which `RUSTFLAGS`
-may set apart from the profile. A package override or `build-override` that cargo's
-config files or a `--config` set, which a build script cannot see, is the one setting the
-guard misses: build with the export's config. A build
+may set apart from the profile. The guard misses two things. One is a package override or
+`build-override` that cargo's config files or a `--config` set, which a build script cannot
+see: build with the export's config. The other is the compiler: the export proves facts from
+its pinned nightly's std, and the library builds with its own toolchain's. The
+[drift test](#tests) compares the two for the stable release this repository pins, and
+no other. A build
 under another profile may run code the proof never saw, such as a body under
 `cfg(debug_assertions)`, so each binding ignores the MIR proofs in that build.
 Python releases the GIL and checks for a waiting event loop as usual. Kotlin calls
@@ -2601,6 +2604,7 @@ just ffi moq-node  # the full export, running only moq/moq.ts through the Node b
 just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, merged by the exports above except moq-c
 just ffi census   # census each into target/census
 just ffi shapes   # round-trip every sampled type shape in every language, as the nightly does
+just ffi drift    # compare the std source moq's proofs rest on with stable's, as the nightly does
 just ffi oracle   # check the export's facts against what a day's fresh functions really do, as the nightly does
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts
 just ffi corpus-update  # take corpus/crates.txt afresh from crates.io's top crates, and resolve corpus/Cargo.lock
@@ -2721,6 +2725,14 @@ that record they ran. A native program runs every item, proven or not, on 500 in
 item proven of a fact its run contradicts fails, as does a fact proven of nothing or a hazard
 no item shows. The gate runs a fixed seed; `just ffi oracle` runs the day's, which it prints
 and `RUST2_ORACLE_SEED` replays. rust2-pure's tests check its proofs over the same grammar.
+The drift test (`tests/fixtures/drift.rs`) compares the std source those proofs rest on between
+the pinned nightly and the workspace's stable toolchain, as each ships it in `rust-src`: each
+function walked or inlined into one, its impl's head, the type whose drop glue ran, and each
+macro that wrote part of a body. A function a macro defines compares by its text in the macro's
+definition and by the macro's call. Any difference fails, naming the function, until
+`tests/fixtures/drift.toml` holds both texts' hashes and why the facts still hold, so a later
+change to either asks again. It does not see an impl or a `cfg` that only one toolchain has. The
+gate compares the api fixture's proofs and `just ffi drift`, which the nightly runs, moq's.
 The corpus (`tests/fixtures/corpus.rs`) exports stock crates as a consumer would: each
 crate of `corpus/crates.txt`, the top crates on crates.io by downloads that are libraries
 building as they are, pinned by `corpus/Cargo.lock`, through a facade of its own, `pub use

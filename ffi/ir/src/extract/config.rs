@@ -81,4 +81,7 @@ pub mod env {
 	/// The directory to record what cargo passes each target's crates into, as
 	/// [`crate::extract::Recorded`], set for the `cargo metadata` that finds them.
 	pub const RECORD: &str = "RUST2_FFI_RECORD";
+	/// Set only by the tests that compare the nightly's std with stable's: the directory to
+	/// write the std source each target's proofs rest on into.
+	pub const WALKED: &str = "RUST2_FFI_WALKED";
 }

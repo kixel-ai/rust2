@@ -2623,6 +2623,8 @@ dependencies = [
  "rust2-step",
  "serde",
  "serde_json",
+ "sha2",
+ "similar",
  "syn 3.0.10",
  "toml",
  "wasmparser",
