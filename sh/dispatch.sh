@@ -415,16 +415,6 @@ needs test_vango:affected_finalizers userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }
-# moq's export at the pin, cut down to C, and every binding's rendered API, which the
-# surface files lock as x86_64 Linux's, exported for it by name off it. They write
-# ffi/target/check, ffi/target/surface, ffi/target/moq-c-*, ffi/.work/check, .work/moq/ffi-check,
-# and .work/stage (outside the fixture cache), apart from the
-# tests' target/tmp, so they run beside the tests. Both lanes select each exporter with
-# --package so Cargo resolves the same features and neither relinks the other's binary.
-# One invocation, so the export both read runs once.
-test_ffi_exports() {
-    just ffi moq-c --check-surface
-}
 # Windows has no pinned Swift: swift.org ships its toolchain only as an installer, which mise's
 # swift backend can't unpack there (`todo!("install from exe")`), and these need swiftc.
 needs test_ffi:api_swift swiftc
@@ -435,7 +425,18 @@ needs test_ffi:shapes::gate::swift swiftc
 needs test_ffi:corpus::runtime_names_swift swiftc
 # The android.jar the Kotlin binding compiles against, which mise.windows.toml lacks.
 needs test_ffi:api_kotlin_android_classes env=ANDROID_JAR
-test_ffi() { just ffi test; }
+# moq's export at the pin, cut down to C, and every binding's rendered API, which the
+# surface files lock as x86_64 Linux's, exported for it by name off it, in one invocation, so
+# the export both read runs once. Then the tests, whose exporters it built: both select each with
+# --package, so Cargo resolves the same features and neither relinks the other's binary.
+# In turn, not as lanes: nextest reserves all the memory mbx has while its tests build, so an
+# export waiting for some would hold the Cargo lock a test waits on. Both run, whichever fails.
+test_ffi() {
+    local status=0
+    just ffi moq-c --check-surface || status=$?
+    just ffi test || return
+    return "$status"
+}
 # ts's one test that builds rust2-ffi, which interop runs alone, building only its test binary and,
 # through ts's recipe, only its native fixture. ts's suite leaves it out unless interop is selected
 # too, so `--only=ts` skips it: run `--only=interop,ts` for all of ts.

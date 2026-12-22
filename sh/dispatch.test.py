@@ -621,7 +621,7 @@ class LaneTests(unittest.TestCase):
         return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
 
     def run_ffi(self, tests, exports):
-        # ffi's lanes: `just ffi moq-c ...` for its exports, and
+        # ffi's lane: `just ffi moq-c ...` for its exports, then
         # `just ffi test` for its tests, through a `just` that runs scripts instead.
         self.write("tests.sh", tests)
         self.write("exports.sh", exports)
@@ -634,13 +634,11 @@ class LaneTests(unittest.TestCase):
     def refusals(self, result):
         return [line for line in result.stderr.splitlines() if line.startswith("==> refused")]
 
-    def test_each_lane_runs_and_names_its_lines(self):
+    def test_ffi_s_exports_and_tests_take_turns_in_one_lane(self):
+        # At once, each could hold what the other waits for.
         result = self.run_ffi("echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface"],
-        )
+        self.assertEqual(result.stdout.splitlines(), ["[ffi] exports ffi moq-c --check-surface", "[ffi] tests ok"])
         self.assertEqual(self.refusals(result), [])
 
     def test_ts_runs_interop_s_test_when_both_are_selected(self):
@@ -657,32 +655,38 @@ class LaneTests(unittest.TestCase):
                 self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_a_lane_fails_at_any_of_its_commands(self):
-        result = self.run_ffi("echo tests ok\n", "exit 4\n")
-        self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertIn("test ffi_exports failed with 4", result.stderr)
+        for tests, exports in (("exit 4", "echo exports ok"), ("echo tests ok", "exit 4")):
+            with self.subTest(tests=tests, exports=exports):
+                result = self.run_ffi(f"echo tests ran\n{tests}\n", f"echo exports ran\n{exports}\n")
+                self.assertEqual(result.returncode, 4, result.stderr)
+                self.assertIn("test ffi failed with 4", result.stderr)
+                # Neither's failure hides the other's verdict.
+                self.assertIn("[ffi] exports ran", result.stdout)
+                self.assertIn("[ffi] tests ran", result.stdout)
 
     def test_a_failed_lane_waits_for_the_others(self):
-        # The tests lane ends only once the exports lane has failed and exited.
-        result = self.run_ffi(
+        self.remote()
+        # The first lane ends only once the second has failed and exited.
+        self.write(
+            "slow.sh",
             "while [ ! -s failed ]; do sleep 0.1; done\n"
             "while kill -0 $(cat failed) 2>/dev/null; do sleep 0.1; done\n"
-            "echo tests ok\ntouch finished\n",
-            "echo $$ > failed\nexit 4\n",
+            "echo ok\ntouch finished\n",
         )
+        self.write("fails.sh", "echo $$ > failed\nexit 4\n")
+        self.stub({"test_package": "bash slow.sh", "test_package_semver": "bash fails.sh"})
+        result = self.dispatch("test", "--only=package")
         self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertIn("test ffi_exports failed with 4", result.stderr)
-        self.assertIn("[ffi] tests ok", result.stdout)
-        self.assertTrue((self.repo / "finished").exists(), "the dispatcher returned before the tests lane ended")
+        self.assertIn("test package_semver failed with 4", result.stderr)
+        self.assertIn("[package] ok", result.stdout)
+        self.assertTrue((self.repo / "finished").exists(), "the dispatcher returned before the slow lane ended")
 
     def test_a_refused_test_runs_the_rest_and_exits_3(self):
         self.host("Linux aarch64")
         self.bound()
         result = self.run_ffi("echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertEqual(
-            sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface"],
-        )
+        self.assertEqual(result.stdout.splitlines(), ["[ffi] exports ffi moq-c --check-surface", "[ffi] tests ok"])
         self.assertEqual(self.refusals(result), AARCH64)
 
     def test_a_failure_beside_a_refusal_keeps_its_status(self):
@@ -819,6 +823,16 @@ Path.write_text = Mock(side_effect={mapping})
             with self.subTest(args=args):
                 self.assertEqual(self.dispatch(*args).returncode, 2)
 
+    def stub(self, lanes):
+        """Replace each lane's body in the scratch repository's dispatcher."""
+        script = self.repo / "sh/dispatch.sh"
+        text = script.read_text()
+        for lane, body in lanes.items():
+            text, count = re.subn(rf"^{lane}\(\) \{{[^\n]*\}}$|^{lane}\(\) \{{.*?^\}}$", f"{lane}() {{ {body}; }}", text, count=1,
+                                  flags=re.M | re.S)
+            self.assertEqual(count, 1, lane)
+        script.write_text(text, newline="\n")
+
     def remote(self):
         """Make `origin` a bare repository whose release branch is a commit, held here as
         origin/release, and stub the freeze lanes to name the commit they would compare with."""
@@ -828,18 +842,11 @@ Path.write_text = Mock(side_effect={mapping})
         self.git("remote", "add", "origin", str(origin))
         self.git("push", "-q", "origin", "HEAD:refs/heads/release")
         self.git("fetch", "-q", "origin", "release")
-        script = self.repo / "sh/dispatch.sh"
-        text = script.read_text()
-        stubs = {
+        self.stub({
             "test_package": 'echo "package $(git rev-parse "$release")"',
             "test_package_std": ":",
             "test_package_semver": ":",
-        }
-        for lane, body in stubs.items():
-            text, count = re.subn(rf"^{lane}\(\) \{{[^\n]*\}}$|^{lane}\(\) \{{.*?^\}}$", f"{lane}() {{ {body}; }}", text, count=1,
-                                  flags=re.M | re.S)
-            self.assertEqual(count, 1, lane)
-        script.write_text(text, newline="\n")
+        })
         self.write("bin/just", "#!/usr/bin/env bash\n")
         return origin
 
