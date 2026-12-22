@@ -1291,6 +1291,13 @@ tests. Oracle warmup rejected differing paired moq-net compile inputs, so no
 async comparison or second async edit ran. Keep ordinary selection and leave
 dirty verdict reuse disabled.
 
+The dirty coverage diagnostic now keeps ordinary selection as the policy and
+records reached rows only from selected cases. `__vango_dirty` and
+`__vango_oracle` both use the full SanCov link, then the benchmark compares their
+sorted per-case rows. A mismatch, incomplete dump, subprocess observation or
+missing reached entry fails the run. Dirty rows are diagnostic only and never
+enter the local verdict cache.
+
 ## Parallel test targets in vango
 
 On 2026-12-15 on Fedora x86-64 (32 logical CPUs), sharing eight workers across targets let the long `moq-audio` and `moq-json` shards overlap. Wall time fell 45% there while CPU time stayed within 2%. The smaller rust2 run spent less time waiting for separate harnesses to start and exit.

@@ -11,6 +11,20 @@ use std::{
 };
 use vango_cache::{Artifact, Digest, InputSet, Observation, Output, Payload, Submission};
 
+fn identity(session: &Session, index: usize) -> String {
+	let unit = &session.graph.units[index];
+	format!(
+		"{} {:?} {} {:?} {:?} {:?} {:?}",
+		crate_name(unit),
+		unit.target.kind,
+		unit.target.name,
+		unit.mode,
+		unit.kind,
+		unit.features,
+		unit.profile,
+	)
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Evidence {
 	linked: BTreeMap<String, InputSet>,
@@ -30,7 +44,7 @@ pub(in crate::harness) struct Checkout {
 }
 
 impl Checkout {
-	pub fn read(session: &Session, indexing: bool) -> Result<Self> {
+	pub fn read(session: &Session, indexing: bool, input_override: Option<&BTreeMap<usize, InputSet>>) -> Result<Self> {
 		let main = git(
 			session,
 			&[
@@ -93,7 +107,7 @@ impl Checkout {
 				anyhow::bail!("fixture or other non-source change: {file}");
 			}
 		}
-		let inputs = session.trace.build_inputs();
+		let inputs = input_override.cloned().unwrap_or_else(|| session.trace.build_inputs());
 		for name in sources.keys() {
 			ensure!(
 				inputs.values().any(|set| set.0.contains_key(name)),
@@ -126,7 +140,7 @@ impl Checkout {
 		}
 		for i in std::iter::once(root).chain(closure) {
 			let unit = &session.graph.units[i];
-			let identity = &outputs.metas[i];
+			let identity = identity(session, i);
 			let built = &outputs.built[i];
 			let flags = &session.toolchain.platform(unit.kind).rustflags;
 			ensure!(
@@ -208,11 +222,13 @@ impl Checkout {
 			if let Some(build) = paired
 				&& build.units.contains(&i)
 			{
-				ensure!(
-					build.inputs.get(&i) == Some(inputs),
-					"paired compile inputs changed for {}",
-					unit.package
-				);
+				if build.dirty.is_none() {
+					ensure!(
+						build.inputs.get(&i) == Some(inputs),
+						"paired compile inputs changed for {}",
+						unit.package
+					);
+				}
 				instrumented.insert(identity.clone());
 			}
 			let mut inputs = inputs.clone();
@@ -243,14 +259,24 @@ impl Evidence {
 		current: &Self,
 		checkout: &Checkout,
 		session: &Session,
-		outputs: &Outputs,
+		_outputs: &Outputs,
+		allow_other_changes: bool,
 	) -> Result<Vec<(String, classify::Edits)>> {
-		ensure!(
-			self.other == current.other && self.linked.keys().eq(current.linked.keys()),
-			"changed dependency or native output"
-		);
+		if (!allow_other_changes && self.other != current.other) || !self.linked.keys().eq(current.linked.keys()) {
+			ensure!(
+				self.linked.keys().eq(current.linked.keys()),
+				"changed dependency or native output"
+			);
+			ensure!(allow_other_changes, "changed dependency or native output");
+		}
 		let mut changes = Vec::new();
-		let units: BTreeMap<_, _> = outputs.metas.iter().zip(&session.graph.units).collect();
+		let units: BTreeMap<_, _> = session
+			.graph
+			.units
+			.iter()
+			.enumerate()
+			.map(|(i, unit)| (identity(session, i), unit))
+			.collect();
 		for (id, old) in &self.linked {
 			let new = &current.linked[id];
 			ensure!(old.0.keys().eq(new.0.keys()), "changed compile inputs");
@@ -321,10 +347,10 @@ impl<'a> Baseline<'a> {
 			.digest
 			.context("unknown linker identity")?;
 		let invocation = cache::digest_of(&serde_json::to_vec(&(
-			"vango-coverage/4",
+			"vango-coverage/6",
 			cache::digest_of(super::runtime()?),
 			outputs.toolchain,
-			&outputs.metas[base.unit],
+			&identity(session, base.unit),
 			&platform.triple,
 			&session.toolchain.sysroot,
 			session.driver.as_ref().map(|driver| driver.digest),

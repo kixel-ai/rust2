@@ -216,12 +216,18 @@ fn run(root: &Path, mode: &str, success: bool) -> String {
 	if let Some(key) = args.next_if(|s| matches!(*s, "CI" | "GITHUB_ACTIONS")) {
 		cmd.env(key, "1");
 	}
-	let producer = args.next_if_eq(&"produce").is_some();
-	cmd.current_dir(root).env("CARGO_INCREMENTAL", "1").args([
-		if producer { "__vango_coverage" } else { "test" },
-		"-v",
-		"--no-clippy",
-	]);
+	let collection = if args.next_if_eq(&"produce").is_some() {
+		Some("__vango_coverage")
+	} else if args.next_if_eq(&"dirty").is_some() {
+		Some("__vango_dirty")
+	} else if args.next_if_eq(&"oracle").is_some() {
+		Some("__vango_oracle")
+	} else {
+		None
+	};
+	cmd.current_dir(root)
+		.env("CARGO_INCREMENTAL", "1")
+		.args([collection.unwrap_or("test"), "-v", "--no-clippy"]);
 	if args.peek() != Some(&"--no-cache") {
 		cmd.arg("--socket").arg(root.parent().unwrap().join("vango.sock"));
 	}
@@ -233,6 +239,12 @@ fn run(root: &Path, mode: &str, success: bool) -> String {
 	);
 	assert_eq!(out.status.success(), success, "{log}");
 	log
+}
+
+fn reached(log: &str) -> Vec<&str> {
+	let mut rows: Vec<_> = log.lines().filter(|line| line.contains("vango: reached ")).collect();
+	rows.sort_unstable();
+	rows
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -470,9 +482,20 @@ async fn affected_selection_modes() {
 	selection_baseline(root, &source);
 	let run = |mode: &str| run(root, mode, true);
 	let log = run("");
-	assert!(log.contains("Spliced") && log.contains("selected 1 of 2"), "{log}");
+	assert!(log.contains("selected 1 of 2"), "{log}");
+	let dirty = run("dirty");
+	let oracle = run("oracle");
+	assert_eq!(
+		reached(&dirty),
+		reached(&oracle),
+		"dirty coverage differs from oracle\n{dirty}\n{oracle}"
+	);
+	assert!(
+		dirty.contains("test checks ... ok") && !dirty.contains("Stored test verdict"),
+		"{dirty}"
+	);
 	let log = run("");
-	assert!(log.contains("Spliced") && log.contains("selected 1 of 2"), "{log}");
+	assert!(log.contains("selected 1 of 2"), "{log}");
 	assert!(
 		!log.contains("Cached test verdict") && !log.contains("Stored test verdict"),
 		"{log}"

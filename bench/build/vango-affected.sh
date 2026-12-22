@@ -56,6 +56,12 @@ require_hit() {
         die "no library coverage hit in $1"
     fi
 }
+compare_reached() {
+    local left=$1 right=$2
+    grep 'vango: reached ' "$scratch/$left.err" | sort >"$scratch/$left.reached"
+    grep 'vango: reached ' "$scratch/$right.err" | sort >"$scratch/$right.reached"
+    diff -u "$scratch/$left.reached" "$scratch/$right.reached" || die "dirty coverage differs from oracle"
+}
 for mode in core async; do
     args=(--no-clippy --allow-warnings --socket "$sockets/local.sock" -p moq-net -v)
     if [[ $mode == async ]]; then args+=(-F async); fi
@@ -75,12 +81,18 @@ for mode in core async; do
     require_hit "$mode-hit"
     measure_case "$mode-full" "${test_cmd[@]}" --all-tests
     measure_case "$mode-replay" "${test_cmd[@]}" --all-tests
+    measure_case "$mode-dirty" vango __vango_dirty "${args[@]}"
+    measure_case "$mode-oracle" vango __vango_oracle "${args[@]}"
+    compare_reached "$mode-dirty" "$mode-oracle"
     sed -i 's/self.consumer.clone()$/let consumer = \&self.consumer; consumer.clone()/' "$source"
     grep -q 'let consumer = &self.consumer;' "$source" || die "missing second edit"
     measure_case "$mode-second" "${test_cmd[@]}"
     require_hit "$mode-second"
     measure_case "$mode-repeat" "${test_cmd[@]}"
     measure_case "$mode-second-full" "${test_cmd[@]}" --all-tests
+    measure_case "$mode-dirty-second" vango __vango_dirty "${args[@]}"
+    measure_case "$mode-oracle-second" vango __vango_oracle "${args[@]}"
+    compare_reached "$mode-dirty-second" "$mode-oracle-second"
     git restore "$source"
 done
 source=rs/moq-net/src/auth.rs

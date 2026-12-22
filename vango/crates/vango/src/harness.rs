@@ -123,7 +123,7 @@ pub fn run(
 	options: &Options,
 	paired: Option<&affected::Build>,
 ) -> Result<ExitCode> {
-	let mode = affected::Mode::new(session, outputs, options, paired)?;
+	let mode = affected::Mode::new(session, outputs, options, paired, None)?;
 	let mut published = 0;
 	let graph = &session.graph;
 	let mut roots: Vec<usize> = graph
@@ -131,6 +131,11 @@ pub fn run(
 		.iter()
 		.copied()
 		.filter(|r| matches!(graph.units[*r].mode, Mode::Test | Mode::Doctest))
+		.filter(|r| {
+			paired
+				.and_then(|p| p.dirty.as_ref())
+				.is_none_or(|targets| targets.contains_key(r))
+		})
 		.filter(|r| {
 			let unit = &graph.units[*r];
 			let selection = options.selection(session, unit);
@@ -179,7 +184,12 @@ pub fn run(
 	}
 	result?;
 	anyhow::ensure!(
-		paired.is_none() || failed || published > 0,
+		paired.is_none()
+			|| failed
+			|| published > 0
+				&& paired
+					.and_then(|p| p.dirty.as_ref())
+					.is_none_or(|targets| published == targets.len()),
 		"no coverage baseline published"
 	);
 	Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
@@ -360,7 +370,7 @@ impl<'a> Target<'a> {
 				None
 			})
 		} else {
-			mode.prepare(session, outputs, root, &mut launch);
+			mode.prepare(session, outputs, root, &mut launch)?;
 			batch::discover(&mut launch, session.jobs, &mut run, &mut stdout, &selection)
 		};
 		Ok(Self {
