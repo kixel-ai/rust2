@@ -181,7 +181,7 @@ jobs:
         run: cargo build --locked --release -q -p rust2-pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rust2-pack
+          name: ${{ steps.facts.outputs.name }}-rust2-pack
           path: rust2/target/release/rust2-pack
           if-no-files-found: error
       # A release is built only by a cut on rust2's release branch, whose std versions are
@@ -262,6 +262,12 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-rust2-pack
+          path: rust2/target/release
+      - name: Make rust2-pack executable
+        run: chmod +x rust2/target/release/rust2-pack
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         if: needs.facts.outputs.fixture == 'true'
         with:
@@ -369,6 +375,12 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-rust2-pack
+          path: rust2/target/release
+      - name: Make rust2-pack executable
+        run: chmod +x rust2/target/release/rust2-pack
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         if: needs.facts.outputs.fixture == 'true'
         with:
@@ -490,7 +502,7 @@ jobs:
           if [[ "$HOST" == linux-x64 ]]; then
             python3 -I ../rust2/ffi/release/package.py sdist --manifest-path "source/$MANIFEST" --export export --out dist
           fi
-          cargo run --locked -q --manifest-path ../rust2/ffi/pack/Cargo.toml -- same ../dist dist
+          ../rust2/target/release/rust2-pack same ../dist dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.checks-artifact != ''
         with:
@@ -525,7 +537,7 @@ jobs:
           shopt -s nullglob
           sizes() {
             if (( $# > 2 )); then
-              cargo run --locked -q --manifest-path rust2/ffi/pack/Cargo.toml -- sizes --title "$1, $HOST" --registry "$2" --size-limit-percent "$SIZE_LIMIT_PERCENT" "${@:3}" >> "$GITHUB_STEP_SUMMARY"
+              ./rust2/target/release/rust2-pack sizes --title "$1, $HOST" --registry "$2" --size-limit-percent "$SIZE_LIMIT_PERCENT" "${@:3}" >> "$GITHUB_STEP_SUMMARY"
             fi
           }
           sizes "Python" pypi dist/wheels/*.whl dist/sdist/*
@@ -576,8 +588,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rust2-pack
+          name: ${{ needs.facts.outputs.name }}-rust2-pack
           path: rust2/target/release
+      - name: Make rust2-pack executable
+        run: chmod +x rust2/target/release/rust2-pack
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.facts.outputs.name }}-build-linux-x64
@@ -617,6 +631,12 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-rust2-pack
+          path: rust2/target/release
+      - name: Make rust2-pack executable
+        run: chmod +x rust2/target/release/rust2-pack
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         if: needs.facts.outputs.fixture == 'true'
         with:
@@ -847,6 +867,12 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-rust2-pack
+          path: rust2/target/release
+      - name: Make rust2-pack executable
+        run: chmod +x rust2/target/release/rust2-pack
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         if: needs.facts.outputs.web-fixture == 'true'
         with:
@@ -874,13 +900,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      # From the nightly workspace's directory, so the runner's rustup installs its toolchain.
-      - name: Exporter
-        working-directory: rust2/nightly
-        run: |
-          cargo build --locked --release --bin rust2-extract
-          cd ..
-          cargo build --locked --release --bin rust2-ffi
       # The crate's own features and example, or a web crate's apart from it.
       - name: Package
         env:
@@ -904,7 +923,7 @@ jobs:
           else
             features=$WEB_FEATURES example=$WEB_EXAMPLE
           fi
-          cargo run --locked -q --manifest-path rust2/ffi/pack/Cargo.toml -- web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT" >> "$GITHUB_STEP_SUMMARY"
+          ./rust2/target/release/rust2-pack web --rust2-root "$PWD/rust2" --manifest-path "source/$WEB_MANIFEST" --features "$features" --exclude-features "$EXCLUDE_FEATURES" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT" >> "$GITHUB_STEP_SUMMARY"
           # A directory whole, or a file copied into one as check.ts.
           if [[ -n "$WEB_CHECK" && -d "source/$WEB_CHECK" ]]; then
             cp -R "source/$WEB_CHECK" web/check
@@ -914,8 +933,8 @@ jobs:
           # The build again, from the second checkout, which must pack the same tarball.
           if [[ "$REPRODUCE" == true ]]; then
             cd again
-            RUST2_STD=$AGAIN_STD cargo run --locked -q --manifest-path ../rust2/ffi/pack/Cargo.toml -- web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT"
-            cargo run --locked -q --manifest-path ../rust2/ffi/pack/Cargo.toml -- same ../web web
+            RUST2_STD=$AGAIN_STD ../rust2/target/release/rust2-pack web --rust2-root "$PWD/../rust2" --manifest-path "source/$WEB_MANIFEST" --features "$features" --exclude-features "$EXCLUDE_FEATURES" --scope "$SCOPE" --version "$VERSION" --example "" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT"
+            ../rust2/target/release/rust2-pack same ../web web
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -941,8 +960,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rust2-pack
+          name: ${{ needs.facts.outputs.name }}-rust2-pack
           path: rust2/target/release
+      - name: Make rust2-pack executable
+        run: chmod +x rust2/target/release/rust2-pack
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.facts.outputs.name }}-web
@@ -1110,6 +1131,12 @@ jobs:
             ffi/kt/runtime
             ffi/swift/runtime
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.facts.outputs.name }}-rust2-pack
+          path: rust2/target/release
+      - name: Make rust2-pack executable
+        run: chmod +x rust2/target/release/rust2-pack
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         if: needs.facts.outputs.fixture == 'true'
         with:
@@ -1175,13 +1202,13 @@ jobs:
           python3 -I rust2/ffi/release/package.py std --maven dist/std-maven --local
           # The jars and the AAR, which are nearly all of what Central's monthly quota counts.
           find dist/maven \( -name '*.jar' -o -name '*.aar' \) -print0 | sort -z |
-            xargs -0 -r cargo run --locked -q --manifest-path rust2/ffi/pack/Cargo.toml -- sizes --title "Maven jars and AAR" >> "$GITHUB_STEP_SUMMARY"
-          cargo run --locked -q --manifest-path rust2/ffi/pack/Cargo.toml -- sizes --title "Android native debug symbols" --registry github --size-limit-percent "$SIZE_LIMIT_PERCENT" dist/symbols/*.zip >> "$GITHUB_STEP_SUMMARY"
+            xargs -0 -r ./rust2/target/release/rust2-pack sizes --title "Maven jars and AAR" >> "$GITHUB_STEP_SUMMARY"
+          ./rust2/target/release/rust2-pack sizes --title "Android native debug symbols" --registry github --size-limit-percent "$SIZE_LIMIT_PERCENT" dist/symbols/*.zip >> "$GITHUB_STEP_SUMMARY"
           if [[ "$REPRODUCE" == true ]]; then
             mkdir -p again/deeper
             cp -R "builds/$NAME-build-linux-x64/export" again/deeper/
             maven ../again/deeper/export ../again/dist
-            cargo run --locked -q --manifest-path rust2/ffi/pack/Cargo.toml -- same dist again/dist
+            ./rust2/target/release/rust2-pack same dist again/dist
           fi
       # A tagged release's package requires a Kotlin std package from its rust2 checkout's
       # version to the next ABI's, which std.yml publishes from rust2's release branch: fail

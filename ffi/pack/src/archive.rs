@@ -52,26 +52,30 @@ fn collect(root: &Path, entries: &mut Vec<PathBuf>) -> Result<()> {
 	Ok(())
 }
 
-fn dos_time(stamp: i64) -> (u16, u16) {
-	let output = std::process::Command::new("date")
-		.args(["-u", "-d", &format!("@{stamp}"), "+%Y %m %d %H %M %S"])
-		.output();
-	if let Ok(output) = output
-		&& let Ok(text) = String::from_utf8(output.stdout)
-	{
-		let n = text
-			.split_whitespace()
-			.filter_map(|v| v.parse::<u16>().ok())
-			.collect::<Vec<_>>();
-		if n.len() == 6 {
-			let year = n[0].saturating_sub(1980).min(127);
-			return (
-				(year << 9) | (n[1] << 5) | n[2],
-				(n[3] << 11) | (n[4] << 5) | (n[5] / 2),
-			);
-		}
-	}
-	(0, 0)
+fn dos_time(stamp: i64) -> Result<(u16, u16)> {
+	let days = stamp.div_euclid(86_400);
+	let seconds = stamp.rem_euclid(86_400);
+	let z = days + 719_468;
+	let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
+	let doe = z - era * 146_097;
+	let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+	let mut year = yoe + era * 400;
+	let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	let mp = (5 * doy + 2) / 153;
+	let day = doy - (153 * mp + 2) / 5 + 1;
+	let month = mp + if mp < 10 { 3 } else { -9 };
+	year += i64::from(month <= 2);
+	ensure!(
+		(1980..=2107).contains(&year),
+		"ZIP timestamp {stamp} is outside 1980..=2107"
+	);
+	let hour = seconds / 3_600;
+	let minute = seconds / 60 % 60;
+	let second = seconds % 60 / 2;
+	Ok((
+		((year - 1980) as u16) << 9 | (month as u16) << 5 | day as u16,
+		(hour as u16) << 11 | (minute as u16) << 5 | second as u16,
+	))
 }
 
 fn write_zip(
@@ -82,7 +86,7 @@ fn write_zip(
 	executable: &std::collections::BTreeSet<String>,
 ) -> Result<()> {
 	let mut out = Vec::new();
-	let (date, time) = dos_time(stamp);
+	let (date, time) = dos_time(stamp)?;
 	let mut central = Vec::new();
 	let root_name = root.file_name().context("archive root has no name")?.to_string_lossy();
 	let mut all = vec![(root.to_owned(), format!("{root_name}/"))];

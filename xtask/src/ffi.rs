@@ -469,7 +469,7 @@ pub fn package(repo: &Repo, out: &Path) -> Result<()> {
 	// rust2-pack owns the exporter and extractor stages, keeping both alive while Cargo
 	// builds the Web crate and packages its generated declarations.
 	let mut cargo = repo.cargo(Stable)?;
-	cargo.current_dir(repo.root()).args([
+	cargo.current_dir(repo.root()).env("RUST2_STD", repo.root().join("ffi/std")).args([
 		"run",
 		"--locked",
 		"-q",
@@ -477,6 +477,10 @@ pub fn package(repo: &Repo, out: &Path) -> Result<()> {
 		"rust2-pack",
 		"--",
 		"web",
+		"--rust2-root",
+	]);
+	cargo.arg(repo.root());
+	cargo.args([
 		"--manifest-path",
 		"ffi/.work/moq-ffi-web/Cargo.toml",
 		"--scope",

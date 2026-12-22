@@ -19,7 +19,7 @@ pub fn run(args: &[String]) -> Result<()> {
 		.with_context(|| "reading --manifest-path")?;
 	let out = absolute(Path::new(value(args, "--out")?))?;
 	let scope = value(args, "--scope")?;
-	let root = git_root()?;
+	let root = PathBuf::from(value(args, "--rust2-root")?).canonicalize()?;
 	let package = package_info(&manifest)?;
 	if let Some(version) = option(args, "--version") {
 		ensure!(
@@ -29,8 +29,17 @@ pub fn run(args: &[String]) -> Result<()> {
 			package.version
 		);
 	}
-	if out.exists() {
-		fs::remove_dir_all(&out).with_context(|| format!("removing {}", out.display()))?;
+	for path in ["export", "npm", "packages", "std", "std-written"] {
+		let path = out.join(path);
+		if path.exists() {
+			fs::remove_dir_all(path)?;
+		}
+	}
+	for entry in out.read_dir().into_iter().flatten().flatten() {
+		let path = entry.path();
+		if path.extension().is_some_and(|x| x == "tgz") {
+			fs::remove_file(path)?;
+		}
 	}
 	fs::create_dir_all(&out)?;
 
@@ -53,11 +62,18 @@ pub fn run(args: &[String]) -> Result<()> {
 				"std": std.file_name(),
 			}))?,
 		)?;
-		if let Some(example) = option(args, "--example") {
-			build_example(&manifest, &out, example)?;
+		if let Some(example) = option(args, "--example").filter(|x| !x.is_empty()) {
+			build_example(&manifest, &out, example, args)?;
 		}
 		Ok::<_, anyhow::Error>(())
 	})();
+	let export = out.join("export");
+	let cleanup = if !export.exists() {
+		Ok(())
+	} else {
+		fs::remove_dir_all(export)
+	};
+	let result = result.and(cleanup.map_err(Into::into));
 	// Explicitly drop the stages after the callback, then remove only our generated tree.
 	drop(extract);
 	drop(ffi);
@@ -140,6 +156,11 @@ fn stage(root: &Path, manifest: &Path, name: &str) -> Result<Staged> {
 			"--manifest-path",
 		])
 		.arg(manifest);
+	if name == "rust2-extract" {
+		command.current_dir(root.join("nightly")).env_remove("RUSTUP_TOOLCHAIN");
+	} else {
+		command.current_dir(root);
+	}
 	Staged::build(&root.join(".work/stage/rust2-pack"), &mut command, name).with_context(|| format!("staging {name}"))
 }
 
@@ -151,10 +172,9 @@ fn run_export(ffi: &Staged, extract: &Staged, manifest: &Path, out: &Path, args:
 		.arg(manifest)
 		.args(["--target", TARGET, "--out"])
 		.arg(out)
-		.args(["--no-baseline", "--", "--features", "web"]);
-	if let Some(features) = option(args, "--features") {
-		command.args(["--features", features]);
-	}
+		.args(["--no-baseline"]);
+	command.arg("--");
+	command.args(feature_args(args, true)?);
 	let status = command.status().context("running rust2-ffi")?;
 	ensure!(status.success(), "rust2-ffi failed with {status}");
 	Ok(())
@@ -166,12 +186,12 @@ fn build_wasm(manifest: &Path, export: &Path, package: &Package, args: &[String]
 	command
 		.current_dir(manifest.parent().unwrap_or(Path::new(".")))
 		.args(["build", "--locked", "--release", "--manifest-path"])
-		.arg(manifest)
+		.arg(export.join("Cargo.toml"))
 		.args(["--target", TARGET, "--target-dir"])
 		.arg(&target);
-	command.args(["--features", "web"]);
-	if let Some(features) = option(args, "--features") {
-		command.args(["--features", features]);
+	command.args(feature_args(args, true)?);
+	if let Some(level) = release_opt_level(manifest)? {
+		command.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", level);
 	}
 	let output = command.output().context("building wasm")?;
 	ensure!(
@@ -274,8 +294,8 @@ fn make_family_packages(npm: &Path, export: &Path, scope: &str, reduced: Option<
 				let full = eligible.as_ref().is_some_and(|set| set.contains(crate_name));
 				format!(
 					"import {{ register }} from \"{root}/module-select\";\nimport url from \"{root}/module-{}\";\nregister(url, {});\n{text}",
-					if full { "all" } else { "default" },
-					full
+					if full { "default" } else { "all" },
+					!full
 				)
 			} else {
 				text
@@ -319,17 +339,39 @@ fn make_family_packages(npm: &Path, export: &Path, scope: &str, reduced: Option<
 		}
 		fs::write(
 			npm.join("module-select.js"),
-			"let all, reduced;\nexport function register(url, full) { if (full) all = url; else reduced = url; }\nexport function selected() { if (!all && !reduced) throw new Error(\"Import a binding package before calling load()\"); return all ?? reduced; }\n",
+			format!(
+				r#"let all, reduced;
+export function register(url, full) {{
+    if (full) all = url;
+    else reduced = url;
+}}
+export function selected() {{
+    if (!all && globalThis.process?.versions?.node && import.meta.resolve) {{
+        let self;
+        try {{ self = import.meta.resolve("{root}/module-select"); }} catch {{}}
+        if (self === import.meta.url) all = new URL("{lib}.wasm", self);
+    }}
+    if (!all && !reduced) throw new Error("Import a binding package before calling load()");
+    return all ?? reduced;
+}}
+"#
+			),
 		)?;
 		fs::write(
 			npm.join("module-select.d.ts"),
 			"export declare function register(url: URL, full: boolean): void; export declare function selected(): URL;\n",
 		)?;
+		let mut forwarded = "export * from \"./index.js\";\n".to_owned();
+		if source.contains(" as default") {
+			forwarded.push_str("export { default } from \"./index.js\";\n");
+		}
 		fs::write(
 			npm.join("index-all.js"),
-			"import { register } from \"./module-select.js\"; import url from \"./module-all.js\"; register(url, true); export * from \"./index.js\";\n",
+			format!(
+				"import {{ register }} from \"./module-select.js\"; import url from \"./module-all.js\"; register(url, true); {forwarded}"
+			),
 		)?;
-		fs::write(npm.join("index-all.d.ts"), "export * from \"./index.js\";\n")?;
+		fs::write(npm.join("index-all.d.ts"), forwarded)?;
 		let exports = manifest["exports"]
 			.as_object_mut()
 			.context("Web package has no exports")?;
@@ -403,7 +445,8 @@ fn pack_std(ffi: &Staged, out: &Path) -> Result<PathBuf> {
 }
 fn pack_npm(package: &Path, out: &Path) -> Result<PathBuf> {
 	fs::create_dir_all(out)?;
-	let output = Command::new("npm")
+	let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+	let output = Command::new(npm)
 		.args(["pack", "--silent", "--pack-destination"])
 		.arg(out)
 		.current_dir(package)
@@ -419,14 +462,16 @@ fn pack_npm(package: &Path, out: &Path) -> Result<PathBuf> {
 	ensure!(path.is_file(), "npm pack wrote no {}", path.display());
 	Ok(path)
 }
-fn build_example(manifest: &Path, out: &Path, example: &str) -> Result<()> {
+fn build_example(manifest: &Path, out: &Path, example: &str, args: &[String]) -> Result<()> {
 	let target = out.join("native-target");
-	let output = Command::new("cargo")
+	let mut command = Command::new("cargo");
+	command
 		.args(["build", "--locked", "--release", "--manifest-path"])
 		.arg(manifest)
 		.args(["--example", example, "--target", TARGET, "--target-dir"])
-		.arg(&target)
-		.output()?;
+		.arg(&target);
+	command.args(feature_args(args, false)?);
+	let output = command.output()?;
 	ensure!(
 		output.status.success(),
 		"example build failed: {}",
@@ -446,10 +491,36 @@ fn build_example(manifest: &Path, out: &Path, example: &str) -> Result<()> {
 	let _ = fs::remove_dir_all(target);
 	Ok(())
 }
-fn git_root() -> Result<PathBuf> {
-	let output = Command::new("git").args(["rev-parse", "--show-toplevel"]).output()?;
-	ensure!(output.status.success(), "not in a git repository");
-	Ok(PathBuf::from(String::from_utf8(output.stdout)?.trim()))
+fn release_opt_level(manifest: &Path) -> Result<Option<String>> {
+	let value: toml::Value = toml::from_str(&fs::read_to_string(manifest)?)?;
+	Ok(value
+		.get("profile")
+		.and_then(|v| v.get("release"))
+		.and_then(|v| v.get("opt-level"))
+		.is_none()
+		.then(|| "s".into()))
+}
+fn feature_args(args: &[String], web: bool) -> Result<Vec<String>> {
+	let excluded = option(args, "--exclude-features")
+		.map(serde_json::from_str::<Value>)
+		.transpose()?
+		.and_then(|value| {
+			value
+				.get(TARGET)
+				.and_then(Value::as_array)
+				.map(|items| !items.is_empty())
+		})
+		.unwrap_or(false);
+	let mut result = Vec::new();
+	if web {
+		result.extend(["--features".into(), "web".into()]);
+	}
+	match option(args, "--features").filter(|value| !value.is_empty()) {
+		Some(features) => result.extend(["--features".into(), features.into()]),
+		None if excluded => result.push("--no-default-features".into()),
+		None => result.push("--all-features".into()),
+	}
+	Ok(result)
 }
 fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 	args.iter()

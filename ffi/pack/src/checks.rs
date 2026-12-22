@@ -9,6 +9,8 @@ use std::{
 	process::Command,
 };
 
+const WEB_CONSUMER: &str = include_str!("../../release/web-consumer.mjs");
+
 /// Print Cargo facts in the format consumed by GitHub Actions.
 pub fn facts(manifest: &Path, tag: Option<&str>) -> Result<()> {
 	let manifest = manifest
@@ -128,7 +130,23 @@ fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<
 fn relevant(path: &Path) -> bool {
 	matches!(
 		path.extension().and_then(|x| x.to_str()),
-		Some("whl" | "gz" | "zip" | "tgz" | "jar" | "aar" | "so" | "a" | "dll" | "dylib" | "cdx")
+		Some(
+			"whl"
+				| "gz"
+				| "zip"
+				| "tgz"
+				| "jar"
+				| "aar"
+				| "so"
+				| "a"
+				| "dll"
+				| "dylib"
+				| "cdx"
+				| "pom"
+				| "module"
+				| "mod"
+				| "info"
+		)
 	) || path
 		.file_name()
 		.is_some_and(|n| n == "list" || n == "go.mod" || n == "go.sum" || n == "api.json")
@@ -345,26 +363,37 @@ pub fn consume_web(dist: &Path, check: Option<&Path>, native: Option<&Path>, chr
 		Path::new(chrome).is_file(),
 		"Chrome executable {chrome:?} not found; pass --chrome with its path"
 	);
+	let dist = dist
+		.canonicalize()
+		.with_context(|| format!("reading {}", dist.display()))?;
 	let dir = tempfile::tempdir()?;
 	let mut dependencies = serde_json::Map::new();
-	for entry in fs::read_dir(dist)? {
-		let path = entry?.path();
-		if path.extension().is_some_and(|x| x == "tgz") {
-			let package = Command::new("tar")
-				.args(["-xOf"])
-				.arg(&path)
-				.arg("package/package.json")
-				.output()?;
-			ensure!(package.status.success(), "cannot read {}", path.display());
-			let json: Value = serde_json::from_slice(&package.stdout)?;
-			dependencies.insert(
-				json["name"].as_str().context("tarball has no package name")?.into(),
-				Value::String(format!("file:{}", path.display())),
-			);
+	for folder in [dist.clone(), dist.join("std")] {
+		if !folder.is_dir() {
+			continue;
+		}
+		for entry in fs::read_dir(folder)? {
+			let path = entry?.path();
+			if path.extension().is_some_and(|x| x == "tgz") {
+				let package = Command::new("tar")
+					.args(["-xOf"])
+					.arg(&path)
+					.arg("package/package.json")
+					.output()?;
+				ensure!(package.status.success(), "cannot read {}", path.display());
+				let json: Value = serde_json::from_slice(&package.stdout)?;
+				dependencies.insert(
+					json["name"].as_str().context("tarball has no package name")?.into(),
+					Value::String(format!("file:{}", path.display())),
+				);
+			}
 		}
 	}
 	ensure!(!dependencies.is_empty(), "{} holds no npm tarballs", dist.display());
-	let package_name = dependencies.keys().next().context("no package name")?.to_owned();
+	let package_name: String = serde_json::from_slice::<Value>(&fs::read(dist.join("npm/package.json"))?)?["name"]
+		.as_str()
+		.context("npm/package.json has no package name")?
+		.into();
 	if let Some(check) = check {
 		ensure!(
 			check.join("check.ts").is_file(),
@@ -416,7 +445,9 @@ pub fn consume_web(dist: &Path, check: Option<&Path>, native: Option<&Path>, chr
 		"Node failed on the installed package: {}",
 		String::from_utf8_lossy(&run.stderr)
 	);
-	if let Some(native) = native {
+	if check.is_some()
+		&& let Some(native) = native
+	{
 		ensure!(
 			fs::read(native)? == run.stdout,
 			"installed package differs from native output"
@@ -436,7 +467,9 @@ pub fn consume_web(dist: &Path, check: Option<&Path>, native: Option<&Path>, chr
 			"{name} failed on the installed package: {}",
 			String::from_utf8_lossy(&result.stderr)
 		);
-		if let Some(native) = native {
+		if check.is_some()
+			&& let Some(native) = native
+		{
 			ensure!(
 				fs::read(native)? == result.stdout,
 				"{name}'s installed package differs from native output"
@@ -466,10 +499,7 @@ pub fn consume_web(dist: &Path, check: Option<&Path>, native: Option<&Path>, chr
 		dir.path().join("webpack.config.js"),
 		"import { fileURLToPath } from \"node:url\";\nexport default { mode: \"production\", entry: \"./browser.js\", target: [\"web\", \"es2024\"], module: { rules: [{ test: /\\.ts$/, exclude: /node_modules/, loader: fileURLToPath(new URL(\"./strip-types.cjs\", import.meta.url)) }] }, experiments: { outputModule: true }, output: { module: true, path: fileURLToPath(new URL(\"./webpack\", import.meta.url)), filename: \"browser.js\" } };\n",
 	)?;
-	let root = std::env::current_dir()?;
-	let consumer = root.join("ffi/release/web-consumer.mjs");
-	ensure!(consumer.is_file(), "missing {}", consumer.display());
-	fs::copy(consumer, dir.path().join("web-consumer.mjs"))?;
+	fs::write(dir.path().join("web-consumer.mjs"), WEB_CONSUMER)?;
 	command(
 		"npx",
 		&["--no-install", "vite", "build", "--logLevel", "warn"],
@@ -491,7 +521,9 @@ pub fn consume_web(dist: &Path, check: Option<&Path>, native: Option<&Path>, chr
 		"browser consumer failed: {}",
 		String::from_utf8_lossy(&output.stderr)
 	);
-	if let Some(native) = native {
+	if check.is_some()
+		&& let Some(native) = native
+	{
 		let expected = fs::read(native)?;
 		let transcripts: Value = serde_json::from_slice(&output.stdout)?;
 		if let Some(object) = transcripts.as_object() {
@@ -578,6 +610,11 @@ pub fn changes(old: Option<&Path>, new: &Path, since: &str) -> Result<()> {
 		.filter(|k| !new_items.contains_key(*k))
 		.cloned()
 		.collect::<Vec<_>>();
+	let changed = new_items
+		.keys()
+		.filter(|k| old_items.get(*k).is_some_and(|old| old != &new_items[*k]))
+		.cloned()
+		.collect::<Vec<_>>();
 	println!("## API\n");
 	if !since.is_empty() {
 		println!("Changes since {since}.\n");
@@ -598,7 +635,17 @@ pub fn changes(old: Option<&Path>, new: &Path, since: &str) -> Result<()> {
 				.join("\n")
 		);
 	}
-	if added.is_empty() && removed.is_empty() {
+	if !changed.is_empty() {
+		println!(
+			"### Changed\n\n{}\n",
+			changed
+				.iter()
+				.map(|x| format!("- `{x}`"))
+				.collect::<Vec<_>>()
+				.join("\n")
+		);
+	}
+	if added.is_empty() && removed.is_empty() && changed.is_empty() {
 		println!("No API changes.\n");
 	}
 	Ok(())
