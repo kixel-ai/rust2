@@ -169,6 +169,12 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\tstatic func onOrTrap(_ on: Swift.UInt64, _ what: Swift.String) {{\n\t\tif (on >> target) & 1 == 0 {{\n\t\t\tfatalError(\"\\(what): it is not on this library's target\")\n\t\t}}\n\t}}\n\n\
 		\t/// Throws what `status`, written by a call of `what`, says it failed, if anything.\n\
 		\t@inline(__always)\n\tstatic func status(_ status: Swift.Int32, _ what: Swift.StaticString) throws(CheckError) {{\n\t\tif status != 0 {{\n\t\t\tthrow failure(status, what)\n\t\t}}\n\t}}\n\n\
+		\t// An async body throws through these: LLVM crashes splitting one that boxes a typed\n\
+		\t// error itself (`ffi/tests/swift_async_crash.swift`).\n\n\
+		\t/// As `on`, in an async function.\n\
+		\tstatic func onAsync(_ on: Swift.UInt64, _ what: Swift.String) throws {{\n\t\tif (on >> target) & 1 == 0 {{\n\t\t\tthrow CheckError(function: what, message: \"it is not on this library's target\")\n\t\t}}\n\t}}\n\n\
+		\t/// As `status`, in an async function.\n\
+		\t@inline(__always)\n\tstatic func statusAsync(_ status: Swift.Int32, _ what: Swift.StaticString) throws {{\n\t\tif status != 0 {{\n\t\t\tthrow failure(status, what)\n\t\t}}\n\t}}\n\n\
 		\t/// The error `status` says a call of `what` failed with: out of line, so each call that\n\
 		\t/// checks one stays small enough for its caller to inline.\n\
 		\t@inline(never)\n\tstatic func failure(_ status: Swift.Int32, _ what: Swift.StaticString) -> CheckError {{\n\t\tvar message = Swift.String(cString: {p}_status_message(status))\n\t\tif let holder = {p}_status_holder() {{\n\t\t\tmessage += \" by \" + Native.holder(Swift.String(cString: holder))\n\t\t}}\n\t\treturn CheckError(function: \"\\(what)\", message: message)\n\t}}\n\n\
@@ -2571,6 +2577,10 @@ impl<'a> Gen<'a> {
 		let status = export.call.status().is_some();
 		let everywhere = abi.api.on_all_static_targets(function.on);
 		let throws = function.future || function.err.is_some() || status || !everywhere;
+		let (check_on, check_status) = match function.future {
+			true => ("Native.onAsync", "Native.statusAsync"),
+			false => ("Native.on", "Native.status"),
+		};
 		// A future's error throws from the call that starts it, as from its polls.
 		// So does a payload handed back, which may rethrow what its input threw.
 		let tr = match function.err.is_some() || status || function.ok == Type::Payload {
@@ -2588,7 +2598,7 @@ impl<'a> Gen<'a> {
 		}
 		if !everywhere {
 			prelude.push(format!(
-				"try Native.on({}, \"{host}\")",
+				"try {check_on}({}, \"{host}\")",
 				function.on.0 & abi.api.all().0
 			));
 		}
@@ -2616,7 +2626,7 @@ impl<'a> Gen<'a> {
 					if abi.copy_handles(&ty) {
 						prelude.push("var c_copy_: Swift.Int32 = 0".into());
 						prelude.push(format!("let c_self_ = {stem}_copy_{suffix}({lowered}, &c_copy_)"));
-						prelude.push(format!("try Native.status(c_copy_, \"{host}\")"));
+						prelude.push(format!("try {check_status}(c_copy_, \"{host}\")"));
 					} else {
 						prelude.push(format!("let c_self_ = {stem}_as_{suffix}({lowered})"));
 					}
@@ -2808,7 +2818,7 @@ impl<'a> Gen<'a> {
 		let (status_arg, check) = match status {
 			true => {
 				inner.push("var c_status_: Swift.Int32 = 0".to_string());
-				let mut check = format!("try Native.status(c_status_, \"{host}\")");
+				let mut check = format!("try {check_status}(c_status_, \"{host}\")");
 				if ran {
 					check.push_str("\nc_ran_ = true");
 				}
@@ -2887,7 +2897,7 @@ impl<'a> Gen<'a> {
 					body.push("var c_ps_: Swift.Int32 = 0".to_string());
 					call_args.push("&c_ps_".to_string());
 					body.push(format!("let c_poll_ = {}({})", poll.name, call_args.join(", ")));
-					body.push(format!("try Native.status(c_ps_, \"{host}\")"));
+					body.push(format!("try {check_status}(c_ps_, \"{host}\")"));
 					body.push(format!("switch c_poll_ {{\n{cases}\n}}"));
 				}
 				false => body.push(format!(

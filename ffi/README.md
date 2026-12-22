@@ -2680,6 +2680,8 @@ its extension suffixes, and accepts a GIL build's.
 language mode and type-checked in Swift 5's, checks its futures the same way and that
 releasing frees, and breaks each runtime check, which must trap or abort with its message.
 Each invalid move or borrow in `tests/api_strict.swift` must fail to compile on its own.
+`swift_crashes` compiles the reduced files of two compiler crashes in the form that avoids
+each, and `two_exports_share_std_swift` a second export optimized, as SwiftPM builds a release.
 It runs with nixpkgs' Swift on Linux, and nightly with Apple's on macOS.
 `tests/api.go` runs the script through the Go after `go vet`, failing any run that leaves a
 goroutine Go's `goroutineleak` profile finds, checks its futures the same

@@ -892,6 +892,7 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 	docs
 }
 
+#[cfg(target_os = "linux")]
 fn search_index_fingerprint(doc: &Path) -> String {
 	let search = if doc.file_name().is_some_and(|name| name == "search.index") {
 		doc.to_owned()
@@ -997,6 +998,7 @@ let hooks;
 	text(&output)
 }
 
+#[cfg(target_os = "linux")]
 fn assert_doc_trees_equal(left: &Path, right: &Path, compare_search: bool) {
 	let search_tree = left.file_name().is_some_and(|name| name == "search.index")
 		|| right.file_name().is_some_and(|name| name == "search.index");

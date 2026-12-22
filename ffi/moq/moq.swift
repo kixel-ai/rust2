@@ -180,7 +180,7 @@ func origin(_ waiter: borrowing Waiter, _ wakes: Cell<Int>, _ before: inout Int)
 		expect(try path.asStr().clone() == "room/alice", "a broadcast has its path")
 
 		// Paths own their segments, so Swift builds them, and relative ones, from a string.
-		do {
+		do throws(any Swift.Error) {
 			_ = try Path.new("/cam/")
 			expect(false, "a path with an empty segment is an error")
 		} catch CallError<PathError>.err(let e) {
@@ -204,6 +204,8 @@ func origin(_ waiter: borrowing Waiter, _ wakes: Cell<Int>, _ before: inout Int)
 	return driver
 }
 
+// Each `do` whose error a pattern may not match says it throws any, as Swift 6.3 crashes on
+// a typed one beside a `&&` (`tests/swift_catch_crash.swift`).
 func script() throws {
 	let q = Queue()
 
@@ -258,7 +260,7 @@ func script() throws {
 	let key = Timestamp.unscaled(0)
 	expect(second < at && at > second, "1 s is before 1500 ms")
 	expect(!(key < at) && !(key >= at), "an unscaled key is unordered against a time")
-	do {
+	do throws(any Swift.Error) {
 		try Bytes("late".utf8).withSpan { try writer.writeFrame(FrameFrame.new(at, $0)) }
 		expect(false, "a timed frame on an untimed track is an error")
 	} catch CallError<Moq.Error>.err(let e) {
@@ -285,7 +287,7 @@ func script() throws {
 	var before = 0
 	var driver = try origin(waiter, wakes, &before)
 	expect(wakes.value > before, "the last owner's release wakes the driver")
-	do {
+	do throws(any Swift.Error) {
 		_ = try driver.poll(clockNow(), waiter)
 		expect(false, "a driver whose origin is gone finishes")
 	} catch CallError<Moq.Error>.err(let e) {
@@ -303,7 +305,7 @@ func script() throws {
 	expect(try audio.codecGet.clone() == .opus, "the codec is Opus")
 	expect(try audio.descriptionGet.clone() == head, "the head is the description")
 	// A truncated head is moq-mux's error.
-	do {
+	do throws(any Swift.Error) {
 		_ = try head.prefix(8).withSpan { try muxCodecOpusConfig($0) }
 		expect(false, "a truncated head is an error")
 	} catch CallError<MuxError>.err(let e) {
@@ -369,13 +371,13 @@ func script() throws {
 	}, readAt)
 	expect(app.value == #"{"v":[1,true]}"#, "the catalog reads its section back as text")
 	// Malformed text fails to parse, and a reserved section is hang's error.
-	do {
+	do throws(any Swift.Error) {
 		_ = try Json.parse(#"{"v":"#)
 		expect(false, "malformed JSON fails to parse")
 	} catch CallError<StringError>.err(let e) {
 		expect(e.error == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
 	}
-	do {
+	do throws(any Swift.Error) {
 		var hang = HangCatalog_Extra_.default()
 		try hang.set("json", Json.parse("1"))
 		expect(false, "a reserved section is an error")
@@ -388,7 +390,7 @@ func script() throws {
 	expect("\(TokioConnectError.unauthorized)" == "unauthorized", "a connect error prints as Rust's")
 
 	// Session config's foreign types. A URL is parsed from text, failing with why.
-	do {
+	do throws(any Swift.Error) {
 		_ = try Url.parse("relay.example")
 		expect(false, "a relative URL is an error")
 	} catch CallError<StringError>.err(let e) {

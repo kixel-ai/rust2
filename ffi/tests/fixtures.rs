@@ -1414,6 +1414,26 @@ fn std_swift_unsafe_bridge() {
 	run(&mut typecheck("marked.swift", "unsafe "));
 }
 
+/// The forms the generated Swift and moq's caller take around two compiler crashes, each
+/// built as the nightly job that crashed builds it.
+#[test]
+fn swift_crashes() {
+	swift_libs();
+	let dir = scratch().join("swift-crashes");
+	std::fs::create_dir_all(&dir).unwrap();
+	for (file, macos, args) in [
+		("swift_async_crash.swift", 13, ["-swift-version", "6", "-O"].as_slice()),
+		("swift_catch_crash.swift", 15, &[]),
+	] {
+		run(swiftc(&std_swift_dir(), macos)
+			.args(args)
+			.args(["-parse-as-library", "-module-name", "Crash", "-c"])
+			.arg(manifest_dir().join("tests").join(file))
+			.arg("-o")
+			.arg(dir.join(file).with_extension("o")));
+	}
+}
+
 /// Two exports' Swift modules in one program share rust2-std's: each imports and re-exports
 /// `Rust2Std`, so `Api.Bytes` is `Edge.Bytes`, and each header's `rust2/std.h` is the one in
 /// std.h's clang module, `CRust2Std`, as SwiftPM's search path for the std package finds it.
@@ -1433,13 +1453,17 @@ fn two_exports_share_std_swift() {
 	std::fs::create_dir_all(&dir).unwrap();
 	let module = staged.join("swift");
 	let std_include = api_export().join("include");
+	// Optimized, as SwiftPM builds a release: only then does LLVM split its async functions.
 	run(swiftc(&module, 13)
-		.args(["-swift-version", "6", "-parse-as-library", "-module-name", "Edge", "-I"])
+		.args(["-O", "-swift-version", "6", "-parse-as-library"])
+		.args(["-module-name", "Edge", "-I"])
 		.arg(std_include.join("rust2"))
 		.arg("-Xcc")
 		.arg(format!("-I{}", std_include.display()))
 		.args(["-emit-module", "-emit-module-path"])
 		.arg(dir.join("Edge.swiftmodule"))
+		.args(["-emit-library", "-static", "-o"])
+		.arg(dir.join("libEdge.a"))
 		.arg(module.join("edge.swift")));
 	let main = dir.join("main.swift");
 	step::write(

@@ -431,7 +431,8 @@ func checks() {
 		check(try shared.same(other), "a mutable borrow updates the original")
 		let (first, second, pages) = try catalog(shared, other, false)
 		check(try first.pages() == pages && second!.pages() == 2, "tuple loans keep their lenders")
-		do {
+		// Untyped, as Swift 6.3 crashes on it typed (`swift_catch_crash.swift`).
+		do throws(any Swift.Error) {
 			_ = try catalog(shared, other, true)
 			fatalError("catalog succeeded")
 		} catch CallError<BorrowError<Ref<Book>>>.err(let error) {

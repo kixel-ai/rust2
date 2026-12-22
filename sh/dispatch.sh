@@ -421,6 +421,7 @@ test_driver() { just driver test; }
 needs test_ffi:api_swift swiftc
 needs test_ffi:api_swift_protocol swiftc
 needs test_ffi:std_swift_unsafe_bridge swiftc
+needs test_ffi:swift_crashes swiftc
 needs test_ffi:two_exports_share_std_swift swiftc
 needs test_ffi:shapes::gate::swift swiftc
 needs test_ffi:corpus::runtime_names_swift swiftc
