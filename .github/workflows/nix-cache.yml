@@ -3,6 +3,17 @@ name: Publish Nix cache
 on:
   push:
     branches: [main]
+    paths:
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+      - "rust-toolchain.toml"
+      - "nightly/rust-toolchain.toml"
+      - "nightly/driver/launch/src/profile.toml"
+      - "ffi/tests/bundlers/**"
+      - "quest.toml"
+      - ".github/workflows/nix-cache.yml"
+      - ".github/actions/nix/**"
   # Keep closures available through the CI cache's 30-day expiry on a quiet branch.
   schedule:
     - cron: "23 3 * * 0"

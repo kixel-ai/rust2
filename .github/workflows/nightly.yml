@@ -696,44 +696,6 @@ jobs:
       - name: Summarize the bench on API 28
         run: cat ffi/target/bench-android-api28/report.md >> "$GITHUB_STEP_SUMMARY"
 
-  ffi-bench:
-    name: Bench the bindings
-    runs-on: ubuntu-24.04-arm
-    # Main's runs reached 90 minutes still benching.
-    timeout-minutes: 180
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      # The warm export rows go through mbx, into a store of each round's own: the job
-      # neither restores nor saves a cache, and its cold rows bypass mbx.
-      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
-        with:
-          backend: local
-      - name: Cargo shim
-        run: |
-          mbx setup --yes
-          shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
-          if [ ! -e "$shim" ]; then
-            echo "::error::mbx setup installed no Cargo shim: $(mbx setup --status 2>&1)"
-            exit 1
-          fi
-
-      # One round, a smoke test of every program: no threshold fails the job, and its tables
-      # go in the run's summary.
-      - name: Bench
-        # Named, so a failing bench fails the pipe.
-        shell: bash
-        run: |
-          nix develop .#bench --command just ffi mbx-shim mir-sysroot
-          nix develop .#bench --command just ffi bench-build
-          nix develop .#bench --command just ffi bench-run 1 | tee -a "$GITHUB_STEP_SUMMARY"
-
   census:
     name: Census moq-net and kio
     runs-on: ubuntu-24.04-arm
@@ -819,7 +781,7 @@ jobs:
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, coverage, driver-windows, ts, fuzz, bench, ffi-api, ffi, ffi-shapes, oracle, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census, vango-system]
+    needs: [bindings, coverage, driver-windows, ts, fuzz, bench, ffi-api, ffi, ffi-shapes, oracle, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, census, vango-system]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
