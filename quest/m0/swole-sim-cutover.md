@@ -35,4 +35,4 @@ Non-goals: renaming [.github/workflows/valgrind.yml](/.github/workflows/valgrind
 ## Related
 
 - [Scheduled CI on main passes every run](/quest/m0/nightly-green/README.md) - monitors `valgrind.yml` runs on `main`
-- [Run the scheduled suites as one 6-hourly batch](/quest/m3/nightly-batch.md) - references `valgrind.yml` as a reusable workflow
+- [Run the scheduled suites as one daily batch](/quest/m3/nightly-batch.md) - references `valgrind.yml` as a reusable workflow

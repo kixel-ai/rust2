@@ -1,10 +1,10 @@
-# [S] Run the scheduled suites as one 6-hourly batch
+# [S] Run the scheduled suites as one daily batch
 
 ## Goal
 
 rust2 adopts kixel-ai/quest's shared nightly batch
 ([kixel-ai/quest#1150](https://github.com/kixel-ai/quest/pull/1150), its
-`quest/m0/ci/nightly-batch.md`): `nightly.yml` runs on a 6-hourly schedule and calls the
+`quest/m0/ci/nightly-batch.md`): `nightly.yml` runs on a daily schedule and calls the
 repository's other scheduled suite, `valgrind.yml`, as a reusable workflow, so both test
 the same commit. Its batch step cancels its own run when the newest scheduled run that
 tested something already tested the current `main` commit; otherwise it tests the commits
@@ -22,8 +22,9 @@ this quest adds no release cron or check to them.
 Decided 2026-11-30 (maintainer, cross-repo CI plan in kixel-ai/dotfiles and `/quest-plan` of
 [kixel-ai/quest#1150](https://github.com/kixel-ai/quest/pull/1150)):
 
-- ✅ A 6 h cadence for every repository now, red nightlies included (rejected: moving each
+- ✅ Batches for every repository now, red nightlies included (rejected: moving each
   repository only once its nightly is green; waiting for Kixel Quest's own coalescing).
+  Amended 2026-12-23 (maintainer): ✅ at most once a day (rejected: every 6 h).
 
 Decided 2026-12-01 (maintainer, this repository only):
 
@@ -38,7 +39,7 @@ Guidance:
   commit. Fold Valgrind's `kixel-metrics` artifact into the entry run where Kixel Quest reads
   it, and check that Kixel Quest still finds it there.
 - `nightly.yml`'s `concurrency` becomes one group per workflow on `main` with
-  `cancel-in-progress: false`, as quest's guidance asks, so a run longer than 6 h coalesces
+  `cancel-in-progress: false`, as quest's guidance asks, so a run longer than a day coalesces
   rather than being cancelled.
 - The Report job's `needs` gains the batch job and the Valgrind call. It comments on or
   opens the nightly issue (found by its exact title, "The nightly fails") when any needed
