@@ -1,7 +1,7 @@
 // bench/export.c's cases through the generated Kotlin, so the two differ by what JNI and
 // the Kotlin wrapper add. Each round runs twice, the first to warm the JIT. Each case prints
 // its wall time and the process's CPU time, the JIT's and GC's threads included, or under
-// Valgrind, runs once for swole to count. It runs on HotSpot and, shrunk by R8,
+// SwoleSim, runs once for swole to count. It runs on HotSpot and, shrunk by R8,
 // on ART.
 
 import java.lang.management.ManagementFactory
@@ -14,7 +14,7 @@ import kotlinx.coroutines.runBlocking
 import moq.*
 import rust2.std.*
 
-// A tenth under Valgrind, which counts every call exactly.
+// A tenth under SwoleSim, which counts every call exactly.
 var GROUPS = 10000
 const val FRAMES = 100
 val N get() = GROUPS * FRAMES
@@ -50,7 +50,7 @@ fun per(start: Span, n: Double = N.toDouble()): Span {
 	return Span((end.wall - start.wall) / n, (end.cpu - start.cpu) / n)
 }
 
-// Whether Valgrind counts this, as `just ffi count` says: only then is its library loaded,
+// Whether SwoleSim counts this, as `just ffi count` says: only then is its library loaded,
 // which ART's run has none of.
 val counting = System.getenv("RUST2_COUNT") != null
 
@@ -67,7 +67,7 @@ object Hooks {
 	external fun stop(name: String)
 }
 
-// A case's start: now, and Valgrind counting from here.
+// A case's start: now, and SwoleSim counting from here.
 fun begin(): Span {
 	val start = now()
 	if (counting) Hooks.start()
@@ -176,8 +176,8 @@ fun round(measured: Boolean): Map<String, Span> {
 			out["getter"] = end(start, "getter")
 
 			// The handle call and the getter from THREADS threads: on one shared handle, then
-			// on a clone each, a handle of its own to the same value. Valgrind runs
-			// one thread at a time, which contends for nothing, so it skips them.
+			// on a clone each, a handle of its own to the same value. Only timed rounds measure
+			// contention, which depends on thread scheduling.
 			if (!measured) {
 				val isClosed = { t: TrackProducer -> if (t.isClosed()) 1 else 0 }
 				val groupStart = { d: GroupDemand -> d.start().toInt() }
@@ -346,7 +346,7 @@ fun round(measured: Boolean): Map<String, Span> {
 }
 
 fun main() {
-	// Under Valgrind, one round, which prints nothing: swole counts each case.
+	// Under SwoleSim, one round, which prints nothing: swole counts each case.
 	if (counting && Hooks.init("ffi/moq/bench/export.kt::kotlin")) {
 		GROUPS /= 10
 		round(true)

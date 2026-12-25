@@ -12,10 +12,10 @@ Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or 
 
 [The December 21 Nightly](https://github.com/kixel-ai/rust2/actions/runs/50835384612) failed 16 jobs on `6b790b2f3`. The child quests own every cause except these:
 
-- **Bench the bindings** (`ffi-bench`) was deliberately removed from `nightly.yml` (ungated informational arm64 wall-time job; `#1695` / `#1872` remains tracked for `valgrind.yml` via `quest/m0/swole-sim-cutover.md`).
+- **Bench the bindings** (`ffi-bench`) was deliberately removed from `nightly.yml` (ungated informational arm64 wall-time job; `valgrind.yml` counts instructions nightly instead).
 - **Binding packages / moq stand-in / android** got a corrupt NDK archive from Google. Act only if it recurs.
 
-The Windows package, Go and driver jobs, MSVC C++, and the sanitizers and Miri passed in that run. `valgrind.yml` still fails every scheduled run, so read its latest log before the final verification.
+The Windows package, Go and driver jobs, MSVC C++, and the sanitizers and Miri passed in that run. `valgrind.yml` counts under SwoleSim since [#1872](https://github.com/kixel-ai/rust2/pull/1872), so read its latest scheduled run before the final verification.
 
 Each quest reproduces its failure before fixing it on a host of its platform and validates the fix the same way. The epic finishes when scheduled runs on `main` pass every job of both `nightly.yml` and `valgrind.yml`. Leave [#1222](https://github.com/kixel-ai/rust2/issues/1222) for Nightly's Report job to close automatically (check Valgrind's run separately).
 

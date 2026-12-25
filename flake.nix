@@ -19,8 +19,7 @@
       url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
     };
-    # The benchmark runner and harness the binding benchmark counts with, and the Valgrind
-    # they count under. Its own nixpkgs, so its lock alone moves that Valgrind.
+    # SwoleSim and the Rust benchmark harness share this pin.
     swole = {
       url = "github:kixel-ai/swole";
       inputs.flake-utils.follows = "flake-utils";

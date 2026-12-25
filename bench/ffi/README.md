@@ -107,12 +107,8 @@ threads, each with a glibc malloc arena that keeps what it freed: with
 
 ## Instruction counts
 
-The flake still pins the Valgrind series for `just ffi count run` and `just ffi count compare`.
-With a current Swole executable on PATH, `just xtask bench ffi sim` dispatches the same programs
-through SwoleSim. Keep the two series separate across the simulator change.
-
-[swole](https://github.com/kixel-ai/swole) counts each single-threaded case's instructions under
-stock Valgrind for Kixel Quest, which keeps main's history of each and bisects a regression
+[SwoleSim](https://github.com/kixel-ai/swole) counts each single-threaded case's instructions
+for Kixel Quest, which keeps main's history of each and bisects a regression
 to its PR. [`valgrind.yml`](../../.github/workflows/valgrind.yml)
 runs `just ffi count` in the bench shell nightly on main, and on each commit a bisect
 dispatches it on, with the benchmarks it narrows down as its `benchmarks` input, and uploads
@@ -125,7 +121,13 @@ nix develop .#bench --command just ffi count compare origin/main # each case's c
 ```
 
 `just ffi count` builds the programs with `bench-build`, then runs each language of
-`RUST2_COUNT_LANGS` in its own Valgrind process, at once.
+`RUST2_COUNT_LANGS` in a separate SwoleSim process. `run` calls `swole sim` and `compare <base>`
+calls `swole sim <base>` to measure both revisions with the same simulator. Each program launches
+through the `target/xtask/debug/xtask` its own revision's `bench-build` built, so a compare base
+must build one there. `run` passes swole only the few variables the runner lists:
+SwoleSim hashes the whole environment of a program that reads it all, as xtask and CPython do, into
+each metric's name, and `nix develop` and CI set some of it afresh each time. Both sides of a compare
+share one environment, so it passes everything.
 
 A compare reaches back only to [kixel-ai/rust2#1034](https://github.com/kixel-ai/rust2/pull/1034),
 which moved the programs' hooks off CodSpeed's instrument-hooks: a base before it builds
@@ -139,23 +141,43 @@ Counts from before [kixel-ai/rust2#1046](https://github.com/kixel-ai/rust2/pull/
 moved the runner to swole, are under another fingerprint, so their Kixel Quest series end there
 and new ones start: swole's preload differs, and its bytes enter the fingerprint.
 
-Each program brackets each case with Callgrind's client requests, from the header of the
-Valgrind swole counts under, through [`hooks.h`](../../ffi/moq/bench/hooks.h) and its
-own FFI, as swole's harness does: one benchmark per language and case, such as
-`ffi/moq/bench/export.py::python::write` or `ffi/moq/bench/export.c::c::throughput[1024]`.
+The switch from stock Valgrind to SwoleSim starts another Kixel Quest series. The simulator
+enters the fingerprint in each metric name. Compare instructions only within a fingerprint,
+even when the benchmark names match. Keep the historical Valgrind measurements below separate.
+
+Each binding brackets each case through [`hooks.h`](../../ffi/moq/bench/hooks.h). SwoleSim
+recognizes the Callgrind client requests from rust2's pinned `pkgs.valgrind.dev` headers.
+Each case has a name such as `ffi/moq/bench/export.py::python::write` or
+`ffi/moq/bench/export.c::c::throughput[1024]`.
 The Rust floor's cases are `#[bench]` functions instead, counted through
 [swole's harness](https://github.com/kixel-ai/swole/blob/main/crates/swole/README.md), from the flake's lock, under the same names, such as `ffi/moq/bench/export.rs::rust::write`, each with a broadcast of its own.
-Counted, a program runs its round once, without the warm-up round, and with a tenth of the groups (so 100,000 calls a case, Python's
-10,000), since Valgrind counts every call exactly and costs 50 to 100 times the program's own
-time. It skips the `shared:*`, `own:*`, and Kotlin's `objects` cases: Valgrind runs one
-thread at a time, so it would count a contention that never happens. It counts instructions,
-not time, so a system call or a wait costs nothing in it. The tables below keep wall and CPU
-time, and a case's absolute count is for its whole loop, not a call: read a count for each
-case's change.
+Each program skips warm-up and runs one round with a tenth of the groups (100,000 calls per
+case, 10,000 for Python). Only timed rounds measure `shared:*`, `own:*`, and Kotlin's
+`objects` because contention depends on thread scheduling. SwoleSim counts instructions across
+all threads during each bracket. It reports the median of five runs for threaded jobs.
+Each count covers the whole loop. Time spent waiting adds no instructions.
 
-A language joins only if its counts hold still: the same build, run twice, must move no
+A language joins only if its counts hold still and fit the nightly: the same build, run twice, must move no
 case by more than a few percent. `RUST2_COUNT_LANGS` in [the runner](../../xtask/src/bench/ffi.rs) lists
-those that pass. Measured 2026-11-14 on **nixos** with stock Valgrind 3.27.1 and the flags
+those that pass.
+
+### SwoleSim stability
+
+Measured 2026-12-25 on **fedora** with SwoleSim `x86_64-e7ecbbdc1dcc`, two runs of one build, each
+from its own `nix develop` shell, gave the same metric names and values for every Rust (14), C (15),
+C++ (14), moq-c (1), and Python (19) case. moq-c's runtime thread runs beside its case, so its count
+is the median of five.
+
+Node (25 cases) is out of the nightly count: `RUST2_COUNT_LANGS=ts-node just ffi count run` still
+counts it, but slowly. V8's idle workers make every case `threaded`, so SwoleSim
+runs the program five times, one after another, retranslating everything whenever V8 changes its
+code. On **azure-x64** a pass took 32 minutes and over 13 GiB, and all five
+[about 2 hours 45](https://github.com/kixel-ai/swole/issues/417). The nightly has 180 minutes, build
+included, on a 16 GB runner.
+
+### Historical Valgrind stability
+
+Measured 2026-11-14 on **nixos** with stock Valgrind 3.27.1 and the flags
 CodSpeed's runner passed, in pairs of runs of one build, the largest move of any case
 between two runs:
 
@@ -167,7 +189,7 @@ between two runs:
 | Swift | 52% (`throughput[16384]`), 8.8% in another pair | leaves: the global executor's threads interleave by time |
 | Go | 362% (`stamped`), 330% (`record`), 84% (`loop`) | leaves: its collector and scheduler run inside each case, and its preemption signal crashes Callgrind unless `GODEBUG=asyncpreemptoff=1` |
 | Kotlin | 172% (`call`), 108% (`getter`) | leaves: without the warm-up, the JIT's and collector's threads compile and collect inside each case, and the JVM's C2 code crashes under Valgrind unless its implicit null checks are off |
-| TypeScript (Node) | 0.0003% (`payload[16]`), measured 2026-11-24 on **fedora** under rust2-bench, now swole | joins: see below |
+| TypeScript (Node) | 0.0003% (`payload[16]`), measured 2026-11-24 on **fedora** under rust2-bench, now swole | held still, but [SwoleSim is too slow for it](#swolesim-stability): see below |
 
 Node, 24.22.2, holds still only once neither V8 nor moq reads time while counted. V8
 compiles, sweeps, and collects on its own threads, by time, and Valgrind counts every

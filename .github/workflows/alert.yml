@@ -4,7 +4,7 @@ name: Alert
 # Discord when it does not take them. List workflows by `name:`.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] never runs the failed run's code
-    workflows: [Nightly, Publish Nix cache, rust2-site, Valgrind]
+    workflows: [Nightly, Publish Nix cache, rust2-site, SwoleSim]
     types: [completed]
     branches: [main]
 

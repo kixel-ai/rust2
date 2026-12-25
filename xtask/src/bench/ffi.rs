@@ -6,7 +6,8 @@ use std::path::PathBuf;
 mod report;
 
 const ALL: &str = "rust c cpp moq-c kotlin python swift go ts-node ts-addon ts-chromium ts-firefox";
-const COUNT: &str = "rust c cpp moq-c python ts-node";
+// Not ts-node: SwoleSim takes hours and over 12 GB to count it (bench/ffi/README.md).
+const COUNT: &str = "rust c cpp moq-c python";
 
 fn compile(repo: &Repo, task: &str, args: &[String]) -> Result<()> {
 	run(command(repo, "bash")?
@@ -59,6 +60,10 @@ fn swole(repo: &Repo, args: &[String]) -> Result<()> {
 	let Some(mode @ ("run" | "compare" | "sim")) = args.first().map(String::as_str) else {
 		return Err(Error::msg("count needs run, compare or sim".into()));
 	};
+	let base = args.get(1).is_some_and(|arg| !arg.starts_with('-'));
+	if (mode == "compare" && !base) || (mode == "run" && base) {
+		return Err(Error::msg("use count compare <base> or count run".into()));
+	}
 	let selection = std::env::var("RUST2_COUNT_LANGS").unwrap_or_else(|_| COUNT.into());
 	let mut langs: Vec<_> = selection.split_whitespace().collect();
 	for lang in &langs {
@@ -75,7 +80,7 @@ fn swole(repo: &Repo, args: &[String]) -> Result<()> {
 			return Err(Error::msg(format!("count owns {arg}")));
 		}
 	}
-	let mut options = args.iter().skip(if mode == "compare" { 2 } else { 1 });
+	let mut options = args.iter().skip(if base { 2 } else { 1 });
 	while let Some(flag) = options.next() {
 		if matches!(flag.as_str(), "--benchmarks" | "--jobs" | "--out" | "--report") {
 			let v = options
@@ -95,16 +100,34 @@ fn swole(repo: &Repo, args: &[String]) -> Result<()> {
 	if langs.is_empty() {
 		return Err(Error::msg("no benchmark selected".into()));
 	}
-	// Each revision builds with its own root justfile and harness, including old compare bases.
 	let just = "just --justfile ../justfile ffi";
+	let selection = format!("RUST2_COUNT_LANGS='{}'", langs.join(" "));
+	let build = format!("{selection} {just} bench-build");
 	let mut cmd = repo.command(Stable, "swole")?;
-	cmd.current_dir(dir)
-		.env("RUST2_COUNT", "1")
-		.args(args)
-		.arg("--build")
-		.arg(format!("RUST2_COUNT_LANGS='{}' {just} bench-build", langs.join(" ")));
+	cmd.current_dir(&dir);
+	if base {
+		// Each revision builds with its own root justfile and harness, including old compare bases.
+		cmd.arg("sim").args(&args[1..]).arg("--build").arg(build);
+	} else {
+		run(repo.command(Stable, "sh")?.current_dir(&dir).args(["-c", &build]))?;
+		// xtask and CPython read their whole environment, which SwoleSim then hashes into each
+		// metric's name. `nix develop` and CI set some of it afresh, such as TMPDIR, so launch
+		// with only what the programs need, or every run would start a new series.
+		cmd.env_clear();
+		for name in ["HOME", "KOTLINX_COROUTINES", "PATH", "RUST2_STD", "RUST2_TOOLCHAIN"] {
+			if let Some(value) = std::env::var_os(name) {
+				cmd.env(name, value);
+			}
+		}
+		cmd.arg("sim").args(&args[1..]);
+	}
+	cmd.env("RUST2_COUNT", "1");
 	for lang in langs {
-		cmd.arg("--program").arg(format!("{just} bench-program {lang}"));
+		// The xtask that `bench-build` just built, since SwoleSim can't run the cargo and mbx
+		// that `just` calls first.
+		cmd.arg("--program").arg(format!(
+			"cd .. && exec target/xtask/debug/xtask ffi bench-program {lang}"
+		));
 	}
 	run(&mut cmd)
 }
@@ -350,7 +373,9 @@ fn program(repo: &Repo, lang: &str) -> Result<Command> {
 			.arg("ExportKt");
 		}
 		"python" => {
+			// A bytecode cache would make a build's first count differ from its later ones.
 			cmd.env("PYTHONPATH", "target/export/moq/python")
+				.env("PYTHONDONTWRITEBYTECODE", "1")
 				.args(["-P", "moq/bench/export.py"])
 				.arg(hooks.join("libhooks.so"));
 		}

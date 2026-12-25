@@ -20,8 +20,6 @@ let
     releaseTools
     defaultTools
     ;
-  # The benchmark runner and the Valgrind it counts under.
-  swole-pkgs = swole.packages.${system};
   # stdenv's setup otherwise prepends `-rpath <checkout>/outputs/out/lib` to NIX_LDFLAGS, a
   # directory no build installs to, which puts the checkout's path in every binary and makes
   # each worktree's links differ.
@@ -169,15 +167,14 @@ rec {
         ]
         # `just ffi count` counts the programs' instructions with swole, on x86_64 Linux only.
         ++ pkgs.lib.optionals (pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isx86_64) [
-          swole-pkgs.default
+          swole.packages.${system}.default
         ];
       # `just ffi bench` builds moq's rs/libmoq, whose VAAPI bindings run bindgen.
       LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
     }
-    # The programs' hooks build over the header of the Valgrind swole counts under, so a bump
-    # moves both. swole pins it on Linux alone, the one place it counts.
+    # SwoleSim recognizes the Callgrind client requests in our Valgrind headers.
     // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-      RUST2_VALGRIND_INCLUDE = "${swole-pkgs.valgrind.dev}/include";
+      RUST2_VALGRIND_INCLUDE = "${pkgs.valgrind.dev}/include";
     }
   );
   # Clang beside the default shell's GCC, which the nightly builds the exporter's C++ with.

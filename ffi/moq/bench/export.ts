@@ -3,7 +3,7 @@
 // thread. Each round runs twice, the first to warm the JIT. Each case prints its wall time
 // and, on Node, the process's CPU time, its own threads included; a browser has no clock of
 // that, so it prints NaN. Its arguments are the module's path, which bench/browser.ts's page
-// serves in a browser, and on Node, moq/bench/hooks-node.c's addon, under Valgrind
+// serves in a browser, and on Node, moq/bench/hooks-node.c's addon, under SwoleSim
 // for swole, which then counts one round. The Node-API program imports the eager
 // addon and substitutes the native field round trip for Web's internal conversions.
 
@@ -38,7 +38,7 @@ declare const process: {
 /** moq/bench/hooks.h's functions, as the addon gives them. */
 type Hooks = { init(bench: string): boolean; start(): void; stop(name: string): void };
 
-/** A tenth under Valgrind, which counts every call exactly. */
+/** A tenth under SwoleSim, which counts every call exactly. */
 let groups = 10000;
 const frames = 100;
 let n = groups * frames;
@@ -71,13 +71,13 @@ if (process.argv[2] !== undefined) {
 }
 
 /**
- * The garbage collector, which `--expose-gc` exposes. Under Valgrind each case starts with
+ * The garbage collector, which `--expose-gc` exposes. Under SwoleSim each case starts with
  * it collected, so the collections a case makes depend on what the case allocates alone.
  */
 const gc = (globalThis as { gc?: () => void }).gc;
 let measured = false;
 
-/** A case's start: now, and Valgrind counting from here. */
+/** A case's start: now, and SwoleSim counting from here. */
 function begin(): Span {
 	if (measured) gc!();
 	const start = now();
@@ -423,10 +423,10 @@ async function round(): Promise<Map<string, Span>> {
 }
 
 /**
- * Under Valgrind, the clock and random bytes the module's WASI imports read through the web
+ * Under SwoleSim, the clock and random bytes the module's WASI imports read through the web
  * APIs: a clock that moves a microsecond each read, from a fixed origin, and the same bytes
  * every run. moq stamps each frame's arrival and keys its accounting by it, so a host clock
- * would make each count depend on how slowly Valgrind ran the case and on the host's load.
+ * would make each count depend on how slowly SwoleSim ran the case and on the host's load.
  */
 function replay(): void {
 	let reads = 0;
@@ -448,12 +448,12 @@ function replay(): void {
 	});
 }
 
-// Under Valgrind, one round, which prints nothing: swole counts each case.
+// Under SwoleSim, one round, which prints nothing: swole counts each case.
 measured = hooks?.init("ffi/moq/bench/export.ts::ts") ?? false;
 if (measured) replay();
 const created = ClockInstant.ZERO();
 if (measured) {
-	if (gc === undefined) throw new Error("under Valgrind, Node runs with --expose-gc");
+	if (gc === undefined) throw new Error("under SwoleSim, Node runs with --expose-gc");
 	groups /= 10;
 	n = groups * frames;
 	await round();

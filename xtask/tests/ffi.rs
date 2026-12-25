@@ -1,4 +1,4 @@
-//! Exercise the launcher with recording tools in place of a nightly build and Valgrind.
+//! Exercise the launcher with recording tools in place of a nightly build and SwoleSim.
 #![cfg(unix)]
 
 use std::fs;
@@ -94,7 +94,7 @@ fn nightly_checks_both_guards_before_building() {
 }
 
 #[test]
-fn count_uses_each_revisions_root_for_build_and_programs() {
+fn count_builds_and_launches_each_revisions_own_programs() {
 	let dir = fixture();
 	let root = dir.path();
 
@@ -108,11 +108,22 @@ ffi +args:
 "#,
 	)
 	.unwrap();
-	fs::write(root.join("ffi/cases"), "a::ts::write\nb::cpp::read\n").unwrap();
+	fs::write(root.join("ffi/cases"), "a::ts::write\nb::cpp::read\nc::python::read\n").unwrap();
+	// Each program launches the xtask its own revision built, never `just`.
+	fs::create_dir_all(root.join("target/xtask/debug")).unwrap();
+	tool(root, "xtask", r#"printf 'xtask %s\n' "$*""#);
+	fs::rename(root.join("bin/xtask"), root.join("target/xtask/debug/xtask")).unwrap();
+	// Only a compare hands swole the build, and only a run launches it under a fixed environment.
 	tool(
 		root,
 		"swole",
 		r#"test "$RUST2_COUNT" = 1
+test "$1" = sim
+case "$2" in
+    base) test "$3" = --benchmarks; test "$EPHEMERAL" = 1 ;;
+    --program) test -z "${EPHEMERAL-}"; test -n "$RUST2_TOOLCHAIN"; test "$KOTLINX_COROUTINES" = jar ;;
+    *) exit 1 ;;
+esac
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --build|--program) shift; sh -ec "$1" ;;
@@ -120,26 +131,36 @@ while [ "$#" -gt 0 ]; do
     shift
 done"#,
 	);
-	let out = ffi(root)
-		.args(["count", "compare", "base", "--benchmarks", "cases"])
-		.env_remove("RUST2_COUNT_LANGS")
-		.output()
-		.unwrap();
-	assert!(out.status.success(), "{out:?}");
-	assert_eq!(
-		out.stdout,
-		b"cpp ts-node\nbench-build\n\nbench-program\ncpp\n\nbench-program\nts-node\n"
-	);
+	// Node counts only when asked for.
+	for (langs, first, second) in [(None, "cpp", "python"), (Some("cpp ts-node"), "cpp", "ts-node")] {
+		let mut cmd = ffi(root);
+		cmd.args(["count", "compare", "base", "--benchmarks", "cases"])
+			.env_remove("RUST2_COUNT_LANGS")
+			.env("EPHEMERAL", "1");
+		if let Some(langs) = langs {
+			cmd.env("RUST2_COUNT_LANGS", langs);
+		}
+		let out = cmd.output().unwrap();
+		assert!(out.status.success(), "{out:?}");
+		assert_eq!(
+			String::from_utf8(out.stdout).unwrap(),
+			format!(
+				"{first} {second}\nbench-build\nxtask ffi bench-program {first}\nxtask ffi bench-program {second}\n"
+			)
+		);
+	}
 	for (mode, lang) in [("sim", "ts-node"), ("run", "swift"), ("run", "go"), ("run", "kotlin")] {
 		let out = ffi(root)
 			.args(["count", mode])
 			.env("RUST2_COUNT_LANGS", lang)
+			.env("EPHEMERAL", "1")
+			.env("KOTLINX_COROUTINES", "jar")
 			.output()
 			.unwrap();
 		assert!(out.status.success(), "{out:?}");
 		assert_eq!(
 			out.stdout,
-			format!("{lang}\nbench-build\n{lang}\nbench-program\n{lang}\n").as_bytes()
+			format!("{lang}\nbench-build\nxtask ffi bench-program {lang}\n").as_bytes()
 		);
 	}
 }

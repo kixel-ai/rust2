@@ -11,7 +11,7 @@ use std::sync::Barrier;
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
-/// The groups a counted case writes, a tenth of a timed one's: Valgrind counts every call exactly.
+/// The groups a counted case writes, a tenth of a timed one's: SwoleSim counts every call exactly.
 const GROUPS: u64 = 1000;
 /// How many times a timed case runs a counted one's loop.
 const REPEATS: u64 = 10;
@@ -351,8 +351,8 @@ fn round() -> Vec<(String, (f64, f64))> {
 	out.push(("getter".into(), per_call(|| rust::getter(&appended))));
 
 	// The handle call and the getter from THREADS threads: on one shared value, then on a
-	// clone each, as the bindings' own-handle cases do. Valgrind runs one thread at a time,
-	// which contends for nothing, so only this timed round has them.
+	// clone each, as the bindings' own-handle cases do. Only timed rounds measure
+	// contention, which depends on thread scheduling.
 	let n = REPEATS * CALLS;
 	let is_closed = |track: &moq::track::Producer| {
 		black_box(track.is_closed());
@@ -407,7 +407,7 @@ fn round() -> Vec<(String, (f64, f64))> {
 }
 
 fn main() {
-	// `just ffi count` sets it: each case runs once, under Valgrind, for swole to count.
+	// `just ffi count` sets it: each case runs once, under SwoleSim, for swole to count.
 	if std::env::var_os("RUST2_COUNT").is_some() {
 		swole::main();
 		return;
