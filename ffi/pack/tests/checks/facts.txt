@@ -1,0 +1,9 @@
+exit 0
+--- stdout
+name=moq-ffi
+version=0.4.12-rc.1
+lib=moq_net__ffi
+module=MoqNetFfi
+tag=moq-ffi-v0.4.12-rc.1
+examples=["transcript", "zebra"]
+--- stderr

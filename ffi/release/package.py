@@ -2619,187 +2619,6 @@ def version_key(version):
     return int(major), int(minor), int(patch), rank, int(number or 0)
 
 
-def compatible(old, new):
-    """Whether Cargo resolves a requirement on `old` to `new`, so `new` may not break it.
-
-    The leftmost nonzero part is the breaking one; a prerelease promises nothing.
-    """
-    a, b = version_key(old), version_key(new)
-    if a[3] != 3 or b[3] != 3:
-        return False
-    for k in range(3):
-        if a[k] or b[k]:
-            return a[k] == b[k]
-    return True
-
-
-def earlier_releases(name, version, tags):
-    """The releases a version answers to, among `tags`, `<name>-v<version>`: the newest below it,
-    which its changelog follows, and the newest below it Cargo treats as compatible, whose API
-    it must not break, past any prerelease between them. Either may be None."""
-    prefix = f"{name}-v"
-    versions = [t[len(prefix):] for t in tags if t.startswith(prefix) and SEMVER.fullmatch(t[len(prefix):])]
-    below = [v for v in versions if version_key(v) < version_key(version)]
-    newest = max(below, key=version_key, default=None)
-    baseline = max((v for v in below if compatible(v, version)), key=version_key, default=None)
-    return newest, baseline
-
-
-def previous(args):
-    """The APIs of the releases this version follows and must not break, if any.
-
-    Prints GitHub outputs: `previous`, the version the changelog follows, its api.json at
-    <out>/previous/api.json, and `baseline`, the version whose API the export must not break,
-    its api.json at <out>/baseline/api.json; each empty for none.
-    """
-    info = facts(args.manifest_path)
-    releases = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{args.repo}/releases"))
-    tags = [r["tag_name"] for page in releases for r in page if not r["draft"]]
-    found = dict(zip(("previous", "baseline"), earlier_releases(info["name"], info["version"], tags)))
-    for role, version in found.items():
-        if version is None:
-            continue
-        out = Path(args.out) / role
-        out.mkdir(parents=True, exist_ok=True)
-        tag = f"{info['name']}-v{version}"
-        fetched = subprocess.run(["gh", "release", "download", tag, "--repo", args.repo, "--pattern", "api.json",
-                                  "--dir", str(out), "--clobber"], capture_output=True, encoding="utf-8")
-        if fetched.returncode != 0 or not (out / "api.json").exists():
-            raise SystemExit(f"release {tag} has no api.json asset, which this release's API is checked against: "
-                             f"attach the api.json an export of {tag} writes\n{fetched.stderr}")
-    print("\n".join(f"{role}={version or ''}" for role, version in found.items()))
-
-
-# Each kind of item an API lists, and how a changelog names it.
-KINDS = {"records": "struct", "enums": "enum", "objects": "type", "callbacks": "trait", "functions": "fn",
-         "constants": "const"}
-
-
-def api_items(api):
-    """Each item of an export's api.json by how a changelog names it, with what it declares.
-
-    Types are named, not indexed, so an item added elsewhere changes no other; docs and
-    source spans and internal proofs are left out.
-    """
-    api = api["api"]
-    targets = api["targets"]
-
-    def name(kind, i):
-        item = api[kind][i]
-        return "::".join(item.get("shown") or item["path"])
-
-    def resolve(value):
-        if isinstance(value, dict):
-            if isinstance(value.get("on"), int):
-                value = {**value, "on": on(value["on"])}
-            if len(value) == 1:
-                (key, inner), = value.items()
-                kind = {"Record": "records", "Enum": "enums", "Object": "objects"}.get(key)
-                if kind and isinstance(inner, int):
-                    return {key: name(kind, inner)}
-                if key == "Callback" and isinstance(inner, list) and inner and isinstance(inner[0], int):
-                    return {key: [name("callbacks", inner[0]), *resolve(inner[1:])]}
-                if key == "Made" and isinstance(inner, dict) and isinstance(inner.get("object"), int):
-                    return {key: {**resolve(inner), "object": name("objects", inner["object"])}}
-                if key == "Field":
-                    return {key: {k: resolve(v) for k, v in inner.items() if k not in ("read", "unfrozen", "copy")}}
-            return {k: resolve(v) for k, v in value.items()
-                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes",
-                                 "no_block", "no_foreign_callback", "trivial_drop")}
-        if isinstance(value, list):
-            return [resolve(v) for v in value]
-        return value
-
-    def on(value):
-        return [t for k, t in enumerate(targets) if value >> k & 1]
-
-    items = {}
-    for kind, label in KINDS.items():
-        for i, item in enumerate(api[kind]):
-            key = f"{accessor(item) if kind == 'functions' else label} `{name(kind, i)}`"
-            # Only word-sized opaque values use this proof to choose a public binding type.
-            if kind == "records" and (opaque := item.get("opaque")) and opaque["size"] > 8:
-                item = {**item, "opaque": {k: v for k, v in opaque.items() if k != "dense"}}
-            items[key] = resolve(item)
-            for method in item.get("methods", []) if kind != "functions" else []:
-                path = "::".join(method.get("shown") or method["path"])
-                items[f"{accessor(method)} `{path}`"] = resolve(method)
-    return items
-
-
-def accessor(function):
-    """How a changelog names a method: a field's getter and setter share its path."""
-    field = function.get("access")
-    if isinstance(field, dict) and "Field" in field:
-        return "set" if field["Field"]["set"] else "get"
-    return "fn"
-
-
-def binding_renames(old, new):
-    """Describe new spellings for names with the same language and export key."""
-    def code(spelling):
-        # A Swift identifier can include its own backticks.
-        return f"`` {spelling} ``" if "`" in spelling else f"`{spelling}`"
-
-    def member(part):
-        kind, _, name = part.partition(" ")
-        return f"{kind} {code(name)}" if kind in ("as", "field", "variant", "member") else part
-
-    before, after = old.get("names", {}), new.get("names", {})
-    for language, previous in before.items():
-        current = after.get(language, {})
-        shared = previous.keys() & current.keys()
-        # The unsuffixed exception key aliases one of its native classes. Skip it
-        # if the old class name survives or its specific key reports the rename.
-        exception_aliases = {
-            (key.split(" / as ", 1)[0], names[key])
-            for names, keys in ((previous, shared), (current, current))
-            for key in keys
-            if key.startswith("error ") and " / as " in key
-        }
-        for key in shared:
-            old_name, new_name = previous[key], current[key]
-            if old_name == new_name or (key, old_name) in exception_aliases:
-                continue
-            owner, _, suffix = key.partition(" / ")
-            kind, _, path = owner.partition(" ")
-            if not path:
-                continue  # The C prefix is binding-wide metadata.
-            item = f"exception class for {code(path)}" if kind == "error" else f"{kind} {code(path)}"
-            if suffix == "omitted ":
-                suffix = "overload with all Rust parameters"
-            elif suffix.startswith("omitted "):
-                suffix = f"overload omitting Rust parameter indices {suffix.removeprefix('omitted ')} (zero-based)"
-            elif suffix:
-                suffix = " / ".join(member(part) for part in suffix.split(" / "))
-            if suffix:
-                item += f" / {suffix}"
-            yield f"{language} {item} from {code(old_name)} to {code(new_name)}"
-
-
-def changes(old, new, since):
-    """A Markdown changelog of `new`'s API against `old`'s, both an export's api.json."""
-    before, after = api_items(old), api_items(new)
-    sections = [
-        ("Removed", [k for k in before if k not in after]),
-        ("Changed", [k for k in before if k in after and before[k] != after[k]]),
-        ("Renamed", list(binding_renames(old, new))),
-        ("Added", [k for k in after if k not in before]),
-    ]
-    lost = [t for t in old["api"]["targets"] if t not in new["api"]["targets"]]
-    gained = [t for t in new["api"]["targets"] if t not in old["api"]["targets"]]
-    text = f"## API changes since {since}\n"
-    if lost or gained:
-        text += "\n### Targets\n\n" + "".join(f"- Removed `{t}`\n" for t in lost) + \
-            "".join(f"- Added `{t}`\n" for t in gained)
-    for title, keys in sections:
-        if keys:
-            text += f"\n### {title}\n\n" + "".join(f"- {k}\n" for k in sorted(keys))
-    if not any(keys for _, keys in sections) and not (lost or gained):
-        text += "\nNone.\n"
-    return text
-
-
 def stage_api(args):
     """Each target's API, checked on this host, for the build hosts' exports to merge."""
     out = Path(args.out).resolve()
@@ -2992,8 +2811,6 @@ def zip_diff(one, two):
             if left.get(name) == right.get(name):
                 continue
             lines.append(f"  {name}: {left.get(name)} against {right.get(name)}")
-            if name.endswith(".lib") and name in left and name in right:
-                lines += ["  " + line for line in ar_diff(a.read(name), b.read(name))]
         return lines
 
 
@@ -3025,84 +2842,6 @@ def ar_entries(data, label="the archive"):
             name = name.rstrip("/") or "/"
         entries.append((name, (date, uid, gid, mode), start, end))
     return entries
-
-
-def ar_members(data):
-    """An archive's members as `{name: (content, time, owner, group, mode)}`."""
-    members = {}
-    for name, fields, start, end in ar_entries(data):
-        # A name twice, as an archive may hold, is told apart by its place.
-        while name in members:
-            name += "'"
-        members[name] = (data[start:end], *fields)
-    return members
-
-
-def ar_diff(one, two):
-    """The members two archives hold differently, each with where its content first differs."""
-    left, right = ar_members(one), ar_members(two)
-    lines = []
-    for name in sorted(left.keys() | right.keys()):
-        a, b = left.get(name), right.get(name)
-        if a == b:
-            continue
-        if a is None or b is None:
-            lines.append(f"  {name}: only in the {'first' if b is None else 'second'}")
-            continue
-        at = next((i for i, (x, y) in enumerate(zip(a[0], b[0])) if x != y), min(len(a[0]), len(b[0])))
-        lines.append(f"  {name}: {len(a[0])} against {len(b[0])} bytes, {a[1:]} against {b[1:]}; first differing byte {at}: "
-                     f"{a[0][max(at - 24, 0):at + 40]!r} against {b[0][max(at - 24, 0):at + 40]!r}")
-    return lines
-
-
-def tar_diff(one, two):
-    """The members two gzipped tarballs hold differently, each with its content hash and attributes, and where a static library's own members differ."""
-    def members(path):
-        with tarfile.open(path) as archive:
-            return {m.name: (archive.extractfile(m).read() if m.isfile() else m.linkname, m.mtime, m.mode, m.uid, m.gid, m.uname, m.gname)
-                    for m in archive.getmembers()}
-    left, right = members(one), members(two)
-    lines = []
-    for name in sorted(left.keys() | right.keys()):
-        a, b = left.get(name), right.get(name)
-        if a == b:
-            continue
-        digest = lambda m: (hashlib.sha256(m[0]).hexdigest(), *m[1:]) if m and isinstance(m[0], bytes) else m  # noqa: E731
-        lines.append(f"  {name}: {digest(a)} against {digest(b)}")
-        if name.endswith(".a") and a and b:
-            lines += ["  " + line for line in ar_diff(a[0], b[0])]
-    return lines
-
-
-def same(first, second):
-    """Fail unless two builds' packages, including every Go proxy file, are the same bytes."""
-    found = {}
-    patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "go/*.a", "**/@v/*.zip", "**/@v/*.mod",
-                "**/@v/*.info", "**/@v/list", "c/*.tar.gz", "c/*.zip", "android/*/*.so", "android-symbols/*/*.so",
-                "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
-    patterns += ("default/android/*/*.so", "default/android-symbols/*/*.so", "default/jvm/*/*")
-    for root in (Path(first), Path(second)):
-        found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
-    names = sorted(found[Path(first)])
-    if not names or names != sorted(found[Path(second)]):
-        raise SystemExit(f"the builds hold different packages: {names} against {sorted(found[Path(second)])}")
-    problems = []
-    for name in names:
-        one, two = (found[Path(root)][name] for root in (first, second))
-        if one.read_bytes() == two.read_bytes():
-            continue
-        problems.append(name)
-        if name.endswith(".whl"):
-            problems += zip_diff(one, two)
-        elif name.endswith(".a"):
-            problems += ar_diff(one.read_bytes(), two.read_bytes())
-        elif name.endswith((".tar.gz", ".tgz")):
-            problems += tar_diff(one, two)
-        elif name.endswith((".zip", ".aar", ".jar")):
-            problems += zip_diff(one, two)
-    if problems:
-        raise SystemExit("a rebuild made other bytes:\n" + "\n".join(problems))
-    print(f"{len(names)} files rebuilt byte for byte")
 
 
 def cargo(manifest, *args, env=None):
@@ -3888,6 +3627,10 @@ def native_versions(version, eligible):
     """Native releases keep their variant suffix after any prerelease tag."""
     version = maven_version(version)
     return f"[{version}.0, {version}.1]" if eligible else f"[{version}.1]"
+
+
+# Each kind of item an API lists.
+KINDS = ("records", "enums", "objects", "callbacks", "functions", "constants")
 
 
 def default_bindings(export, targets):
@@ -4991,24 +4734,6 @@ def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
 RELEASE_ROOT = "250bf78b9bf9c4354c8f1fb9f9783c0d9ba19709"
 
 
-def release_pin(repo, sha, root=RELEASE_ROOT):
-    """Fail unless the rust2 commit `sha` is a cut on `repo`'s `release`: `root` or a commit on
-    `release`'s first-parent history after it, a promotion or backport whose std versions the
-    freeze keeps exactly as `release` publishes them, not a `main` commit a promotion merged in."""
-    if not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise SystemExit(f"{sha!r} is no full commit SHA: pin rust2 by one")
-    with tempfile.TemporaryDirectory() as tmp:
-        run("git", "-C", tmp, "init", "-q")
-        # Commits alone: the history, not its files.
-        run("git", "-C", tmp, "fetch", "-q", "--filter=tree:0", repo, "release", capture_output=True)
-        if subprocess.run(["git", "-C", tmp, "merge-base", "--is-ancestor", root, "FETCH_HEAD"]).returncode:
-            raise SystemExit(f"{repo}'s release branch lacks its root cut {root}")
-        cuts = output("git", "-C", tmp, "rev-list", "--first-parent", "FETCH_HEAD", f"^{root}").split()
-    if sha != root and sha not in cuts:
-        raise SystemExit(f"rust2 {sha} is no cut on {repo}'s release branch, so a tagged build refuses it: "
-                         "pin a commit on release's first-parent history, such as its tip")
-
-
 def init(args):
     """Write .github/workflows/release-<crate>.yml into the repository holding the crate."""
     manifest = Path(args.manifest_path)
@@ -5025,11 +4750,10 @@ def init(args):
     print(path)
 
 
-# The most of one file each registry or host takes: npm's registry refuses a publish body over
-# 256 MiB, which carries the tarball in base64, so a tarball over three quarters of that; PyPI
-# refuses a file over 100 MiB unless the project asks for more; GitHub a release asset over
-# 2 GiB; and Go a module zip, or its files unpacked, over 500 MiB.
-SIZE_LIMITS = {"npm": (256 << 20) * 3 // 4, "pypi": 100 << 20, "github": 2 << 30, "go": GO_ZIP_MAX}
+# The most of one file each registry takes: npm's refuses a publish body over 256 MiB, which
+# carries the tarball in base64, so a tarball over three quarters of that; and Go a module zip,
+# or its files unpacked, over 500 MiB. `rust2-pack sizes` checks the other packages.
+SIZE_LIMITS = {"npm": (256 << 20) * 3 // 4, "go": GO_ZIP_MAX}
 # The registries whose limit holds for a package's files unpacked as well.
 UNPACKED_LIMITS = {"go"}
 # A native library's name, or one a package compresses it under.
@@ -5139,9 +4863,6 @@ def size_limit_percent(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("facts", help="print the package's Cargo facts as GitHub outputs")
-    p.add_argument("--manifest-path", required=True)
-    p.add_argument("--tag", default="", help="require this release tag to name the package and its Cargo version")
     for name, helptext in (("api", "stage each target's API on this host"),
                            ("export", "export the binding of every staged target"),
                            ("build", "build this host's wheels, C archives, and Apple, Go, and Kotlin libraries")):
@@ -5163,17 +4884,6 @@ def main():
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
     p.add_argument("--out", required=True)
-    p = sub.add_parser("same", help="fail unless two builds made the same wheels and libraries")
-    p.add_argument("first")
-    p.add_argument("second")
-    p = sub.add_parser("previous", help="fetch the API of the release this version follows")
-    p.add_argument("--manifest-path", required=True)
-    p.add_argument("--repo", required=True, metavar="OWNER/REPO", help="the repository whose releases to read")
-    p.add_argument("--out", required=True)
-    p = sub.add_parser("changes", help="print the API changelog of one api.json against another")
-    p.add_argument("--old", help="the previous release's api.json; none for a first release")
-    p.add_argument("--new", required=True)
-    p.add_argument("--since", default="", help="the previous release's version")
     p = sub.add_parser("web", help="export, build, and pack the web binding for npm")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--features", default="")
@@ -5272,16 +4982,9 @@ def main():
     p = sub.add_parser("compare", help="compare a consumer's output with native Rust's")
     p.add_argument("native")
     p.add_argument("actual")
-    p = sub.add_parser("sizes", help="print a Markdown table of packages' sizes and their native libraries', and fail past a registry's limit")
-    p.add_argument("--title", required=True)
-    p.add_argument("--registry", choices=sorted(SIZE_LIMITS), help="the registry or host whose limit on each package to check")
-    p.add_argument("paths", nargs="+", help="each package, a file or a directory counted whole")
-    for command in ("sizes", "go", "web"):
+    for command in ("go", "web"):
         sub.choices[command].add_argument("--size-limit-percent", type=size_limit_percent, default=100, metavar="PERCENT",
                                           help="fail past this percentage of each registry's package cap (default: 100)")
-    p = sub.add_parser("release-pin", help="fail unless a rust2 commit is a cut on its release branch")
-    p.add_argument("--repo", default="https://github.com/kixel-ai/rust2", help="the rust2 repository's URL")
-    p.add_argument("--sha", required=True, help="the full rust2 commit SHA to check")
     p = sub.add_parser("init", help="write the release workflow into the crate's repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--swift-mirror", required=True, metavar="OWNER/REPO",
@@ -5298,15 +5001,7 @@ def main():
     # build, so the export's #cgo lines and rustc agree on them.
     os.environ["WINAPI_NO_BUNDLED_LIBRARIES"] = "1"
 
-    if args.command == "facts":
-        info = facts(args.manifest_path)
-        tag = f"{info['name']}-v{info['version']}"
-        if args.tag and args.tag != tag:
-            raise SystemExit(f"release tag {args.tag!r} does not match {tag!r}: check Cargo.toml before tagging")
-        lines = [f"{key}={info[key]}" for key in ("name", "version", "lib")]
-        lines += [f"module={pascal(info['lib'])}", f"tag={tag}", f"examples={json.dumps(info['examples'])}"]
-        print("\n".join(lines))
-    elif args.command == "api":
+    if args.command == "api":
         stage_api(args)
     elif args.command == "export":
         export(args)
@@ -5314,16 +5009,6 @@ def main():
         build(args)
     elif args.command == "sdist":
         print(sdist(facts(args.manifest_path), args.manifest_path, args.export, args.out))
-    elif args.command == "same":
-        same(args.first, args.second)
-    elif args.command == "previous":
-        previous(args)
-    elif args.command == "changes":
-        new = json.loads(Path(args.new).read_text(encoding="utf-8"))
-        if args.old:
-            print(changes(json.loads(Path(args.old).read_text(encoding="utf-8")), new, args.since), end="")
-        else:
-            print("## API\n\nThe first release.\n", end="")
     elif args.command == "web":
         web(args)
     elif args.command == "consume-web":
@@ -5391,12 +5076,8 @@ def main():
         consume_c(args.archive, args.check, args.native)
     elif args.command == "compare":
         compare(Path(args.native).read_bytes(), Path(args.actual).read_bytes(), "installed Swift package")
-    elif args.command == "release-pin":
-        release_pin(args.repo, args.sha)
     elif args.command == "init":
         init(args)
-    elif args.command == "sizes":
-        report_sizes(args.title, args.paths, args.registry, args.size_limit_percent)
 
 
 if __name__ == "__main__":

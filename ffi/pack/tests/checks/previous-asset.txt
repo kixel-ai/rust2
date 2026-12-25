@@ -1,0 +1,6 @@
+exit 1
+--- stdout
+--- stderr
+release moq-ffi-v0.4.11 has no api.json asset, which this release's API is checked against: attach the api.json an export of moq-ffi-v0.4.11 writes
+no assets match the file pattern
+

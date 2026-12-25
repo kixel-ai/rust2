@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+--- stderr
+'250bf78b9bf9' is no full commit SHA: pin rust2 by one

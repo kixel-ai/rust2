@@ -1,0 +1,16 @@
+exit 1
+--- stdout
+### Go modules
+
+Each against go's limit of 500.00 MiB, packed and unpacked.
+
+| Package | Size | Unpacked | Share of cap |
+| --- | ---: | ---: | ---: |
+| `moq.dev/moq/v2@v2.0.1` | 0.01 MiB | 6.00 MiB | 1.20% |
+
+| Native library | Raw | Compressed |
+| --- | ---: | ---: |
+| `v2.0.1.zip/moq.dev/moq/v2@v2.0.1/rt/libmoq_linux_amd64.a` | 6.00 MiB | 0.01 MiB |
+
+--- stderr
+moq.dev/moq/v2@v2.0.1 is 6291456 bytes unpacked, 1.20% of go's 500.00 MiB cap, over the 1% threshold of 5242880 bytes

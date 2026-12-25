@@ -1,0 +1,14 @@
+exit 1
+--- stdout
+--- stderr
+a rebuild made other bytes:
+android-symbols/arm64-v8a/libmoq.so
+android/arm64-v8a/libmoq.so
+default/android-symbols/x86_64/libmoq.so
+default/android/x86_64/libmoq.so
+default/jvm/linux-x86-64/libmoq.so
+jvm/darwin-aarch64/libmoq
+moq.cdx.json
+moq.dev/moq/@v/list
+moq.dev/moq/@v/v1.0.0.info
+moq.dev/moq/@v/v1.0.0.mod

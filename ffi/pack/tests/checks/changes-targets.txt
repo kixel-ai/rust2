@@ -1,0 +1,61 @@
+exit 0
+--- stdout
+## API changes since 0.4.11
+
+### Targets
+
+- Removed `wasm32-unknown-unknown`
+- Added `aarch64-apple-darwin`
+
+### Removed
+
+- const `lock::DEPTH`
+- const `lock::PAGES`
+- fn `lock::canvas`
+- struct `lock::Canvas`
+
+### Changed
+
+- const `lock::LIMIT`
+- const `lock::limits_max::RATE`
+- enum `lock::Level`
+- enum `lock::Mode`
+- enum `lock::Shape`
+- enum `lock::Speed`
+- enum `lock::Stroke`
+- fn `lock::Beat::new`
+- fn `lock::FieldName::debug_description`
+- fn `lock::Gauge::level`
+- fn `lock::Gauge::new`
+- fn `lock::Members::value`
+- fn `lock::Meter::add`
+- fn `lock::Meter::new`
+- fn `lock::Meter::total`
+- fn `lock::Tick::at`
+- fn `lock::Tick::new`
+- fn `lock::Token::id`
+- fn `lock::Token::new`
+- fn `lock::audio_encoder::finish`
+- fn `lock::failing_integer`
+- fn `lock::failing`
+- fn `lock::gauge_level`
+- fn `lock::intern`
+- fn `lock::nested`
+- fn `lock::pick`
+- fn `lock::portable`
+- fn `lock::removed`
+- fn `lock::samples`
+- fn `lock::scale`
+- fn `lock::select`
+- fn `lock::smooth_step`
+- fn `lock::speed`
+- struct `lock::Beat`
+- struct `lock::FieldName`
+- struct `lock::Members`
+- struct `lock::Size`
+- struct `lock::Tick`
+- struct `lock::graphics::encoder::Finish`
+- type `lock::Gauge`
+- type `lock::Meter`
+- type `lock::Token`
+--- stderr

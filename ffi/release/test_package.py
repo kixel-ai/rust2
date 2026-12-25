@@ -229,194 +229,6 @@ class Versions(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=version):
                 package.pep440(version)
 
-
-    def test_facts_validates_the_release_tag_before_printing_outputs(self):
-        for version, tag, accepted in [
-            ("0.4.12", "moq-ffi-v0.4.12", True),
-            ("0.4.12", "", True),
-            ("0.4.12-rc.1", "moq-ffi-v0.4.12-rc.1", True),
-            ("0.4.12-rc.1", "moq-ffi-v0.4.12", False),
-            ("0.4.12", "another-v0.4.12", False),
-        ]:
-            with self.subTest(tag=tag, version=version), mock.patch.dict(os.environ), \
-                    mock.patch.object(package, "facts", return_value=info("/src", version=version)), \
-                    mock.patch.object(package.sys, "argv", ["package.py", "facts", "--manifest-path", "Cargo.toml",
-                                                           f"--tag={tag}"]), \
-                    mock.patch.object(package.sys, "stdout", io.StringIO()) as stdout:
-                expected = f"moq-ffi-v{version}"
-                if accepted:
-                    package.main()
-                    self.assertIn(f"tag={expected}\n", stdout.getvalue())
-                else:
-                    with self.assertRaises(SystemExit) as error:
-                        package.main()
-                    self.assertIn(tag, str(error.exception))
-                    self.assertIn(expected, str(error.exception))
-                    self.assertEqual(stdout.getvalue(), "")
-
-
-class Baseline(unittest.TestCase):
-    def test_breaking_is_the_leftmost_nonzero_part(self):
-        for old, new, ok in [
-            ("1.2.3", "1.9.0", True), ("1.2.3", "2.0.0", False),
-            ("0.4.12", "0.4.13", True), ("0.4.12", "0.5.0", False),
-            ("0.0.3", "0.0.4", False),
-            ("1.0.0-rc.1", "1.0.0", False), ("1.0.0", "1.0.1-alpha.1", False),
-        ]:
-            self.assertEqual(package.compatible(old, new), ok, (old, new))
-
-    def test_releases_a_version_answers_to(self):
-        tags = ["moq-ffi-v0.4.10", "moq-ffi-v0.4.12", "moq-ffi-v0.5.0-rc.1", "other-v0.4.11", "moq-ffi-v0.4.11",
-                "moq-ffi-v1.2.3", "moq-ffi-v1.3.0-rc.1"]
-        self.assertEqual(package.earlier_releases("moq-ffi", "0.4.12", tags), ("0.4.11", "0.4.11"))
-        self.assertEqual(package.earlier_releases("moq-ffi", "0.5.0", tags), ("0.5.0-rc.1", None))
-        self.assertEqual(package.earlier_releases("moq-ffi", "0.4.10", tags), (None, None))
-        # A prerelease between them leaves the stable release the baseline.
-        self.assertEqual(package.earlier_releases("moq-ffi", "1.3.0", tags), ("1.3.0-rc.1", "1.2.3"))
-
-
-def api(records, functions):
-    """An api.json of these records and functions, each a dict of its own fields."""
-    return {"api": {"records": records, "enums": [], "objects": [], "callbacks": [], "functions": functions,
-                    "constants": [], "targets": ["x86_64-unknown-linux-gnu"]}}
-
-
-def record(name, docs=""):
-    return {"path": ["moq", name], "shown": ["moq", name], "on": 1, "docs": docs, "span": {"lo": len(docs)},
-            "fields": [], "methods": []}
-
-
-def function(name, ret):
-    return {"path": ["moq", name], "shown": ["moq", name], "on": 1, "docs": "", "params": [], "ok": ret}
-
-
-class Changes(unittest.TestCase):
-    def test_binding_renames_only_compare_shared_keys(self):
-        old = api([], [function("open", None), function("close", None)])
-        new = api([], [function("open", None), function("seek", None)])
-        old["names"] = {"Python": {"fn moq::open": "open", "fn moq::close": "close"},
-                        "Go": {"fn moq::open": "Open", "fn moq::close": "Close"}, "C": {"prefix": "moq"}}
-        new["names"] = {"Python": {"fn moq::open": "open_track", "fn moq::seek": "seek"},
-                        "Go": {"fn moq::open": "Open", "fn moq::seek": "Seek"}, "C": {"prefix": "moq2"}}
-        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
-                         "\n### Removed\n\n- fn `moq::close`\n"
-                         "\n### Renamed\n\n- Python fn `moq::open` from `open` to `open_track`\n"
-                         "\n### Added\n\n- fn `moq::seek`\n")
-        del old["names"]
-        self.assertNotIn("### Renamed", package.changes(old, new, "0.4.11"))
-
-    def test_exception_and_overload_names(self):
-        old = api([], [function("open", None)])
-        new = api([], [function("open", None)])
-        old["names"] = {
-            "Kotlin": {"error vec_u16": "ListError", "error vec_u16 / as List<UShort>": "ListError",
-                       "error vec_u16 / as UShortArray": "ArrayError"},
-            "Swift": {"fn moq::open / omitted ": "open", "fn moq::open / omitted 0,2": "open"},
-        }
-        new["names"] = {
-            "Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as List<UShort>": "ListError",
-                       "error vec_u16 / as UShortArray": "WordArrayError"},
-            "Swift": {"fn moq::open / omitted ": "openTrack", "fn moq::open / omitted 0,2": "`open`"},
-        }
-        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
-                         "\n### Renamed\n\n"
-                         "- Kotlin exception class for `vec_u16` / as `UShortArray` from `ArrayError` to `WordArrayError`\n"
-                         "- Swift fn `moq::open` / overload omitting Rust parameter indices 0,2 (zero-based)"
-                         " from `open` to `` `open` ``\n"
-                         "- Swift fn `moq::open` / overload with all Rust parameters from `open` to `openTrack`\n")
-
-    def test_exception_aliases_do_not_repeat_a_rename(self):
-        old = api([], [])
-        new = api([], [])
-        old["names"] = {"Kotlin": {"error vec_u16": "ArrayError", "error vec_u16 / as UShortArray": "ArrayError"}}
-        new["names"] = {"Kotlin": {"error vec_u16": "WordArrayError", "error vec_u16 / as UShortArray": "WordArrayError"}}
-        text = package.changes(old, new, "0.4.11")
-        self.assertEqual(text.count("from `ArrayError` to `WordArrayError`"), 1)
-        self.assertIn("/ as `UShortArray`", text)
-        # A native type can be respelled even as its exception class changes.
-        new["names"]["Kotlin"]["error vec_u16 / as List<UShort>"] = new["names"]["Kotlin"].pop(
-            "error vec_u16 / as UShortArray")
-        rename = "exception class for `vec_u16` from `ArrayError` to `WordArrayError`"
-        self.assertIn(rename, package.changes(old, new, "0.4.11"))
-        del old["names"]["Kotlin"]["error vec_u16 / as UShortArray"]
-        self.assertIn(rename, package.changes(old, new, "0.4.11"))
-
-    def test_member_names_render_as_code(self):
-        old = api([], [])
-        new = api([], [])
-        key = "type moq::State / variant Open / field _track_"
-        old["names"] = {"Python": {key: "_track_"}}
-        new["names"] = {"Python": {key: "track"}}
-        self.assertIn("Python type `moq::State` / variant `Open` / field `_track_` from `_track_` to `track`",
-                      package.changes(old, new, "0.4.11"))
-
-    def test_proof_metadata_is_not_an_api_change(self):
-        def snapshot(proven):
-            accessor = {"Field": {"set": False, "through": True}}
-            if proven:
-                accessor["Field"].update(read="Copy", unfrozen=True, copy=True)
-            getter = {**function("seq", "U64"), "path": ["moq", "Track", "seq"], "shown": ["moq", "Track", "seq"],
-                      "access": accessor}
-            open_track = function("open", {"Record": 0})
-            if proven:
-                getter.update(leaf=True, no_block=True, no_foreign_callback=True)
-                open_track.update(leaf=True, no_block=False, no_foreign_callback=False)
-            track = {**record("Track"), "methods": [getter], "traits": {"eq": True, "hash": True},
-                     "opaque": {"size": 16, "align": 8, "dense": proven, "lifetimes": 0, "foreign": False}}
-            if proven:
-                track["trivial_drop"] = True
-                track["traits"].update(leaf_eq=True, leaf_hash=True, leaf_sized=True)
-                track["sizes"] = {"x86_64-unknown-linux-gnu": 16}
-            return api([track], [open_track])
-
-        old, new = snapshot(False), snapshot(True)
-        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n\nNone.\n")
-        # The opaque layout and the field access are still public.
-        new["api"]["records"][0]["opaque"]["size"] = 24
-        new["api"]["records"][0]["methods"][0]["access"]["Field"].pop("through")
-        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n"
-                         "\n### Changed\n\n- get `moq::Track::seq`\n- struct `moq::Track`\n")
-
-    def test_types_are_named_not_indexed(self):
-        # A record added before `Track` moves its index, which changes nothing that names it.
-        old = api([record("Track")], [function("open", {"Record": 0}), function("close", None)])
-        new = api([record("Group", docs="new docs"), record("Track", docs="moved")],
-                  [function("open", {"Record": 1}), function("seek", {"Record": 0})])
-        text = package.changes(old, new, "0.4.11")
-        self.assertEqual(text, "## API changes since 0.4.11\n\n### Removed\n\n- fn `moq::close`\n"
-                               "\n### Added\n\n- fn `moq::seek`\n- struct `moq::Group`\n")
-        # An object added before the one a function's task makes moves its index too.
-        def obj(name):
-            return {**record(name), "fields": None}
-        def poll(i):
-            return {**function("poll", None), "task": {"at": 0, "kind": {"Made": {"object": i, "make": "new"}}}}
-        old = api([], [poll(0)])
-        old["api"]["objects"] = [obj("Waiter")]
-        new = api([], [poll(1)])
-        new["api"]["objects"] = [obj("Clock"), obj("Waiter")]
-        self.assertEqual(package.changes(old, new, "0.4.11"), "## API changes since 0.4.11\n\n### Added\n\n- type `moq::Clock`\n")
-
-    def test_accessors_and_nested_targets(self):
-        def method(name, access):
-            return {**function(name, None), "access": access}
-        old = api([{**record("Track"), "methods": [method("seq", {"Field": {"shared": False, "set": False}}),
-                                                     method("seq", {"Field": {"shared": False, "set": True}})],
-                    "variants": [{"name": "A", "on": 1}]}], [])
-        # A target sorting first shifts every mask, whose targets stay the same.
-        new = api([{**record("Track"), "on": 2,
-                    "methods": [{**method("seq", {"Field": {"shared": False, "set": False}}), "on": 2}],
-                    "variants": [{"name": "A", "on": 2}]}], [])
-        new["api"]["targets"] = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
-        text = package.changes(old, new, "0.4.11")
-        self.assertIn("### Removed\n\n- set `moq::seq`\n", text)
-        self.assertNotIn("struct `moq::Track`", text)
-
-    def test_a_signature_change(self):
-        old = api([record("Track"), record("Group")], [function("open", {"Record": 0})])
-        new = api([record("Track"), record("Group")], [function("open", {"Record": 1})])
-        self.assertIn("### Changed\n\n- fn `moq::open`\n", package.changes(old, new, "0.4.11"))
-
-
 class Names(unittest.TestCase):
     def test_swift_module_matches_the_exporter(self):
         self.assertEqual(package.pascal("moq"), "Moq")
@@ -803,22 +615,6 @@ class Reproducible(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 package.reproducible(info(crate), crate / "export", "x86_64-unknown-linux-gnu")
 
-    def test_same_names_what_differs(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            roots = [Path(tmp) / "a", Path(tmp) / "b"]
-            for root in roots:
-                (root / "static/aarch64-apple-ios").mkdir(parents=True)
-                (root / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"!<arch>\n")
-                (root / "wheels").mkdir()
-            first = self.wheel(roots[0])
-            second = self.wheel(roots[1])
-            for root, wheel in zip(roots, (first, second)):
-                wheel.replace(root / "wheels" / wheel.name)
-            package.same(roots[0], roots[1])
-            (roots[1] / "static/aarch64-apple-ios/libmoq.a").write_bytes(b"!<arch>\nother\n")
-            with self.assertRaisesRegex(SystemExit, "static/aarch64-apple-ios/libmoq.a"):
-                package.same(roots[0], roots[1])
-
 
 class Sbom(unittest.TestCase):
     def crate(self, root):
@@ -885,26 +681,6 @@ def ar(*members):
     return out
 
 
-class Archive(unittest.TestCase):
-    def test_same_names_the_changed_coff_member_in_a_zip(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            roots = Path(tmp) / "one", Path(tmp) / "two"
-            for root, body in zip(roots, (b"abc", b"abd")):
-                (root / "c").mkdir(parents=True)
-                with zipfile.ZipFile(root / "c/api.zip", "w") as archive:
-                    archive.writestr("lib/api.lib", ar(
-                        ("//", b"api.long-object-name.obj\0other.obj\0"), ("/0", body), ("/25", b"same")))
-            with self.assertRaisesRegex(SystemExit, r"api\.long-object-name\.obj: .*first differing byte 2"):
-                package.same(*roots)
-
-    def test_members_that_differ_are_named(self):
-        one = ar(("a.o", b"same"), ("b.o", b"before"))
-        two = ar(("a.o", b"same"), ("b.o", b"before", 5))
-        lines = package.ar_diff(one, two)
-        self.assertEqual(len(lines), 1)
-        self.assertIn("b.o", lines[0])
-
-
 class ImportNames(unittest.TestCase):
     def test_only_the_import_library_loses_its_random_directory(self):
         imported = b"_head_D__a_x_out_rustc4TX99l_kernel32_dll_imports_lib\x00"
@@ -913,9 +689,10 @@ class ImportNames(unittest.TestCase):
             path = Path(tmp) / "lib.a"
             path.write_bytes(ar(("", imported), ("kernel32.dllh.o", imported), ("api.o", data)))
             package.fix_import_names(path)
-            members = package.ar_members(path.read_bytes())
-            self.assertEqual(members["kernel32.dllh.o"][0], imported.replace(b"4TX99l", b"000000"))
-            self.assertEqual(members["api.o"][0], data)
+            fixed = path.read_bytes()
+            members = {name: fixed[start:end] for name, _, start, end in package.ar_entries(fixed)}
+            self.assertEqual(members["kernel32.dllh.o"], imported.replace(b"4TX99l", b"000000"))
+            self.assertEqual(members["api.o"], data)
 
     def test_any_imported_files_lose_it_too(self):
         exe = b"_head_D__a_x_out_rustcffeyij_ntoskrnl_exe_imports_lib\x00"
@@ -924,9 +701,10 @@ class ImportNames(unittest.TestCase):
             path = Path(tmp) / "lib.a"
             path.write_bytes(ar(("", exe + drv), ("nt.exes12.o", exe), ("ws.drvh.o", drv)))
             package.fix_import_names(path)
-            members = package.ar_members(path.read_bytes())
-            self.assertEqual(members["nt.exes12.o"][0], exe.replace(b"ffeyij", b"000000"))
-            self.assertEqual(members["ws.drvh.o"][0], drv.replace(b"wN6OqG", b"000000"))
+            fixed = path.read_bytes()
+            members = {name: fixed[start:end] for name, _, start, end in package.ar_entries(fixed)}
+            self.assertEqual(members["nt.exes12.o"], exe.replace(b"ffeyij", b"000000"))
+            self.assertEqual(members["ws.drvh.o"], drv.replace(b"wN6OqG", b"000000"))
 
 
 class BsdArchive(unittest.TestCase):
@@ -1053,10 +831,8 @@ class Go(unittest.TestCase):
                     self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
 
             package.go_modules(facts, built, root / "libs", root / "again")
-            package.same(proxy, root / "again")
-            (root / "again" / archives[0].relative_to(proxy)).with_suffix(".mod").write_text("changed")
-            with self.assertRaisesRegex(SystemExit, "other bytes"):
-                package.same(proxy, root / "again")
+            files = lambda tree: {p.relative_to(tree): p.read_bytes() for p in tree.rglob("*") if p.is_file()}  # noqa: E731
+            self.assertEqual(files(proxy), files(root / "again"))
 
             # A newer patch a caller pinned fails, since a tagged build checks only that the
             # checkout's version is tagged; an older one takes the checkout's.
@@ -2883,8 +2659,8 @@ class SizeReport(unittest.TestCase):
             big = Path(root) / "big.whl"
             with zipfile.ZipFile(big, "w") as z:
                 z.writestr("x", b"")
-            with mock.patch.dict(package.SIZE_LIMITS, {"pypi": 1}):
-                _, over = package.size_report("Wheels", [big], "pypi")
+            with mock.patch.dict(package.SIZE_LIMITS, {"npm": 1}):
+                _, over = package.size_report("Wheels", [big], "npm")
             self.assertEqual(len(over), 1)
             self.assertIn("big.whl", over[0])
 
@@ -2903,21 +2679,22 @@ class SizeReport(unittest.TestCase):
                           report)
 
     def test_alert_threshold_uses_exact_bytes_and_defaults_to_the_cap(self):
-        with tempfile.TemporaryDirectory() as root, mock.patch.dict(package.SIZE_LIMITS, {"github": 1000}):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(package.SIZE_LIMITS, {"npm": 1000}):
             asset = Path(root) / "a"
             asset.write_bytes(bytes(900))
-            self.assertEqual(package.size_report("Assets", [asset], "github", 90)[1], [])
+            self.assertEqual(package.size_report("Assets", [asset], "npm", 90)[1], [])
             asset.write_bytes(bytes(901))
-            table, over = package.size_report("Assets", [asset], "github", 90)
+            table, over = package.size_report("Assets", [asset], "npm", 90)
             self.assertIn("90.10%", table)
-            self.assertEqual(over, ["a is 901 bytes, 90.10% of github's 0.00 MiB cap, over the 90% threshold of 900 bytes"])
-            self.assertEqual(package.size_report("Assets", [asset], "github")[1], [])
+            self.assertEqual(over, ["a is 901 bytes, 90.10% of npm's 0.00 MiB cap, over the 90% threshold of 900 bytes"])
+            self.assertEqual(package.size_report("Assets", [asset], "npm")[1], [])
 
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):
             package.size_report("None", ["/nonexistent/package.tgz"])
 
 
+@unittest.skipUnless(shutil.which("bash"), "the caller's check is a bash step")
 class ReleasePin(unittest.TestCase):
     def test_only_cuts_on_release_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2947,15 +2724,10 @@ class ReleasePin(unittest.TestCase):
             bash = shutil.which("bash")
             for sha in (root, cut, backport, before, merged, unreleased):
                 accepted = sha in (root, cut, backport)
-                package.release_pin(repo, sha, root) if accepted else self.assertRaisesRegex(
-                    SystemExit, "no cut", package.release_pin, repo, sha, root)
-                if bash:
-                    with tempfile.TemporaryDirectory() as work:
-                        ran = subprocess.run([bash, "-c", script], cwd=work, capture_output=True, text=True,
-                                             env={**os.environ, "RUST2": sha, "ROOT": root})
-                    self.assertEqual(ran.returncode == 0, accepted, ran.stdout + ran.stderr)
-            with self.assertRaisesRegex(SystemExit, "no full commit SHA"):
-                package.release_pin(repo, cut[:12], root)
+                with tempfile.TemporaryDirectory() as work:
+                    ran = subprocess.run([bash, "-c", script], cwd=work, capture_output=True, text=True,
+                                         env={**os.environ, "RUST2": sha, "ROOT": root})
+                self.assertEqual(ran.returncode == 0, accepted, ran.stdout + ran.stderr)
 
 
 if __name__ == "__main__":

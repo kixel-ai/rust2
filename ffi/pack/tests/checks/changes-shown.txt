@@ -1,0 +1,17 @@
+exit 0
+--- stdout
+## API changes since 0.4.11
+
+### Removed
+
+- fn `lock::nested`
+
+### Changed
+
+- fn `lock::canvas`
+- fn `lock::pick`
+
+### Added
+
+- fn `lock::inner::nested`
+--- stderr

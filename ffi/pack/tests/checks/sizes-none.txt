@@ -1,0 +1,9 @@
+exit 0
+--- stdout
+### Maven jars and AAR
+
+| Package | Size | Unpacked |
+| --- | ---: | ---: |
+| `moq-1.0.0.jar` | 0.29 MiB | 0.29 MiB |
+
+--- stderr

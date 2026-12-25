@@ -1,0 +1,40 @@
+exit 1
+--- stdout
+--- stderr
+a rebuild made other bytes:
+c/moq-linux.tar.gz
+  moq/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory//content.py: ('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 1700000000, 420, 0, 0, 'root', '') against ('a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9', 1700000000, 420, 0, 0, 'root', '')
+  moq/first.py: ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '') against None
+  moq/lib/libmoq.a: ('05596b1f5d0f6d70cd1689bc193353b215f139d538cd70952d580b486716a55c', 1700000000, 420, 0, 0, 'root', '') against ('062b950ae1374ee6382e2e28e8ff2eb35bd2d55844c389d25f27dcda99046d26', 1700000000, 420, 0, 0, 'root', '')
+    moq_net-0a1b2c3d.long.rcgu.o: 12 against 12 bytes, ('0', '0', '0', '100644') against ('0', '0', '0', '100644'); first differing byte 6: b'first object' against b'first change'
+  moq/link.so: ('libmoq.so.1', 1700000000, 511, 0, 0, 'root', '') against ('libmoq.so.2', 1700000000, 511, 0, 0, 'root', '')
+  moq/mode.py: ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 420, 0, 0, 'root', '') against ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 493, 0, 0, 'root', '')
+  moq/second.py: None against ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '')
+  moq/time.py: ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000000, 420, 0, 0, 'root', '') against ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000001, 420, 0, 0, 'root', '')
+moq.tgz
+  moq/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory//content.py: ('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 1700000000, 420, 0, 0, 'root', '') against ('a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9', 1700000000, 420, 0, 0, 'root', '')
+  moq/first.py: ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '') against None
+  moq/lib/libmoq.a: ('05596b1f5d0f6d70cd1689bc193353b215f139d538cd70952d580b486716a55c', 1700000000, 420, 0, 0, 'root', '') against ('062b950ae1374ee6382e2e28e8ff2eb35bd2d55844c389d25f27dcda99046d26', 1700000000, 420, 0, 0, 'root', '')
+    moq_net-0a1b2c3d.long.rcgu.o: 12 against 12 bytes, ('0', '0', '0', '100644') against ('0', '0', '0', '100644'); first differing byte 6: b'first object' against b'first change'
+  moq/link.so: ('libmoq.so.1', 1700000000, 511, 0, 0, 'root', '') against ('libmoq.so.2', 1700000000, 511, 0, 0, 'root', '')
+  moq/mode.py: ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 420, 0, 0, 'root', '') against ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 493, 0, 0, 'root', '')
+  moq/second.py: None against ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '')
+  moq/time.py: ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000000, 420, 0, 0, 'root', '') against ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000001, 420, 0, 0, 'root', '')
+sdist/moq-1.tar.gz
+  moq/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory//content.py: ('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 1700000000, 420, 0, 0, 'root', '') against ('a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9', 1700000000, 420, 0, 0, 'root', '')
+  moq/first.py: ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '') against None
+  moq/lib/libmoq.a: ('05596b1f5d0f6d70cd1689bc193353b215f139d538cd70952d580b486716a55c', 1700000000, 420, 0, 0, 'root', '') against ('062b950ae1374ee6382e2e28e8ff2eb35bd2d55844c389d25f27dcda99046d26', 1700000000, 420, 0, 0, 'root', '')
+    moq_net-0a1b2c3d.long.rcgu.o: 12 against 12 bytes, ('0', '0', '0', '100644') against ('0', '0', '0', '100644'); first differing byte 6: b'first object' against b'first change'
+  moq/link.so: ('libmoq.so.1', 1700000000, 511, 0, 0, 'root', '') against ('libmoq.so.2', 1700000000, 511, 0, 0, 'root', '')
+  moq/mode.py: ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 420, 0, 0, 'root', '') against ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 493, 0, 0, 'root', '')
+  moq/second.py: None against ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '')
+  moq/time.py: ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000000, 420, 0, 0, 'root', '') against ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000001, 420, 0, 0, 'root', '')
+std/rust2-std-1.0.0.tgz
+  moq/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory/directory//content.py: ('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 1700000000, 420, 0, 0, 'root', '') against ('a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9', 1700000000, 420, 0, 0, 'root', '')
+  moq/first.py: ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '') against None
+  moq/lib/libmoq.a: ('05596b1f5d0f6d70cd1689bc193353b215f139d538cd70952d580b486716a55c', 1700000000, 420, 0, 0, 'root', '') against ('062b950ae1374ee6382e2e28e8ff2eb35bd2d55844c389d25f27dcda99046d26', 1700000000, 420, 0, 0, 'root', '')
+    moq_net-0a1b2c3d.long.rcgu.o: 12 against 12 bytes, ('0', '0', '0', '100644') against ('0', '0', '0', '100644'); first differing byte 6: b'first object' against b'first change'
+  moq/link.so: ('libmoq.so.1', 1700000000, 511, 0, 0, 'root', '') against ('libmoq.so.2', 1700000000, 511, 0, 0, 'root', '')
+  moq/mode.py: ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 420, 0, 0, 'root', '') against ('e642b12901a6ee51456f654c48cd0aa6e90afd64e035afbc97cfc542209c70f9', 1700000000, 493, 0, 0, 'root', '')
+  moq/second.py: None against ('facf8b54e5c0b8c426bb1c4bf5a00abfeaa064dc89ba8298dfa0c083746eee5b', 1700000000, 420, 0, 0, 'root', '')
+  moq/time.py: ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000000, 420, 0, 0, 'root', '') against ('336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e', 1700000001, 420, 0, 0, 'root', '')

@@ -1,0 +1,16 @@
+exit 1
+--- stdout
+### Python
+
+Each against pypi's limit of 100.00 MiB.
+
+| Package | Size | Unpacked | Share of cap |
+| --- | ---: | ---: | ---: |
+| `at.whl` | 1.00 MiB | 1.00 MiB | 1.00% |
+| `over.whl` | 1.00 MiB | 1.00 MiB | 1.00% |
+| `more.whl` | 2.00 MiB | 2.00 MiB | 2.00% |
+| **Total** | **4.00 MiB** | **4.00 MiB** | |
+
+--- stderr
+over.whl is 1048577 bytes, 1.00% of pypi's 100.00 MiB cap, over the 1% threshold of 1048576 bytes
+more.whl is 2097152 bytes, 2.00% of pypi's 100.00 MiB cap, over the 1% threshold of 1048576 bytes

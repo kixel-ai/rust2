@@ -1,0 +1,6 @@
+exit 0
+--- stdout
+## API changes since 0.4.11
+
+None.
+--- stderr
