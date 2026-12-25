@@ -5909,8 +5909,8 @@ fn web_codecs() {
 /// `tests/codecs.ts` in headless Chromium, Firefox, and WebKit, as `host_browsers` runs
 /// `web_host`'s: H.264, VP8, VP9, AV1, and Opus round trips through Rust's memory, each
 /// engine's support, its error transcripts, and every codec, frame, and audio closed on
-/// Rust's drop and the module's unload. Playwright's WebKit runs no codec, which the script
-/// checks it reports.
+/// Rust's drop and the module's unload. Playwright's WebKit round-trips only VP8 and Opus, and
+/// the script checks what it reports of the rest.
 #[test]
 #[ignore = "the nightly's, in the bench shell: just ffi browsers"]
 fn codecs_browsers() {

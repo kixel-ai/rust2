@@ -102,8 +102,9 @@ function allClosed(from: number, what: string): void {
 	check(open.length === 0, `${what} left ${open.map(({ name, codec }) => `${name} ${codec.state}`).join(", ")} open`);
 }
 
-// WPE WebKit uses the VP8 and Opus GStreamer plugins wired by webkit-headless. Other codecs
-// remain unavailable in this pinned Linux lane. This matrix describes WPE coverage, not Safari.
+// WPE WebKit uses the VP8 and Opus GStreamer plugins wired by webkit-headless. Beside VP9's
+// encoder, other codecs remain unavailable in this pinned Linux lane. This matrix describes WPE
+// coverage, not Safari.
 const runs = engine !== "webkit";
 const webkitVp8 = engine === "webkit";
 const video = { h264: "avc1.42001f", vp8: "vp8", vp9: "vp09.00.10.08", av1: "av01.0.04M.08" };
@@ -113,7 +114,10 @@ const unrun = "hvc1.1.6.L93.B0";
 for (const codec of Object.values(video)) {
 	const expected = runs || (webkitVp8 && codec === video.vp8);
 	check(ok(await codecs.videoDecodes(s(codec)), `${codec}'s decode support`) === expected, `${engine} decodes ${codec}: ${expected}`);
-	check(ok(await codecs.videoEncodes(s(codec)), `${codec}'s encode support`) === expected, `${engine} encodes ${codec}`);
+	// The plugin with VP8's encoder has VP9's too, but WebKit decodes VP9 only with a parser from
+	// gst-plugins-bad.
+	const encodes = expected || (webkitVp8 && codec === video.vp9);
+	check(ok(await codecs.videoEncodes(s(codec)), `${codec}'s encode support`) === encodes, `${engine} encodes ${codec}: ${encodes}`);
 }
 check(!ok(await codecs.videoDecodes(s(unrun)), "HEVC's decode support"), `${engine} decodes HEVC`);
 check(ok(await codecs.audioDecodes(s("opus")), "Opus's decode support") === (runs || webkitVp8), `${engine} decodes Opus`);

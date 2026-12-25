@@ -35,4 +35,5 @@ call making a codec, frame, audio, or chunk fails there as a `NotSupportedError`
 `ffi/fixtures/codecs` exercises it on Node, which has no WebCodecs (`just ffi test
 web_codecs`), and in headless Chromium, Firefox, and WebKit (`just ffi browsers`). Chromium
 and Firefox round-trip H.264 (avcC and Annex B), VP8, VP9, AV1, and Opus through Rust's
-memory. Playwright's WebKit build has the classes but no codec, which the check confirms.
+memory. Playwright's WebKit build round-trips VP8 and Opus with the bench shell's GStreamer
+plugins, and the check confirms which other codecs it lacks.

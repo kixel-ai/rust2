@@ -308,7 +308,7 @@ struct Export {
 
 /// What the job writes.
 enum Output {
-	Callback(CallbackContext),
+	Callback(Box<CallbackContext>),
 	/// The target's API, into this file, for an export of several targets to merge.
 	Api(PathBuf),
 }
@@ -352,10 +352,7 @@ impl Export {
 				.extend(forwarded.split(',').filter(|s| !s.is_empty()).map(str::to_string));
 		}
 		let patch = match &output {
-			Output::Callback(CallbackContext {
-				mode: Mode::Export { patch, .. },
-				..
-			}) => patch.clone(),
+			Output::Callback(ctx) if let Mode::Export { patch, .. } = &ctx.mode => patch.clone(),
 			_ => String::new(),
 		};
 		let crates = std::env::var(config::env::CRATES).map_err(|_| format!("{} is unset", config::env::CRATES))?;
@@ -586,10 +583,8 @@ impl Export {
 				));
 				continue;
 			}
-			if let Output::Callback(CallbackContext {
-				mode: Mode::Export { defaults, .. },
-				..
-			}) = &self.output
+			if let Output::Callback(ctx) = &self.output
+				&& let Mode::Export { defaults, .. } = &ctx.mode
 				&& defaults.contains(path)
 			{
 				theirs.api.mark_default();

@@ -13,7 +13,6 @@ Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or 
 [The December 21 Nightly](https://github.com/kixel-ai/rust2/actions/runs/50835384612) failed 16 jobs on `6b790b2f3`. The child quests own every cause except these:
 
 - **Bench the bindings** (`ffi-bench`) was deliberately removed from `nightly.yml` (ungated informational arm64 wall-time job; `#1695` / `#1872` remains tracked for `valgrind.yml` via `quest/m0/swole-sim-cutover.md`).
-- **Web binding in browsers** fails because WebKit cannot decode VP8 in the bench shell ([#2006](https://github.com/kixel-ai/rust2/issues/2006)).
 - **Binding packages / moq stand-in / android** got a corrupt NDK archive from Google. Act only if it recurs.
 
 The Windows package, Go and driver jobs, MSVC C++, and the sanitizers and Miri passed in that run. `valgrind.yml` still fails every scheduled run, so read its latest log before the final verification.

@@ -15,24 +15,34 @@ let
       webkit = pkgs.lib.findFirst (
         name: pkgs.lib.hasPrefix "webkit-" name
       ) (throw "playwright-driver ships no WebKit") (builtins.attrNames browsers.passthru.entries);
-      gstPlugins = pkgs.linkFarm "rust2-webkit-gstreamer" [
-        {
-          name = "lib/gstreamer-1.0/libgstvpx.so";
-          path = "${pkgs.gst_all_1.gst-plugins-good}/lib/gstreamer-1.0/libgstvpx.so";
-        }
-        {
-          name = "lib/gstreamer-1.0/libgstapp.so";
-          path = "${pkgs.gst_all_1.gst-plugins-base}/lib/gstreamer-1.0/libgstapp.so";
-        }
-        {
-          name = "lib/gstreamer-1.0/libgstvideoconvertscale.so";
-          path = "${pkgs.gst_all_1.gst-plugins-base}/lib/gstreamer-1.0/libgstvideoconvertscale.so";
-        }
-        {
-          name = "lib/gstreamer-1.0/libgstopus.so";
-          path = "${pkgs.gst_all_1.gst-plugins-base}/lib/gstreamer-1.0/libgstopus.so";
-        }
-      ];
+      # WebKit finds no VP8 decoder without a Matroska demuxer, and each encoder needs the core
+      # elements' capsfilter.
+      gstPlugins = pkgs.linkFarm "rust2-webkit-gstreamer" (
+        pkgs.lib.concatLists (
+          pkgs.lib.mapAttrsToList
+            (
+              package: plugins:
+              map (plugin: rec {
+                name = "lib/gstreamer-1.0/libgst${plugin}.so";
+                path = "${pkgs.lib.getLib pkgs.gst_all_1.${package}}/${name}";
+              }) plugins
+            )
+            {
+              gstreamer = [ "coreelements" ];
+              gst-plugins-base = [
+                "app"
+                "audioconvert"
+                "audioresample"
+                "opus"
+                "videoconvertscale"
+              ];
+              gst-plugins-good = [
+                "matroska"
+                "vpx"
+              ];
+            }
+        )
+      );
     in
     pkgs.writeShellScriptBin "webkit-headless" ''
       export LIBGL_ALWAYS_SOFTWARE=1
