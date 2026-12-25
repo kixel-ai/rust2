@@ -569,13 +569,7 @@ impl Program {
 		}
 		// Every destination is checked before anything is removed or written, so a refusal
 		// leaves the output as it was.
-		// The type check's scratch files too, which it replaces and then removes, when it
-		// runs at all.
-		let check = module_file(&crate::lower::check_module());
-		let scratch = match written.is_empty() && self.checks.is_empty() {
-			true => vec![],
-			false => vec![check.with_extension("json"), check],
-		};
+		let scratch = (!self.checks.is_empty()).then(|| module_file(&crate::lower::check_module()));
 		for file in (files.iter().map(|(file, _)| file))
 			.chain(binaries.iter().map(|(file, _)| file))
 			.chain(&scratch)

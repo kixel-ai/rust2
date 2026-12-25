@@ -41,7 +41,7 @@ or received, such as a parameter, a field, or a call, rather than again at each 
 holding one; any variable or temporary that holds a type whose JS value is ambiguous, such
 as `Option<Option<()>>`, is refused at its own span.
 
-Once the output is written, `tsc` 7.0 or later, from `PATH`, type-checks it as strictly as
+Once the output is written, the embedded tsrs compiler type-checks it as strictly as
 the runtime, but for unused names. Output it rejects is a bug in rust2-ts, and fails the
 translation at the Rust span the source map names there, or else at the item's, and the
 output is removed. The same run checks the bindings, and an error in translated code is
@@ -970,7 +970,7 @@ export serves every instance and a generic one is a generic TS function. `Blob::
 that the impl doesn't override, such as `ne`, and a blanket impl's, such as `ToOwned`'s,
 stay the trait's, as for any other type. A generic export sees a type argument only in the
 values it takes, so a function with a bounded type parameter that no argument holds, such
-as `fn zero<T: Default>() -> T`, or with a const parameter, can't be bound. `tsc` checks a
+as `fn zero<T: Default>() -> T`, or with a const parameter, can't be bound. tsrs checks a
 generic bound type's value at each of its instantiations translation reaches.
 
 A type with a representation of its own, std's or a well-known crate's, can't be bound.
@@ -1003,8 +1003,8 @@ and `rs.hashBytes`, so values `eq` finds equal hash alike, and
 these, never by `===`. A missing one fails at its impl, as any missing export does.
 
 A bound type with `drop = true` drops where Rust drops it, through its
-`[Symbol.dispose]`, which `tsc` checks it has. Without it, dropping one does nothing JS
-sees, `tsc` checks it has no `[Symbol.dispose]`, and a type argument that drops is refused.
+`[Symbol.dispose]`, which tsrs checks it has. Without it, dropping one does nothing JS
+sees, tsrs checks it has no `[Symbol.dispose]`, and a type argument that drops is refused.
 
 ## Design
 
@@ -1435,7 +1435,7 @@ an edit reruns only the steps that read what it changed.
   hash and B-tree collections by `Blob` and by `key::Nibble`, a JS number equal to another
   by its low bits alone, through their bindings' `Hash`, `Eq`, and `Ord`. Its
   differential test runs them against native Rust. `wrong.toml` binds TS that doesn't match
-  the Rust signatures, which `tsc` refuses at each item, with the errors in `wrong.txt`.
+  the Rust signatures, which tsrs refuses at each item, with the errors in `wrong.txt`.
   `refused.toml` holds bindings the config can't make, with the errors in `refused.txt`.
 - `crates` translates with `crates/dep`, which writes into a `Copy` type only the package
   copies, ranks the package's type in a generic function, drops, iterates, and reads

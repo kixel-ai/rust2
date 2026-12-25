@@ -15,14 +15,31 @@ flake's `tsc` 7 for now. tsrs was experimental then, and its reported speed over
 TypeScript 7 is the vendor's own.
 
 - Its checks must agree with `tsc`'s on every fixture, or the switch waits.
+- Maintainer: ✅ raise the pinned stable Rust toolchain to 1.100 so `tsrs_core` 7.1.0 can be integrated (rejected: wait for a compatible tsrs release).
 
 Public API: none, unless the translator drops its `tsc` requirement.
 
+### Measurement
+
+On aarch64 Linux, the debug launcher translating `nightly/ts/fixtures/bind` averaged
+682 ± 33 ms with the base branch's external TypeScript and 2,588 ± 11 ms with tsrs
+7.1.0. These are development builds. The external compiler is distributed optimized,
+while the embedded compiler shares the driver's debug profile. This does not measure
+release performance. With both debug builds on the same host, use the same warm
+Cargo target directory for both and run from the repository root in the dev shell:
+
+```sh
+hyperfine --warmup 1 --runs 5 --env "CARGO_TARGET_DIR=$PWD/.tmp/bench-target" \
+  -L driver "$base/nightly/target/debug,nightly/target/debug" \
+  '{driver}/rust2-ts --manifest-path nightly/ts/fixtures/bind/Cargo.toml --config nightly/ts/fixtures/bind/ts.toml --out .tmp/bench-out'
+```
+
 ## Waiting
 
-- oxc-project/tsrs: [tsrs](https://github.com/oxc-project/tsrs) publishes a stable release
-  as a crate (checked 2026-12-11: newest is the prerelease `tsrs_core` 7.1.0-rc.3 / release v7.1.0-rc.3 from 2026-12-10, targeting TypeScript 7.1).
-  Check its latest releases and `cargo info tsrs_core`.
+- oxc-project/tsrs: 7.1.0 still disagrees with TypeScript on generated constructors.
+  For example, in the codec fixture's `coding/version.Versions.ts`, TypeScript accepts
+  `new rs.Range(0, count, rs.u64Step)` as `Range<u64>` while tsrs infers `Range<0>`.
+  Verify all fixtures agree before switching.
 
 ## Related
 
